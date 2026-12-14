@@ -14,8 +14,12 @@ import aiosqlite
 
 from kacore.repository.embedding.base import EmbeddingProvider
 from kacore.repository.embedding.validation import validate_vectors
+from kacore.repository.embedding.vector_codec import decode_vector, encode_vector
 
 logger = logging.getLogger("CachedEmbeddingProvider")
+
+# 旧格式（JSON 文本）转二进制时每批的行数：一批一个事务，批间让出给正常写入。
+_CONVERT_BATCH = 500
 
 
 class CachedEmbeddingProvider(EmbeddingProvider):
@@ -31,7 +35,7 @@ class CachedEmbeddingProvider(EmbeddingProvider):
         self._inner = inner
         self._db_path = db_path
         self._namespace = namespace
-        # 缓存内容上限（向量 JSON 的字节数近似），0 = 不限。
+        # 缓存内容上限（向量编码的字节数近似），0 = 不限。
         self._max_bytes = max(0, int(max_bytes))
         self._initialized = False
         self._batch_lock = asyncio.Lock()
@@ -123,7 +127,7 @@ class CachedEmbeddingProvider(EmbeddingProvider):
                 async with db.execute(sql, batch) as cursor:
                     async for key, encoded in cursor:
                         try:
-                            vector = json.loads(encoded)
+                            vector = decode_vector(encoded)
                             hits[key] = validate_vectors([vector], 1, dimension)[0]
                         except (TypeError, ValueError):
                             continue
@@ -167,11 +171,61 @@ class CachedEmbeddingProvider(EmbeddingProvider):
         async with aiosqlite.connect(self._db_path) as db:
             await db.executemany(
                 "INSERT OR REPLACE INTO embedding_cache (content_hash, vector) VALUES (?, ?)",
-                [(key, json.dumps(vector, allow_nan=False)) for key, vector in vectors.items()],
+                [(key, encode_vector(vector)) for key, vector in vectors.items()],
             )
             await db.commit()
             if self._max_bytes:
                 await self._prune(db)
+
+    async def convert_legacy_rows(self) -> int:
+        """把旧格式（JSON 文本）的缓存行改写成二进制，全部转完后 VACUUM 一次；返回转换行数。
+
+        读出值与转换前逐位相同（见 `vector_codec`）；无法解析的旧行本来就按未命中处理，直接删掉。
+        改写保留 rowid，`_prune` 的淘汰顺序不变。每批持 `_batch_lock`、一批一个事务，
+        正常的嵌入写入只需等一批。缓存文件不存在时什么都不做（不创建空库）。
+        """
+        if not os.path.exists(self._db_path):
+            return 0
+        converted = 0
+        while True:
+            async with self._batch_lock:
+                done = await self._convert_batch()
+            if done < 0:
+                break
+            converted += done
+            await asyncio.sleep(0)
+        if converted:
+            async with self._batch_lock, aiosqlite.connect(self._db_path) as db:
+                await db.execute("VACUUM")
+            logger.info("Embedding cache: %d rows converted to binary, file compacted", converted)
+        return converted
+
+    async def _convert_batch(self) -> int:
+        """转换一批旧行；没有旧行时返回 -1。"""
+        async with aiosqlite.connect(self._db_path) as db:
+            async with db.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'embedding_cache'"
+            ) as cursor:
+                if await cursor.fetchone() is None:
+                    return -1
+            async with db.execute(
+                "SELECT rowid, vector FROM embedding_cache WHERE typeof(vector) = 'text' LIMIT ?",
+                (_CONVERT_BATCH,),
+            ) as cursor:
+                rows = await cursor.fetchall()
+            if not rows:
+                return -1
+            updates: list[tuple[bytes, int]] = []
+            broken: list[tuple[int]] = []
+            for rowid, encoded in rows:
+                try:
+                    updates.append((encode_vector(decode_vector(encoded)), rowid))
+                except (TypeError, ValueError, OverflowError):
+                    broken.append((rowid,))
+            await db.executemany("UPDATE embedding_cache SET vector = ? WHERE rowid = ?", updates)
+            await db.executemany("DELETE FROM embedding_cache WHERE rowid = ?", broken)
+            await db.commit()
+        return len(rows)
 
     async def _prune(self, db: aiosqlite.Connection) -> None:
         """超出上限时按 rowid（写入顺序，重写会刷新）淘汰最旧条目，降到上限的 90%。
