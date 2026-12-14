@@ -141,6 +141,45 @@ async def test_failed_migration_still_reloads_collection(tmp_path: Path) -> None
     assert store._initialized  # 之后的检索不会卡在排队
 
 
+# ── Arrow memory (P36 P1) ───────────────────────────────────────
+
+def test_open_releases_arrow_memory_after_load(tmp_path: Path, monkeypatch) -> None:
+    import kacore.repository.vector_store.milvus_lite as module
+
+    store, client = _store_with_client(tmp_path, INDEX_HNSW)
+    events: list[str] = []
+    client.load_collection.side_effect = lambda _c: events.append("load")
+    monkeypatch.setattr(module, "release_arrow_memory", lambda: events.append("release"))
+    store.validate_schema()
+    assert events == ["load", "release"]
+
+
+async def test_index_switch_releases_arrow_memory_after_reload(tmp_path: Path, monkeypatch) -> None:
+    import kacore.repository.vector_store.milvus_lite as module
+
+    store, client = _store_with_client(tmp_path, INDEX_FLAT)
+    store.validate_schema()
+    events: list[str] = []
+    client.load_collection.side_effect = lambda _c: events.append("load")
+    monkeypatch.setattr(module, "release_arrow_memory", lambda: events.append("release"))
+    assert await store.migrate_index() is True
+    assert events == ["load", "release"]
+
+
+def test_release_arrow_memory_tolerates_pools_without_release(monkeypatch) -> None:
+    import sys
+
+    from kacore.repository.vector_store.milvus_lite import release_arrow_memory
+
+    pool = MagicMock()
+    pool.release_unused.side_effect = NotImplementedError
+    monkeypatch.setitem(sys.modules, "pyarrow", SimpleNamespace(default_memory_pool=lambda: pool))
+    release_arrow_memory()  # 不抛
+    pool.release_unused.assert_called_once()
+    monkeypatch.setitem(sys.modules, "pyarrow", None)  # 未安装
+    release_arrow_memory()
+
+
 # ── Composition root ────────────────────────────────────────────
 
 async def test_teardown_finishes_index_switch_before_closing_store(tmp_path: Path) -> None:

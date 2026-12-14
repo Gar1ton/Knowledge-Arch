@@ -43,6 +43,24 @@ async def _wait_for_completion(task: asyncio.Task[Any]) -> Any:
     return result
 
 
+def release_arrow_memory() -> None:
+    """让 Arrow 的默认内存池把空闲页还给系统（开库 / 换索引后调用）。
+
+    Milvus Lite 读 Parquet 分段时的临时缓冲用完即弃，mimalloc 却要等之后的分配活动才归还，
+    开库后常驻会多出读文件用过的那部分（全库副本 3.13 → 1.88 GB）。进程入口已设
+    `MIMALLOC_PURGE_DELAY=0`（`ka_server/allocator.py`），这里兜底：入口之外的调用方、
+    或 pyarrow 在设置前已加载时同样生效。只影响分配器，不碰数据；pyarrow 不可用时静默跳过。
+    """
+    try:
+        import pyarrow
+    except ImportError:
+        return
+    try:
+        pyarrow.default_memory_pool().release_unused()
+    except Exception as exc:  # 内存池实现不支持时不影响检索
+        logger.debug("Arrow memory pool release skipped: %s", exc)
+
+
 def _quote_filter_value(value: object) -> str:
     """Milvus filter 表达式的字符串值：转义单引号，防表达式注入/语法破坏。"""
     return str(value).replace("'", "\\'")
@@ -214,6 +232,7 @@ class MilvusLiteVectorStore(VectorStore):
         # 新建集合 create_collection 已自动 load，这里再 load 是幂等的。统一保证 loaded，
         # 避免「跳过 rebuild 直接复用既有索引」时首次检索报 code=101 collection released。
         self._client.load_collection(self._collection_name)
+        release_arrow_memory()
         self._initialized = True
 
     # ── Index ───────────────────────────────────────────────────
@@ -269,6 +288,7 @@ class MilvusLiteVectorStore(VectorStore):
                 client.create_index(self._collection_name, self._index_params())
             client.load_collection(self._collection_name)
             self._active_index_type = self._current_index_type()
+            release_arrow_memory()
 
     async def migrate_index(self) -> bool:
         """把已有集合的索引换成配置值；无需更换时立即返回 False。
@@ -538,4 +558,9 @@ class MilvusLiteVectorStore(VectorStore):
                     self._initialized = False
 
 
-__all__ = ["MilvusIndexSpec", "MilvusLiteVectorStore", "MilvusSchemaMismatchError"]
+__all__ = [
+    "MilvusIndexSpec",
+    "MilvusLiteVectorStore",
+    "MilvusSchemaMismatchError",
+    "release_arrow_memory",
+]
