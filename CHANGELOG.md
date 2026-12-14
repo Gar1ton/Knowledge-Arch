@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### 变更 (Changed)
+
+- **检索的内存与磁盘占用（P36，用户 12-14：质量完全不变的前提下降低占用）。** 实测用 KA_Benchmark s01 ResearchQA 全库副本
+  （494 篇 / 52,477 片段）。
+  - P1 · 开库时 Arrow 用剩的内存立即还给系统：`ka_server/allocator.py` 在进程入口（`ka_server/__init__.py`，早于 pyarrow 加载）
+    默认设 `MIMALLOC_PURGE_DELAY=0`（用户设过则尊重）；`MilvusLiteVectorStore` 开库与换索引后再调
+    `release_arrow_memory()`（`kacore/repository/vector_store/milvus_lite.py`）兜底。HNSW 全库副本：开库峰值 +3.24 → +1.98 GB、
+    开库后常驻 +3.14 → +1.83 GB；检索之后的稳定占用不变（约 +2.0 GB）。mini 库副本上 60 次检索（含按文档过滤）的
+    片段 id 与分数与改动前逐项相同。测试：`tests/backend/test_allocator.py`（3 项）、`test_milvus_index.py` 新增 3 项。
+
 ## [v3.0.0-preview.3] — 2026-11-24
 
 ### 变更 (Changed)
