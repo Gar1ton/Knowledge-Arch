@@ -86,6 +86,8 @@ class AppInitializer:
         self._auto_reindex_task: asyncio.Task[Any] | None = None
         # 已有 Milvus 集合换索引（如 FLAT → HNSW）的一次性后台任务；见 MilvusLiteVectorStore。
         self._vector_index_task: asyncio.Task[Any] | None = None
+        # 向量缓存旧格式（JSON 文本）转二进制的一次性后台任务；见 CachedEmbeddingProvider。
+        self._embedding_cache_task: asyncio.Task[Any] | None = None
         self.auto_reindex_scheduler: Any | None = None
         # 超时后仍在后台跑的维度探针（模型下载不可中断，只能让它跑完再补记结果）。
         self._pending_probe_task: asyncio.Task[Any] | None = None
@@ -715,6 +717,13 @@ class AppInitializer:
         ):
             self._vector_index_task = asyncio.create_task(self._migrate_vector_index())
 
+        # 6.2b) 向量缓存的旧 JSON 行转成二进制（读出值逐位相同，文件约缩到 1/5）；
+        # 没有旧行时立即结束。
+        from kacore.repository.embedding.cached import CachedEmbeddingProvider
+
+        if isinstance(self.embedding_provider, CachedEmbeddingProvider):
+            self._embedding_cache_task = asyncio.create_task(self._convert_embedding_cache())
+
         # 6.3) Milvus 索引自动重建：常驻调度器（开关每轮重读，故不在这里按配置决定是否创建）。
         # 启动即打一次信号做「补跑」——此时 4.6 段的 _mark_all_documents_needs_reindex() 已跑完，
         # 待重建队列是终态，调度器自己查队列决定跑不跑。
@@ -980,6 +989,10 @@ class AppInitializer:
             self._vector_index_task.cancel()
             await asyncio.gather(self._vector_index_task, return_exceptions=True)
             self._vector_index_task = None
+        if self._embedding_cache_task is not None:
+            self._embedding_cache_task.cancel()
+            await asyncio.gather(self._embedding_cache_task, return_exceptions=True)
+            self._embedding_cache_task = None
 
         if self._auto_reindex_task is not None:
             self._auto_reindex_task.cancel()
@@ -1035,6 +1048,20 @@ class AppInitializer:
             raise
         except Exception as e:
             logger.error(f"Milvus index switch failed; will retry on next start: {e}")
+
+    async def _convert_embedding_cache(self) -> None:
+        """后台把向量缓存的旧格式行转成二进制；失败只记日志（旧行照常可读，下次启动再试）。"""
+        from kacore.repository.embedding.cached import CachedEmbeddingProvider
+
+        provider = self.embedding_provider
+        if not isinstance(provider, CachedEmbeddingProvider):
+            return
+        try:
+            await provider.convert_legacy_rows()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.error(f"Embedding cache conversion failed; will retry on next start: {e}")
 
     async def initialize_or_rollback(self, *, raise_after_recovery: bool = True) -> None:
         """initialize()；失败时撤回本轮换入的 R2 恢复 / 旧版数据导入，再按原数据重试一次。

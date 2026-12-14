@@ -13,6 +13,12 @@
     `release_arrow_memory()`（`kacore/repository/vector_store/milvus_lite.py`）兜底。HNSW 全库副本：开库峰值 +3.24 → +1.98 GB、
     开库后常驻 +3.14 → +1.83 GB；检索之后的稳定占用不变（约 +2.0 GB）。mini 库副本上 60 次检索（含按文档过滤）的
     片段 id 与分数与改动前逐项相同。测试：`tests/backend/test_allocator.py`（3 项）、`test_milvus_index.py` 新增 3 项。
+  - P2 · 向量缓存改存二进制（`kacore/repository/embedding/vector_codec.py`）：值全能用 float32 精确表示时存 float32 小端字节，
+    否则存 float64，读出与旧的 JSON 逐位相同；旧 JSON 行照常可读。`CachedEmbeddingProvider.convert_legacy_rows()` 分批
+    （500 行一个事务、持 `_batch_lock`）把旧行改写成二进制，保留 rowid（`_prune` 的淘汰顺序不变），无法解析的旧行删掉，
+    全部转完 VACUUM 一次；组合根启动后在后台跑一次（`AppInitializer._convert_embedding_cache`，失败只记日志，teardown 收走）。
+    `embedding_cache_mb` 上限仍按存储字节计，同样的上限现在能放约 5 倍的向量。全库副本：54,453 行 36 秒转完，2.33 → 0.45 GB，
+    逐行 float64 摘要转换前后全部相同。测试：`tests/backend/test_embedding_cache_binary.py`（16 项）。
 
 ## [v3.0.0-preview.3] — 2026-11-24
 
