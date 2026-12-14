@@ -19,6 +19,11 @@
     全部转完 VACUUM 一次；组合根启动后在后台跑一次（`AppInitializer._convert_embedding_cache`，失败只记日志，teardown 收走）。
     `embedding_cache_mb` 上限仍按存储字节计，同样的上限现在能放约 5 倍的向量。全库副本：54,453 行 36 秒转完，2.33 → 0.45 GB，
     逐行 float64 摘要转换前后全部相同。测试：`tests/backend/test_embedding_cache_binary.py`（16 项）。
+  - P3 · 向量库不再写片段正文（`MilvusLiteVectorStore.upsert_chunks` 只写 `id` / `vector` / `doc_id` / `collection_tag`）：
+    检索只取 `id`、过滤只用 `doc_id` / `collection_tag`，正文的唯一来源是 SQLite。Milvus Lite 求过滤表达式时把动态字段整列
+    转成 Python 对象，正文越长每次带过滤的检索越费内存。mini 库（12,588 片段）以 FLAT 重建两份对照：60 次检索（三分之一
+    按文档过滤）结果逐项相同，磁盘 203 → 196 MB，检索后常驻 +416 → +278 MB。已有库里的旧行保留正文，重写或合并时自然去掉。
+    测试：`test_milvus_index.py` 新增 1 项；`test_milvus_service.py` / `test_milvus_lifecycle.py` 改用 `doc_id` 核对持久化。
 
 ## [v3.0.0-preview.3] — 2026-11-24
 
