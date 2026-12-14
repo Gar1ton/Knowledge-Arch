@@ -180,6 +180,18 @@ def test_release_arrow_memory_tolerates_pools_without_release(monkeypatch) -> No
     release_arrow_memory()
 
 
+async def test_upsert_stores_only_the_fields_search_uses(tmp_path: Path) -> None:
+    store, client = _store_with_client(tmp_path, INDEX_HNSW)
+    store.set_doc_collection_mapping("d1", "papers")
+    await store.upsert_chunks(
+        [DocumentChunk("c1", "d1", 0, "long chunk text", "h1")], [[1.0, 0.0, 0.0, 0.0]],
+    )
+    row = client.upsert.call_args.kwargs["data"][0]
+    assert row == {
+        "id": "c1", "vector": [1.0, 0.0, 0.0, 0.0], "doc_id": "d1", "collection_tag": "papers",
+    }
+
+
 # ── Composition root ────────────────────────────────────────────
 
 async def test_teardown_finishes_index_switch_before_closing_store(tmp_path: Path) -> None:

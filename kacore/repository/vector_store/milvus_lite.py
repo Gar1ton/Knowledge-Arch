@@ -363,6 +363,9 @@ class MilvusLiteVectorStore(VectorStore):
             self._validate_vector(embedding)
         await self._ensure_client()
 
+        # 只存检索要用的字段：检索只取 `id`，过滤只用 `doc_id` / `collection_tag`。片段正文的
+        # 唯一来源是 SQLite（本库是它的可重建投影）；写进这里只会占磁盘、内存，并让每次带过滤的
+        # 检索多解析一遍（Milvus Lite 把动态字段整列转成 Python 对象再求值）。
         data = []
         for chunk, emb in zip(chunks, embeddings):
             col = self._doc_to_col.get(chunk.doc_id) or "default"
@@ -371,7 +374,6 @@ class MilvusLiteVectorStore(VectorStore):
                 "vector": emb,
                 "doc_id": chunk.doc_id,
                 "collection_tag": col,
-                "text": chunk.text,
             })
 
         logger.info("Milvus upsert: %d chunks", len(chunks))
