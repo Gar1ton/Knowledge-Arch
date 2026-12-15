@@ -169,7 +169,7 @@ def test_milvus_install_specs_carry_milvus_lite_explicitly() -> None:
     assert MILVUS_LITE_PIP_SPEC in specs
     # milvus-lite 3.x 的 search 要求 pymilvus>=2.6（2.5.x 会抛 function_score）。
     assert ">=2.6" in MILVUS_PIP_SPEC
-    assert ">=3.0" in MILVUS_LITE_PIP_SPEC
+    assert ">=3.2.2" in MILVUS_LITE_PIP_SPEC  # 3.2.2 起 HNSW 的 ef 才交到索引（P37）
 
 
 def test_non_milvus_install_specs_stay_single() -> None:

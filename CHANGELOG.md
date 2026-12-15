@@ -6,6 +6,11 @@
 
 ### 变更 (Changed)
 
+- **milvus-lite 下限提到 3.2.2，删掉 P37 的 faiss 转发代理。** Milvus Lite 3.2.2 起自己把检索参数交给索引，配置的 `hnsw_ef_search` 原生生效，
+  不再需要替换 `milvus_lite.index.faiss_hnsw` / `faiss_hnsw_sq` 里的 `faiss`（`kacore/repository/vector_store/milvus_lite_compat.py` 已删）。
+  `requirements.txt` 与应用内安装规格（`kacore/capabilities.py` 的 `MILVUS_LITE_PIP_SPEC`）同步改为 `milvus-lite>=3.2.2,<4.0`；
+  3.1.1 上 ef 会退回 faiss 默认 16，旧环境需重装依赖。测试：`tests/backend/test_milvus_hnsw_ef.py` 检查 faiss 实际检索用的 ef，
+  过滤与不过滤两项（替换 `test_milvus_lite_compat.py`；该测试只记录参数对象，CI 装到 3.2.2 后不过滤一项拿到空列表而失败）。
 - **同一轮的子查询合并成一次嵌入请求（P42）。** enhanced 与 deep 每轮的子查询先一次请求算向量、存进会话缓存，
   各检索从缓存取（`RetrievalOrchestrator.prefetch_query_embeddings`、`EmbeddingProvider.embed_queries`）。deep 每题约少 6 次请求。
   远端批量算的向量与逐条算的有微小差别：FRAMES 60 题前 24 条平均重合 99.4%，用户接受。

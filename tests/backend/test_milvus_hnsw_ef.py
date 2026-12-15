@@ -1,44 +1,17 @@
-"""HNSW 检索用上配置的 ef（P37）：Milvus Lite 3.1.1 漏传 efSearch，3.2.2 起上游自己传。"""
+"""HNSW 检索用上配置的 ef（P37）：Milvus Lite 3.2.2 起检索参数才交到索引。"""
 from __future__ import annotations
 
 import importlib.util
 import random
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 from kacore.domain.models import DocumentChunk
-from kacore.repository.vector_store import milvus_lite_compat as compat
 from kacore.repository.vector_store.milvus_lite import MilvusIndexSpec, MilvusLiteVectorStore
 
 _REAL_MILVUS = all(importlib.util.find_spec(name) is not None
                    for name in ("pymilvus", "milvus_lite", "faiss"))
-
-
-class _Params:
-    def __init__(self, **kwargs) -> None:
-        self.efSearch = kwargs.get("efSearch", 16)
-
-
-def test_proxy_fills_missing_ef_and_keeps_an_explicit_one(monkeypatch) -> None:
-    monkeypatch.setitem(compat._configured, "ef", 99)
-    proxy = compat._FaissPassingEf(SimpleNamespace(SearchParametersHNSW=_Params, other=7))
-    assert proxy.other == 7  # 其余属性原样转发
-    assert proxy.SearchParametersHNSW(sel="s").efSearch == 99
-    assert proxy.SearchParametersHNSW(sel="s", efSearch=5).efSearch == 5  # 上游自己传了：不插手
-
-
-@pytest.mark.skipif(not _REAL_MILVUS, reason="需要 Milvus Lite + faiss 集成依赖")
-def test_install_is_idempotent_and_keeps_the_latest_ef() -> None:
-    from milvus_lite.index import faiss_hnsw, faiss_hnsw_sq
-
-    compat.use_hnsw_ef_search(80)
-    proxy = faiss_hnsw.faiss
-    compat.use_hnsw_ef_search(256)
-    assert faiss_hnsw.faiss is proxy  # 不会一层套一层
-    assert isinstance(faiss_hnsw_sq.faiss, compat._FaissPassingEf)
-    assert proxy.SearchParametersHNSW().efSearch == 256
 
 
 @pytest.mark.skipif(not _REAL_MILVUS, reason="需要 Milvus Lite + faiss 集成依赖")
@@ -46,11 +19,10 @@ def test_install_is_idempotent_and_keeps_the_latest_ef() -> None:
 async def test_hnsw_search_hands_the_configured_ef_to_faiss(
     tmp_path: Path, monkeypatch, filtered: bool,
 ) -> None:
-    """断言 faiss 实际检索用的 ef，不绑定 Milvus Lite 走哪条路。
+    """断言 faiss 实际检索用的 ef。
 
-    3.1.1：检索参数到不了索引，且总带 valid_mask，靠代理给 `SearchParametersHNSW` 补 efSearch。
-    3.2.2 起：上游把 ef 传进索引；不过滤时不建参数对象，直接设索引上的 `hnsw.efSearch`。
-    所以本次检索建了参数对象就看它的 efSearch，没建就看索引上的 efSearch。
+    带过滤时 Milvus Lite 建 `SearchParametersHNSW` 传 efSearch；不过滤时直接设索引上的
+    `hnsw.efSearch`。所以本次检索建了参数对象就看它的 efSearch，没建就看索引上的。
     """
     import faiss
     from milvus_lite.index import faiss_hnsw
@@ -96,5 +68,5 @@ async def test_hnsw_search_hands_the_configured_ef_to_faiss(
             }
     finally:
         await store.close()
-    # P37 改动前 3.1.1 上这里是 [16]：参数对象不带 efSearch，faiss 用默认值。
+    # Milvus Lite 3.1.1 上这里是 [16]：检索参数到不了索引，faiss 用默认值。
     assert used and set(used) == {123}
