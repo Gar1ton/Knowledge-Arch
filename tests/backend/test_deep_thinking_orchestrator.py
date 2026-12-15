@@ -95,6 +95,9 @@ class MockRetrieval:
         # 记录每次 document_labels 实际请求的 doc_id（验证跨轮缓存只查缺失项）。
         self.label_requests: list[list[str]] = []
 
+    async def prefetch_query_embeddings(self, queries):
+        return None
+
     async def retrieve_with_outcome(self, collection, query, top_k, scope=None):
         self.queries.append(query)
         return self._outcome
@@ -109,6 +112,9 @@ class SequenceRetrieval:
     def __init__(self, outcomes: list[RetrievalOutcome]) -> None:
         self._outcomes = list(outcomes)
         self.queries: list[str] = []
+
+    async def prefetch_query_embeddings(self, queries):
+        return None
 
     async def retrieve_with_outcome(self, collection, query, top_k, scope=None):
         self.queries.append(query)

@@ -496,6 +496,7 @@ class DeepThinkingOrchestrator:
         if include_baseline is not None:
             query_outcomes.append((query, include_baseline))
         if queries:
+            await self._retrieval.prefetch_query_embeddings(queries)
             outcomes = await asyncio.gather(
                 *(
                     self._retrieval.retrieve_with_outcome(

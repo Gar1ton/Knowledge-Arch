@@ -93,6 +93,10 @@ class CachedEmbeddingProvider(EmbeddingProvider):
         # 查询通常不缓存（因为高频提问且变动大，防止缓存无限膨胀），直接穿透
         return await self._inner.embed_query(text)
 
+    async def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        # 与 embed_query 一样不进磁盘缓存。
+        return await self._inner.embed_queries(texts)
+
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []

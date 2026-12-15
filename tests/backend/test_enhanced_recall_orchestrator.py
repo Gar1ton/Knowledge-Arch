@@ -64,6 +64,9 @@ class MockRetrieval:
         # 首轮的 sub_queries 会发起多次检索，个数随 PLAN 脚本变化。
         self.outcome_by_query: dict[str, RetrievalOutcome] = {}
 
+    async def prefetch_query_embeddings(self, queries):
+        return None
+
     async def retrieve_with_outcome(
         self, collection, query, top_k, scope=None, candidate_k=None, reranker=None
     ):

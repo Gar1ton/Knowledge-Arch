@@ -35,6 +35,9 @@ class StaticRetriever:
     ) -> list[DocumentChunk]:
         return self._search(collection, query, top_k)
 
+    async def prefetch_query_embeddings(self, queries):
+        return None
+
     async def retrieve_with_outcome(
         self, collection: str, query: str, top_k: int = 5, scope: Any = None, **_: Any
     ) -> RetrievalOutcome:

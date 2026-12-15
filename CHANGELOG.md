@@ -6,6 +6,9 @@
 
 ### 变更 (Changed)
 
+- **同一轮的子查询合并成一次嵌入请求（P42）。** enhanced 与 deep 每轮的子查询先一次请求算向量、存进会话缓存，
+  各检索从缓存取（`RetrievalOrchestrator.prefetch_query_embeddings`、`EmbeddingProvider.embed_queries`）。deep 每题约少 6 次请求。
+  远端批量算的向量与逐条算的有微小差别：FRAMES 60 题前 24 条平均重合 99.4%，用户接受。
 - **集合覆盖整个库时，向量检索不再按集合过滤（P41）。** 这种过滤不排除任何行，却让 Milvus Lite 逐行求过滤式；
   FRAMES 库（9 万块）上单次检索 194 → 69 ms，80 次检索的前 24 条 id 与分数逐项相同
   （`kacore/pipelines/retrieval_orchestrator.py` 的 `_library_has_other_collections`）。库里有别的集合时照旧过滤。

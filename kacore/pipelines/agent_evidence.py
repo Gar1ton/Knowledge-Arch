@@ -52,6 +52,7 @@ async def retrieve_many(
     """并行执行多查询召回；单查询失败跳过，全部失败才上抛。"""
     if not queries:
         return []
+    await retrieval.prefetch_query_embeddings(queries)
     outcomes = await asyncio.gather(
         *(
             retrieval.retrieve_with_outcome(

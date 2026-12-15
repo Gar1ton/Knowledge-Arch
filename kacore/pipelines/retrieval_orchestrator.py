@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import functools
 import json
 import logging
 import re
@@ -627,6 +629,38 @@ class RetrievalOrchestrator:
         ):
             return "milvus_index_incompatible"
         return None
+
+    async def prefetch_query_embeddings(self, queries: Iterable[str]) -> None:
+        """同一轮的多个查询一次请求算向量，存进本次问答的会话缓存。
+
+        之后各查询的检索从缓存取向量，不再各发一次请求。批量算失败时不缓存，
+        各查询照旧自己算（会话缓存不缓存失败）。
+        """
+        session = current_evidence_session.get()
+        if session is None or self._dense_unavailable_reason() is not None:
+            return
+        assert self._embedding_provider is not None
+        cache = session.cache.embedding
+        fingerprint = self._embedding_fingerprint or ""
+        missing = [
+            q for q in dict.fromkeys(queries) if EmbeddingCacheKey(q, fingerprint) not in cache
+        ]
+        if len(missing) < 2:
+            return
+        batch = asyncio.ensure_future(self._embedding_provider.embed_queries(missing))
+
+        async def vector(index: int) -> list[float]:
+            return (await batch)[index]
+
+        await asyncio.gather(
+            *(
+                cache.get_or_compute(
+                    EmbeddingCacheKey(q, fingerprint), functools.partial(vector, i)
+                )
+                for i, q in enumerate(missing)
+            ),
+            return_exceptions=True,
+        )
 
     async def _library_has_other_collections(self, collection: str) -> bool:
         """库里是否有不属于该集合的文档（决定向量检索要不要按集合过滤）。"""
