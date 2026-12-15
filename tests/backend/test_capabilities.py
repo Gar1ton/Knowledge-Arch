@@ -73,7 +73,7 @@ def test_dependency_statuses_cover_all_optional(monkeypatch: pytest.MonkeyPatch)
 def test_pipeline_has_ordered_stages_with_zotero_first(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_modules(
         monkeypatch,
-        {"pymupdf4llm", "sentence_transformers", "pymilvus", "lightrag", "boto3"},
+        {"pymupdf", "sentence_transformers", "pymilvus", "lightrag", "boto3"},
     )
     ids = [s["id"] for s in detect_pipeline(_cfg(dim=384))]
     assert ids == [
@@ -87,14 +87,14 @@ def test_external_stage_is_off_only_when_every_tool_is_disabled(
 ) -> None:
     from kacore.adapters.tools.registry import builtin_specs
 
-    _patch_modules(monkeypatch, {"pymupdf4llm"})
+    _patch_modules(monkeypatch, {"pymupdf"})
     assert _stage(detect_pipeline(_cfg(dim=384)), "external")["status"] == STATUS_READY
     off = {"external_tools": {f"{s.name}.enabled": False for s in builtin_specs()}}
     assert _stage(detect_pipeline(_cfg(off, dim=384)), "external")["status"] == STATUS_OFF
 
 
 def test_zotero_stage_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_modules(monkeypatch, {"pymupdf4llm"})
+    _patch_modules(monkeypatch, {"pymupdf"})
     z = _stage(detect_pipeline(_cfg(dim=384)), "zotero")
     assert z["status"] == STATUS_OFF
     enabled = _stage(detect_pipeline(_cfg({"zotero_sync": {"enabled": True}}, dim=384)), "zotero")

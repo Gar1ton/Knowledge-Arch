@@ -16,9 +16,9 @@ import pytest
 
 from kacore.managers.markdown_extractor import extract_pdf_markdown
 
-_pdf_extract_available = importlib.util.find_spec("pymupdf4llm") is not None
+_pdf_extract_available = importlib.util.find_spec("pymupdf") is not None
 pytestmark = pytest.mark.skipif(
-    not _pdf_extract_available, reason="pymupdf4llm not installed"
+    not _pdf_extract_available, reason="pymupdf not installed"
 )
 
 

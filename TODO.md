@@ -1012,3 +1012,18 @@
     `web/frontend/lib/i18nDesktop.ts` 补齐中英文标签。
     测试：`tests/backend/test_extraction_pool.py` 新增 2 项；全量 pytest 1759 passed / 19 skipped、ruff、mypy、
     前端 lint / tsc / build 全部通过。
+- [x] P39 · PyMuPDF C 层原生 PDF 抽取内核（`cleaning-v6`）。用户 12-15：以自研轻量抽取器正式替换慢速 `pymupdf4llm`，
+  bump 切分/清洗版本并交由评测方验证检索与问答质量。
+  - [x] ① `kacore/managers/pdf_dict_extractor.py`：基于 PyMuPDF C 层 `get_text("dict", flags=TEXT_MEDIABOX_CLIP)` 实现
+    全篇/分片字号统计（`compute_pdf_header_map`）、同行碎段合并（`_merge_same_row`）、XY-cut 递归分栏阅读序（`_xy_order`，
+    兼容通栏标题/摘要/居中短标题/跨栏表）、GFM 表格格式化（`format_table_rows`）及逐页 Markdown 拼装（`extract_pages_from_doc`）。
+    完全不依赖且不复制 `pymupdf4llm` 源码（零新增依赖）。
+  - [x] ② 单次建表复用与版本升级：`kacore/managers/figure_detection.py` 的 `_real_tables` 顺带产出 GFM 表格存入 `FigureScan.tables`
+    与 `table_checked_pages`，`markdown_extractor.py` 切到 `extract_pages_from_doc`（`CONVERTER_NAME = "pymupdf"`）直接复用、
+    每页最多调一次 `find_tables`；`kacore/managers/artifact_provenance.py` 升至 `PROCESSING_VERSION = "cleaning-v6"`；
+    `kacore/capabilities.py` 与 `requirements.txt` 移除 `pymupdf4llm`。
+  - [x] ③ 实测（ResearchQA 12 篇真实论文 / 406 页，真实仓库代码）：单篇 176 页耗时 **45 → 8 s**（快 **5.6 倍**，p95 延迟 5 ms）；
+    12 篇批量默认 3 并行 **126 → 12 s**（较上一上线版快 **10.5 倍**，延迟中位 0.2 ms / p95 5 ms / max 38 ms）；
+    6 并行 **8.7 s**（快 **14.5 倍**）；12 篇图数量（`figures`）12/12 与旧版完全一致，均标记 `converter="pymupdf"` / `"cleaning-v6"`。
+  - [x] ④ 测试：新增 `tests/backend/test_pdf_dict_extractor.py`（5 项），适配 `test_capabilities.py` / `test_ingest_manager.py` /
+    `test_markdown_extractor.py` / `test_zotero_sync.py`；全量 pytest 1764 passed / 19 skipped、ruff、mypy 全部通过。

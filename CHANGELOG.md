@@ -6,6 +6,18 @@
 
 ### 变更 (Changed)
 
+- **PyMuPDF C 层原生 PDF 抽取内核上线，版本升至 `cleaning-v6`（P39）。** 正式用自研轻量抽取模块
+  `kacore/managers/pdf_dict_extractor.py` 替换 `pymupdf4llm`（`requirements.txt` 与 `kacore/capabilities.py` 去掉 `pymupdf4llm`
+  依赖，`CONVERTER_NAME` 改为 `"pymupdf"`，`kacore/managers/artifact_provenance.py` 的 `PROCESSING_VERSION` 升至 `"cleaning-v6"`，
+  旧文档启动/重建时自动重抽升级）：
+  - 基于 PyMuPDF C 层 `get_text("dict")` 一次扫描完成字号分层（`compute_pdf_header_map`）、同行碎段合并、XY-cut 递归分栏阅读序
+    （兼容通栏标题、居中节标题与跨栏块）和粗体小节识别；
+  - `kacore/managers/figure_detection.py` 的 `_real_tables` 顺带生成 GFM 表格存入 `FigureScan.tables` / `table_checked_pages`，
+    `kacore/managers/markdown_extractor.py` 直接复用，避免对含表页重复调用 `find_tables`。
+  - 12 篇真实论文（406 页）实测：单篇 176 页 **45 → 8 s**（快 5.6 倍），12 篇默认 3 并行 **126 → 12 s**（较上一上线版快 10.5 倍，
+    事件循环延迟中位 0.2 ms / p95 5 ms），6 并行 **8.7 s**（快 14.5 倍），12 篇图空位数量与旧版 12/12 一致。
+  - 测试：新增 `tests/backend/test_pdf_dict_extractor.py`（5 项），适配 `test_capabilities.py`、`test_ingest_manager.py`、
+    `test_markdown_extractor.py`、`test_zotero_sync.py`；全量 pytest 1764 passed / 19 skipped、ruff、mypy 通过。
 - **数据流「本地导入」节点新增可调导入并行数（P38 I5）。** 在 `kacore/config.py`（`SourceStoreConfig.import_concurrency = 3`）与
   `kacore/settings/schema.py`（`flow.import.max_concurrency`，范围 1–16，默认 3）新增配置，同步更新
   `.agents/skills/operate-knowledge-arch/scripts/knowledge_arch_client.py`（`CONFIG_POLICIES`）与 `web/frontend/lib/i18nDesktop.ts`；
