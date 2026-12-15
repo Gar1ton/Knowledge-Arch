@@ -881,16 +881,16 @@ async def test_synthesize_answer_deep_style_selects_deep_system():
 
 
 def test_deep_system_checks_premises_before_hedged_inference():
-    """P32 P5c：先核对前提（矛盾先指出、假定的来源不存在就直说）；有据推断只在前提成立时适用。
-    """
+    """P32/P44：先核对前提（矛盾指出、关键环节缺失直说）；前提成立时允许跨来源串联与计算。"""
     from kacore.pipelines.answer_synthesis import _SYNTH_SYSTEM_DEEP
 
     en, zh = _SYNTH_SYSTEM_DEEP["en"], _SYNTH_SYSTEM_DEEP["zh"]
-    assert en.index("check the question's premises") < en.index("do NOT refuse with 'no evidence'")
+    assert en.index("check the question's premises") < en.index("do NOT refuse merely because")
     assert "Only when the premises hold" in en
-    assert "state plainly that the context does not contain it" in en
-    assert zh.index("核对问题的前提") < zh.index("不要以「没有证据」拒答")
-    assert "只有前提成立时" in zh and "直接说明资料中没有" in zh
+    assert "genuinely absent from the context" in en
+    assert "chain those facts across passages or sources" in en
+    assert zh.index("核对问题的前提") < zh.index("不要仅仅因为")
+    assert "只有前提成立时" in zh and "确实缺失" in zh and "跨段落/跨来源串联" in zh
 
 
 @pytest.mark.asyncio
