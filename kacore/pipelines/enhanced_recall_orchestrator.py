@@ -219,10 +219,10 @@ class EnhancedRecallOrchestrator:
         # 阶段5：一轮纠正检索（0 次 LLM）→ 重合成（1 次 LLM，复用 SYNTH+CHECK 契约，
         # 产出纠偏后的真实充分性判定，而不是纯文本重写）。
         corrective = synth.corrective_queries[: self._cfg.max_corrective_queries]
-        doc_searches = session.drain_doc_searches(limit=3) if session is not None else []
+        doc_searches = session.drain_doc_searches(limit=2) if session is not None else []
         _progress("enhanced_corrective", 78, live_detail("round", checklist, trace))
         corpus_task = self._retrieve_many(collection, corrective, scope)
-        doc_task = retrieve_doc_searches(self._retrieval, collection, doc_searches, top_k=6)
+        doc_task = retrieve_doc_searches(self._retrieval, collection, doc_searches, top_k=4)
         corpus_outcomes, (doc_outcomes, top_doc_hits) = await asyncio.gather(
             corpus_task, doc_task
         )
@@ -339,7 +339,6 @@ class EnhancedRecallOrchestrator:
                 self._reranker, limit=self._cfg.max_final_evidence,
                 weight=self._cfg.rerank_weight,
                 pinned=set(session.requested_reads),
-                preferred=session.doc_search_hits or None,
                 prioritize_recent=prioritize_recent,
                 doc_labels=doc_labels,
                 source_store=store,

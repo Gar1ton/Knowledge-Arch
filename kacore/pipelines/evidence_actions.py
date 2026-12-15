@@ -12,21 +12,20 @@ ACTION_GUIDANCE: dict[PromptLang, str] = {
         '"expand_after|expand_before|read_footnote|search_in_doc",'
         '"source_id":"an evidence chunk ID","query":"focused keywords for search_in_doc",'
         '"reason":"short evidence gap"}]. '
-        "Prefer search_in_doc when a retrieved document clearly concerns the target entity or "
-        "topic but the shown passage lacks the exact number, date, table row or detail "
-        "(pass a chunk source_id from that document and a focused query instead of another "
-        "broad corpus query). Use expand_after or expand_before only when adjacent context "
-        "is cut off; do not invent source IDs."
+        "Use search_in_doc sparingly (at most 1-2 per round) only when a specific retrieved "
+        "document clearly concerns the target entity or topic yet lacks a concrete number, "
+        "date or table row (pass a chunk source_id from that document and a focused query); "
+        "use expand_after or expand_before only when adjacent context is cut off; "
+        "do not invent source IDs."
     ),
     "zh": (
         '还可以返回 "actions":[{"kind":'
         '"expand_after|expand_before|read_footnote|search_in_doc",'
         '"source_id":"某条证据的 chunk ID","query":"用于 search_in_doc 的文内聚焦词",'
         '"reason":"简短说明证据缺口"}]。'
-        "当已检索到的某篇文档明显对应目标实体/主题、但当前片段缺少精确数字、日期、表格行或"
-        "细节时，优先用 search_in_doc 在该文档内定向查找（填该文档某条证据的 source_id 与"
-        "聚焦 query，避免泛化全库检索）；仅在局部上下文被截断时用 expand_after/expand_before；"
-        "不要编造 source ID。"
+        "仅当某篇已检索到的具体文档明显对应目标实体/主题、却缺少具体数字、日期或表格行时，"
+        "克制使用 search_in_doc（每轮最多 1–2 个，填该文档某条证据的 source_id 与聚焦 query）；"
+        "仅在局部上下文被截断时用 expand_after/expand_before；不要编造 source ID。"
     ),
 }
 _READ_KINDS = frozenset({"expand_after", "expand_before", "read_footnote", "search_in_doc"})

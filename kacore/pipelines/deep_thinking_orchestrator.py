@@ -246,7 +246,7 @@ class DeepThinkingOrchestrator:
         for rnd in range(1, self._cfg.max_rounds + 1):
             round_pct = min(30 + rnd * 15, 80)
             session = current_evidence_session.get()
-            doc_searches = session.drain_doc_searches(limit=4) if session is not None else []
+            doc_searches = session.drain_doc_searches(limit=2) if session is not None else []
 
             # 2a-2e 检索 → pinned 保护 → rerank+cutoff → 累积证据（round1 并入 baseline）。
             kept_ids = await self._gather_round(
@@ -626,7 +626,7 @@ class DeepThinkingOrchestrator:
         if queries and doc_searches:
             corpus_task = self._gather_corpus(collection, queries, scope)
             doc_task = retrieve_doc_searches(
-                self._retrieval, collection, doc_searches, top_k=6
+                self._retrieval, collection, doc_searches, top_k=4
             )
             corpus_outcomes, (doc_outcomes, top_doc_hits) = await asyncio.gather(
                 corpus_task, doc_task
@@ -636,7 +636,7 @@ class DeepThinkingOrchestrator:
             query_outcomes.extend(await self._gather_corpus(collection, queries, scope))
         elif doc_searches:
             doc_outcomes, top_doc_hits = await retrieve_doc_searches(
-                self._retrieval, collection, doc_searches, top_k=6
+                self._retrieval, collection, doc_searches, top_k=4
             )
         for _dq, oc in doc_outcomes:
             query_outcomes.append((_dq, oc))
@@ -666,7 +666,6 @@ class DeepThinkingOrchestrator:
                 limit=self._cfg.deep_keep,
                 weight=self._cfg.rerank_weight,
                 pinned=pinned_ids,
-                preferred=session.doc_search_hits or None,
                 queries=round_queries,
                 doc_labels=doc_labels,
                 source_store=store,
@@ -716,7 +715,7 @@ class DeepThinkingOrchestrator:
             return select_final_evidence(evidence, pinned, conflicting, limit)
         effective_pinned = set(pinned) | set(session.requested_reads)
         eligible = set(evidence) - (conflicting - effective_pinned)
-        preferred = ((supported_ids or set()) | session.doc_search_hits) & eligible
+        preferred = (supported_ids or set()) & eligible
         cache = labels_cache if labels_cache is not None else {}
         doc_labels = await self._labels((c.doc_id for c in session.chunks.values()), cache)
         store = getattr(self._retrieval, "_source_store", None)
@@ -878,7 +877,7 @@ class DeepThinkingOrchestrator:
             # 不合格且有轮次 + 有补充方向：用 gap 补检（标题命中时同步做文内定向检索）。
             doc_searches = (
                 _matched_doc_searches(
-                    final, source_labels, recheck_gaps, session.executed_doc_searches, limit=2
+                    final, source_labels, recheck_gaps, session.executed_doc_searches, limit=1
                 )
                 if session is not None
                 else []
