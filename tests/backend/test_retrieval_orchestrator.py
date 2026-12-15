@@ -786,3 +786,42 @@ async def test_dense_subtree_scope_reaches_child_collection_documents(sqlite_sto
     assert vectors.calls[0]["collection"] == ""
     assert vectors.calls[0]["allowed_doc_ids"] == frozenset({"doc-c"})
     assert [c.chunk_id for c in result.chunks] == ["doc-c:0"]
+
+
+async def _single_doc_per_collection(store, collections: list[str]) -> None:
+    for col in collections:
+        doc_id = f"doc-{col}"
+        await store.add_document(
+            SourceDocument(doc_id, doc_id, f"{doc_id}.pdf", "application/pdf", 1, doc_id, col)
+        )
+        await store.replace_chunks(
+            doc_id, [DocumentChunk(f"{doc_id}:0", doc_id, 0, "no lexical token", f"h-{doc_id}")]
+        )
+
+
+@pytest.mark.asyncio
+async def test_dense_skips_collection_filter_when_the_collection_is_the_whole_library(
+    sqlite_store,
+):
+    """库里只有这一个集合：按集合过滤不排除任何行，向量检索不带过滤（结果相同，省逐行求值）。"""
+    await _single_doc_per_collection(sqlite_store, ["papers"])
+    vectors = RecordingVectorStore([("doc-papers:0", 0.9)])
+
+    result = await _dense_orchestrator(sqlite_store, vectors).retrieve_with_outcome(
+        "papers", "semantic only", top_k=3
+    )
+
+    assert vectors.calls[0]["collection"] == ""
+    assert [c.chunk_id for c in result.chunks] == ["doc-papers:0"]
+
+
+@pytest.mark.asyncio
+async def test_dense_keeps_collection_filter_when_other_collections_exist(sqlite_store):
+    await _single_doc_per_collection(sqlite_store, ["papers", "default"])
+    vectors = RecordingVectorStore([("doc-papers:0", 0.9)])
+
+    await _dense_orchestrator(sqlite_store, vectors).retrieve_with_outcome(
+        "papers", "semantic only", top_k=3
+    )
+
+    assert vectors.calls[0]["collection"] == "papers"

@@ -6,6 +6,9 @@
 
 ### 变更 (Changed)
 
+- **集合覆盖整个库时，向量检索不再按集合过滤（P41）。** 这种过滤不排除任何行，却让 Milvus Lite 逐行求过滤式；
+  FRAMES 库（9 万块）上单次检索 194 → 69 ms，80 次检索的前 24 条 id 与分数逐项相同
+  （`kacore/pipelines/retrieval_orchestrator.py` 的 `_library_has_other_collections`）。库里有别的集合时照旧过滤。
 - **证据来源标签带上书目（P40）。** 合成提示里每条证据的来源从只有标题，改为 `标题 (作者, 年份; 出处)`
   （`kacore/domain/citation.py` 的 `source_label`；`kacore/pipelines/retrieval_orchestrator.py`、`kacore/api_answer_modes.py`），
   enhanced、deep 与 deep 回退合成同一写法。书目读取挪到 `kacore/managers/document_biblio.py`。
