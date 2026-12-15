@@ -20,7 +20,7 @@ import os
 import secrets
 import shutil
 import warnings
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -54,16 +54,19 @@ from kacore.managers.chunking import (
     build_structural_chunk_spans,
     normalize_anchor_label,
 )
-from kacore.managers.extraction_pool import run_in_subprocess
-from kacore.managers.figure_detection import detect_figures_in_file
+from kacore.managers.extraction_pool import run_in_subprocess, worker_count
+from kacore.managers.figure_detection import collect_logo_digests, detect_figures_in_file
 from kacore.managers.markdown_extractor import (
     MarkdownArtifact,
     PageSpan,
+    build_pdf_artifact,
     build_single_page_artifact,
     clean_raw_pages,
     extract_pdf_markdown,
+    extract_pdf_raw_pages,
     join_cleaned_markdown_pages,
     post_clean_markdown_pages,
+    probe_pdf_headers,
 )
 from kacore.utils.processing_lock import (
     ProcessingLock,
@@ -155,6 +158,34 @@ def resolve_filename_biblio_hint(filename: str) -> tuple[str | None, dict[str, A
     return parsed.title, hint
 
 
+# 至少这么多页才在子进程池里按页切段并行；短文档一次子进程完成，不额外起进程。
+SHARD_MIN_PAGES = 24
+SHARD_TARGET_PAGES = 12
+
+
+@dataclass
+class _PdfShardPlan:
+    """长 PDF 的轻量全局侦察结果（跨页 logo 哈希 + 标题字号表），供分片子进程共享。"""
+
+    page_count: int
+    logos: set[bytes]
+    hdr_info: Any
+
+
+def _detect_figures_safely(
+    path: Path,
+    doc_id: str,
+    *,
+    pages: list[int] | None = None,
+    logos: set[bytes] | None = None,
+) -> FigureScan | None:
+    try:
+        return detect_figures_in_file(str(path), doc_id, pages=pages, logos=logos)
+    except Exception as exc:
+        _logger.warning("Figure detection failed for %s: %s", doc_id or path.name, exc)
+        return None
+
+
 def extract_artifact(path: Path, doc_id: str = "") -> MarkdownArtifact:
     """PDF → PyMuPDF4LLM 清洗 + 本地找图；其余按 UTF-8 文本 → 单页纯文本制品。
 
@@ -165,16 +196,52 @@ def extract_artifact(path: Path, doc_id: str = "") -> MarkdownArtifact:
     if not _is_pdf_file(path):
         return build_single_page_artifact(path.read_text(encoding="utf-8", errors="replace"))
     # 先找图：图内文字的位置要在抽正文前遮掉（L2），找图失败则照旧抽正文、没有空位。
-    scan: FigureScan | None = None
-    try:
-        scan = detect_figures_in_file(str(path), doc_id)
-    except Exception as exc:
-        _logger.warning("Figure detection failed for %s: %s", doc_id or path.name, exc)
+    scan = _detect_figures_safely(path, doc_id)
     artifact = extract_pdf_markdown(str(path), figure_scan=scan)
     if scan is not None:
         artifact.figures = scan.figures
         artifact.scanned_pages = scan.scanned_pages
     return artifact
+
+
+def _extract_or_plan_artifact(
+    path: Path, doc_id: str, shard_min_pages: int
+) -> MarkdownArtifact | _PdfShardPlan:
+    """短文档 / 非 PDF 直接返回完整制品；长 PDF 只算一次全局 logo 与字号表后按页分片。"""
+    if not _is_pdf_file(path):
+        return build_single_page_artifact(path.read_text(encoding="utf-8", errors="replace"))
+    import pymupdf
+
+    with pymupdf.open(str(path)) as doc:
+        page_count = len(doc)
+        if shard_min_pages > 0 and page_count >= shard_min_pages:
+            return _PdfShardPlan(
+                page_count=page_count,
+                logos=collect_logo_digests(doc),
+                hdr_info=probe_pdf_headers(doc),
+            )
+    return extract_artifact(path, doc_id)
+
+
+def _extract_pdf_shard(
+    path: Path,
+    doc_id: str,
+    page_indices: list[int],
+    logos: set[bytes],
+    hdr_info: Any,
+) -> tuple[list[int], list[str], dict[str, Any], list[DocumentFigure], list[int]]:
+    """在干净子进程里解析长 PDF 的一段页码（先找图、后遮罩并抽原始页 Markdown）。"""
+    scan = _detect_figures_safely(path, doc_id, pages=page_indices, logos=logos)
+    page_numbers, raw_pages, pdf_metadata = extract_pdf_raw_pages(
+        str(path), figure_scan=scan, pages=page_indices, hdr_info=hdr_info
+    )
+    return (
+        page_numbers,
+        raw_pages,
+        pdf_metadata,
+        scan.figures if scan is not None else [],
+        scan.scanned_pages if scan is not None else [],
+    )
 
 
 class IngestManager(BaseIngestManager):
@@ -757,9 +824,9 @@ class IngestManager(BaseIngestManager):
         return content_bytes, hashlib.sha256(content_bytes).hexdigest()
 
     async def _extract_artifact(self, path: Path, doc_id: str = "") -> MarkdownArtifact:
-        """在解析子进程里跑 `extract_artifact`。
+        """在解析子进程里跑抽取；长 PDF 自动按页分片并行（P38 I4）。
 
-        见 `extraction_pool`：不抢事件循环的 GIL，多篇可同时解析。
+        见 `extraction_pool`：不抢事件循环的 GIL，多篇与单篇长文档都可并行解析。
         """
         if self._config.ocr_enabled:
             warnings.warn(
@@ -767,7 +834,41 @@ class IngestManager(BaseIngestManager):
                 UserWarning,
                 stacklevel=2,
             )
-        return await run_in_subprocess(extract_artifact, path, doc_id)
+        workers = worker_count()
+        min_pages = SHARD_MIN_PAGES if workers > 1 else 0
+        first = await run_in_subprocess(_extract_or_plan_artifact, path, doc_id, min_pages)
+        if isinstance(first, MarkdownArtifact):
+            return first
+
+        n_shards = min(workers, max(1, first.page_count // SHARD_TARGET_PAGES))
+        shards = [
+            list(range(i * first.page_count // n_shards, (i + 1) * first.page_count // n_shards))
+            for i in range(n_shards)
+        ]
+        results = await asyncio.gather(*(
+            run_in_subprocess(_extract_pdf_shard, path, doc_id, shard, first.logos, first.hdr_info)
+            for shard in shards
+        ))
+        page_numbers: list[int] = []
+        raw_pages: list[str] = []
+        pdf_metadata: dict[str, Any] = {}
+        figures: list[DocumentFigure] = []
+        scanned_pages: list[int] = []
+        for pnums, rpages, meta, figs, scanned in results:
+            page_numbers.extend(pnums)
+            raw_pages.extend(rpages)
+            if meta and not pdf_metadata:
+                pdf_metadata = meta
+            figures.extend(figs)
+            scanned_pages.extend(scanned)
+        return await asyncio.to_thread(
+            build_pdf_artifact,
+            page_numbers,
+            raw_pages,
+            pdf_metadata,
+            figures=figures,
+            scanned_pages=scanned_pages,
+        )
 
     # ── clean.md 字符区间分块 ─────────────────────────────────────
 

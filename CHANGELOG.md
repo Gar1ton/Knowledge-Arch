@@ -6,6 +6,14 @@
 
 ### 变更 (Changed)
 
+- **长 PDF 按页切段并行解析（P38 I4）。** 以前单篇长论文只能占 1 个解析子进程，单独上传 0 加速、批量导入也会被最长那篇拖成木桶。
+  现在 `kacore/managers/figure_detection.py`（`collect_logo_digests()` 与 `detect_figures()` / `detect_figures_in_file()` 的
+  `pages` / `logos` 参数）和 `kacore/managers/markdown_extractor.py`（`probe_pdf_headers()`、`extract_pdf_raw_pages()`、
+  `build_pdf_artifact()`）支持按页范围抽取并共享全局字号与跨页 logo 集合；`kacore/managers/ingest_manager.py` 对 ≥ 24 页
+  （`SHARD_MIN_PAGES`）的长 PDF 由 `_extract_or_plan_artifact()` 先算一次全局信息，再切段丢进同一 `extraction_pool`
+  并行跑 `_extract_pdf_shard()`，最后统一走 `build_pdf_artifact()` 做跨页页眉页脚与段落清洗（短文档不分片、无额外进程开销）。
+  真实论文实测：单篇 176 页 45 → 19 s（快 2.37 倍，事件循环延迟 p95 0 ms），12 篇并发 3 共 44 s，12/12 逐字节一致。
+  测试：`tests/backend/test_extraction_pool.py` 新增 2 项；全量 pytest 1757 passed / 19 skipped、ruff、mypy 通过。
 - **并发上传的嵌入计算不再串行排队（P38 I3）。** `kacore/api.py` 的 `_index_uploaded_document` 以前全程持 `_processing_lock`
   去调嵌入接口，多篇并发上传仍被迫串行等待；现改为先在锁外经 `_embed_chunks_with_retry` 计算向量，再持锁通过
   `_commit_uploaded_document_vectors` 核对文档未删除且分块未变更后写入 Milvus 与更新状态（共用重试收口至 `_run_milvus_op_with_retry`）。

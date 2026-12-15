@@ -995,3 +995,11 @@
     仅初始化、认领未命中 hash 与合并写 SQLite 缓存持 `_batch_lock`，不同文本的并发请求在锁外并行发出、同文本冷启动仍只算一次。
     测试：`tests/backend/test_extraction_pool.py` 新增 2 项、`tests/backend/test_embedding.py` 新增 1 项；
     全量 pytest 1755 passed / 19 skipped、ruff、mypy 全部通过。
+  - [x] I4 · 长文档按页分片并行：`kacore/managers/figure_detection.py` 导出 `collect_logo_digests()`，
+    并为 `detect_figures()` / `detect_figures_in_file()` 增加 `pages` / `logos` 可选参数；`kacore/managers/markdown_extractor.py`
+    提供 `probe_pdf_headers()`、`extract_pdf_raw_pages()`、`build_pdf_artifact()`；`kacore/managers/ingest_manager.py`
+    对 ≥ 24 页（`SHARD_MIN_PAGES`）的长 PDF 由 `_extract_or_plan_artifact()` 计算一次全局 logo 与标题字号表后，
+    按页均匀切段丢进同一 `extraction_pool`（最多 3 进程）并行跑 `_extract_pdf_shard()`，再汇总走 `build_pdf_artifact()` 清洗
+    （短文档直接一次子进程完成，0 额外进程开销；不复制上游 AGPL 源码）。
+    12 篇真实论文实测：单篇 176 页耗时 45 → 19 s（快 2.37 倍，p95 延迟 0 ms），12 篇并发 3 共 44 s，12/12 与基线逐字节一致；
+    测试：`tests/backend/test_extraction_pool.py` 新增 2 项；全量 pytest 1757 passed / 19 skipped、ruff、mypy 全部通过。
