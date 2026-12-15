@@ -330,7 +330,10 @@ def build_sea_prompt(
             '"gap_type":"definition|comparison|section_anchor"}],'
             '"conflicting_chunk_ids":["chunk_id"],"sufficient":false,'
             '"next_sub_queries":[{"query":"retrieval query for the next round",'
-            '"type":"definition|direct_quote|comparison|timeline|conflict_resolution|section_anchor"}]}\n'
+            '"type":"definition|direct_quote|comparison|timeline|conflict_resolution|'
+            'section_anchor"}],'
+            '"actions":[{"kind":"search_in_doc","source_id":"chunk_id",'
+            '"query":"in-doc keywords","reason":"missing detail"}]}\n'
             "Use checklist ids for satisfied_ids and the chunk_ids above for "
             "conflicting_chunk_ids; "
             "gaps are blocking gaps that the answer requires but are still missing; "
@@ -342,7 +345,10 @@ def build_sea_prompt(
             "focused retrieval queries containing keywords or section/figure/table anchors "
             "(prioritize filling gaps and discovered_aspects, rewriting each gap as a short query "
             "containing a paper title, dataset name, model name, method name, or table or "
-            "section anchor); "
+            "section anchor), "
+            "and when a retrieved document clearly concerns the target entity or topic but lacks "
+            "a specific number, date or table row, emit a search_in_doc action on that chunk's "
+            "chunk_id (use [] for actions when no action is needed); "
             "when sufficient=true, give an empty array for next_sub_queries; "
             "in multi-source comparison questions, evidence from a single source must not "
             "support a cross-source conclusion; "
@@ -365,7 +371,10 @@ def build_sea_prompt(
         '"gap_type":"definition|comparison|section_anchor"}],'
         '"conflicting_chunk_ids":["chunk_id"],"sufficient":false,'
         '"next_sub_queries":[{"query":"下一轮补检的检索query",'
-        '"type":"definition|direct_quote|comparison|timeline|conflict_resolution|section_anchor"}]}\n'
+        '"type":"definition|direct_quote|comparison|timeline|conflict_resolution|'
+        'section_anchor"}],'
+        '"actions":[{"kind":"search_in_doc","source_id":"chunk_id",'
+        '"query":"文内关键词","reason":"缺少的细节"}]}\n'
         "satisfied_ids 用清单里的 id；conflicting_chunk_ids 用上面的 chunk_id；"
         "gaps 是「回答必需但仍缺」的阻塞缺口；discovered_aspects 是「证据里值得深挖的新角度」"
         "（两者不要混填，没有就给空数组）；"
@@ -373,6 +382,8 @@ def build_sea_prompt(
         f"sufficient=false 时 next_sub_queries 必须给 1~{max_next_queries} 个"
         "聚焦、含关键词或章节/图表锚点的检索 query（优先补 gaps 与 discovered_aspects，"
         "把缺口改写成包含论文名/数据集名/模型名/方法名/表格或章节锚点的短 query）；"
+        "若某已检索文档明显对应目标实体/主题但缺精确数字、日期或表格行，应在 actions 中用 "
+        "search_in_doc 指定该文档的 chunk_id（无需动作时 actions 给 []）；"
         "sufficient=true 时 next_sub_queries 给空数组；"
         "多来源对比题中，单一来源证据不得支撑跨来源结论；"
         "引用对象与来源不一致时必须标 partial 或 contradicted；"

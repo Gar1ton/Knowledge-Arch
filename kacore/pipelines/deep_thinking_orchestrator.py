@@ -884,8 +884,14 @@ class DeepThinkingOrchestrator:
                 else []
             )
             if session is not None and doc_searches:
-                for _cid, doc_id, gap in doc_searches:
+                for cid, doc_id, gap in doc_searches:
                     session.executed_doc_searches.add((doc_id, gap.casefold()))
+                    session.edges.append({
+                        "source": cid,
+                        "kind": "search_in_doc",
+                        "query": gap,
+                        "reason": "verify_gap_match",
+                    })
             await self._gather_round(
                 collection,
                 retrieval_query,
