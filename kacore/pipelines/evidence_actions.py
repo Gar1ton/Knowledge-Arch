@@ -15,6 +15,8 @@ ACTION_GUIDANCE: dict[PromptLang, str] = {
         "Use search_in_doc sparingly (at most 1-2 per round) only when a specific retrieved "
         "document clearly concerns the target entity or topic yet lacks a concrete number, "
         "date or table row (pass a chunk source_id from that document and a focused query); "
+        "when checking an unconfirmed premise in the question, query neutral topic, method or "
+        "setup terms in that document rather than repeating the questionable premise verbatim; "
         "use expand_after or expand_before only when adjacent context is cut off; "
         "do not invent source IDs."
     ),
@@ -25,6 +27,7 @@ ACTION_GUIDANCE: dict[PromptLang, str] = {
         '"reason":"简短说明证据缺口"}]。'
         "仅当某篇已检索到的具体文档明显对应目标实体/主题、却缺少具体数字、日期或表格行时，"
         "克制使用 search_in_doc（每轮最多 1–2 个，填该文档某条证据的 source_id 与聚焦 query）；"
+        "核对问题中尚未证实或存疑的前提时，改用中性主题、方法或实验设置词检索，不要照搬可疑前提词；"
         "仅在局部上下文被截断时用 expand_after/expand_before；不要编造 source ID。"
     ),
 }

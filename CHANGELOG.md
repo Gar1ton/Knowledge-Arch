@@ -6,6 +6,11 @@
 
 ### 变更 (Changed)
 
+- **拒答/证据不全告警对齐、运行期表头补全与有界文内定向检索 `search_in_doc`（P45）。** 在零重建索引、且不损伤跨文档综述广度的前提下，进一步打通拆分表格与长文档内关键细节召回：
+  - *拒答与证据不全语义对齐*（`kacore/pipelines/answer_flow.py`、`answer_synthesis.py`）：`deep_warning_prefix` 明确区分「未通过校验（硬缺失）」「当前证据不够完整（仅 `info_gaps` / `notes`）」「尚未完成证据校验」三态文案；`_ENHANCED_INTRO` 补入证据不全先答已支持部分与跨段串联计算规则，`_DEEP_INTRO` 在明确指出缺失后允许简述资料实际涉及的相关内容。
+  - *运行期 Markdown 表头自动补全*（`kacore/pipelines/evidence_views.py`、`evidence_session.py`）：对拆分后缺失表头分隔线的表格块，向 `source_store` 回溯同文档同节前置块（至多 5 块）并瞬时前置表头与分隔行，同步喂给重排窗口与阅读视图，不篡改落盘分块原文。
+  - *有界文内定向精读 `search_in_doc`*（`kacore/pipelines/evidence_actions.py`、`evidence_session.py`、`agent_evidence.py`、`deep_thinking_orchestrator.py`、`enhanced_recall_orchestrator.py`）：允许基于已见 `source_id` 在单文档作用域（`SCOPE_DOCUMENT`）内定向检索缺失细节，仅通过重排公平竞争槽位（不锁定 `preferred_ids`，不加全局文档偏好以免伤及综述广度），在 `deep_thinking` SEA 与标题匹配 VERIFY 缺口触发，并内置无示例的中性前提核对检索原则。
+  - *验证*：全量 `pytest`（1811 passed, 4 skipped）、改动范围 `ruff`/`mypy` 及目标单测全过；KA_Benchmark 实测（0 errors、0 泄漏）显示 FRAMES 60 题 `deep_thinking` **31/60 → 39/60 → 39/60 → 42/60 (70.0%)**（`ok|ga` **70.4%**、`gold_chunk` **60.5%**、1 轮校验 **92.5%**），`enhanced` **27/60 → 30/60 → 32/60 → 29–36/60（均值 32.7/60, 54.4%）**；s01 `enhanced` 在 `researchqa`（19/20）与 `multihop_rag`（19/20）保持稳定（`deep` `researchqa` 14/20，已加中性词引导；`multihop_rag` 随 `KA_Benchmark` 引入 ScholarQABench 后统一复测）。
 - **`/api/ask` 返回多带 `answer_raw`（P51）。** 值为合成模型写出的正文，`[n]` 与 `sources[*].n` 同序，取自 Harvard 改写之前，不带参考文献表、不前置 `answer_notice`；不可引用（无模型摘录等）时与 `answer` 相同。评测要逐句核对 `[n]` 指向的证据块，Harvard 短引把同一篇同一页的多个块写成同一串文字，对不回去。`answer` / `references` / `sources` 与存库聊天记录不变，所有档位都在收尾一处带上（`kacore/api_answer.py`）；测试 `tests/backend/test_api.py`，问答基准快照 `tests/backend/golden/ask_modes.json` 只多出这一键。
 
 - **清理流程以外的冗余实现（P50）。** 两套找表格实现合成一个（没有图的页也按同一真表格判定，空网格不再当表格）；
