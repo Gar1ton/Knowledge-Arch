@@ -16,8 +16,14 @@
     `kacore/managers/markdown_extractor.py` 直接复用，避免对含表页重复调用 `find_tables`。
   - 12 篇真实论文（406 页）实测：单篇 176 页 **45 → 8 s**（快 5.6 倍），12 篇默认 3 并行 **126 → 12 s**（较上一上线版快 10.5 倍，
     事件循环延迟中位 0.2 ms / p95 5 ms），6 并行 **8.7 s**（快 14.5 倍），12 篇图空位数量与旧版 12/12 一致。
-  - 测试：新增 `tests/backend/test_pdf_dict_extractor.py`（5 项），适配 `test_capabilities.py`、`test_ingest_manager.py`、
-    `test_markdown_extractor.py`、`test_zotero_sync.py`；全量 pytest 1764 passed / 19 skipped、ruff、mypy 通过。
+  - 通用性加固（50 篇真论文 / 1,384 页 + 中文 CJK 实测）：预合并收紧至 `min(7pt, 0.65×字号)` 并在 XY-cut 叶节点内再做
+    18pt 碎词合并，修复 Nature 9.8pt / Springer 13.1pt 等窄栏距双栏跨栏粘连；`_find_gutter_x` 要求左右栏宽均 ≥15% 页宽，
+    避免无竖线三线表被误当多栏竖切；`TABLE_CAPTION_RE` 收口至 `pdf_dict_extractor.py` 并支持罗马数字（`TABLE I`/`IV`）；
+    `_assemble_page_markdown` 支持同级多行主标题合并、同行单元格续接及独立粗体小节标题段落换行，
+    `compute_pdf_header_map` 统一使用 `TEXT_MEDIABOX_CLIP`。
+  - 测试：新增 `tests/backend/test_pdf_dict_extractor.py`（10 项，含窄栏距/无竖线表/罗马数字表标题/多行标题与中文用例），
+    适配 `test_capabilities.py`、`test_ingest_manager.py`、`test_markdown_extractor.py`、`test_zotero_sync.py`；
+    全量 pytest 1769 passed / 19 skipped、ruff、mypy 通过。
 - **数据流「本地导入」节点新增可调导入并行数（P38 I5）。** 在 `kacore/config.py`（`SourceStoreConfig.import_concurrency = 3`）与
   `kacore/settings/schema.py`（`flow.import.max_concurrency`，范围 1–16，默认 3）新增配置，同步更新
   `.agents/skills/operate-knowledge-arch/scripts/knowledge_arch_client.py`（`CONFIG_POLICIES`）与 `web/frontend/lib/i18nDesktop.ts`；

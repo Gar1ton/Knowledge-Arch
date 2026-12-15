@@ -19,11 +19,14 @@ from typing import Any
 
 from kacore.domain.figures import BBox
 
-_TABLE_CAPTION_RE = re.compile(r"^\s*(?:Table|Tab\.?|表)\s*S?\d+", re.I)
+TABLE_CAPTION_RE = re.compile(r"^\s*(?:(?i:Table|Tab\.?)|表)\s*(?:(?i:S)?\d+|[IVXLCDM]+)\b")
 
 _BODY_MIN_FONT_SIZE = 12
 _MAX_HEADER_LEVELS = 6
 _MIN_COLUMN_GUTTER_PT = 8.0
+_PRE_MERGE_MAX_GAP_PT = 7.0
+_PRE_MERGE_FONT_GAP_RATIO = 0.65
+_MIN_COLUMN_LINE_WIDTH_RATIO = 0.15
 _ROW_Y_TOLERANCE_PT = 3.0
 _ROW_X_GAP_MAX_PT = 18.0
 _BOLD_LINE_MAX_CHARS = 120
@@ -70,7 +73,7 @@ def compute_pdf_header_map(doc: Any, *, pages: Sequence[int] | None = None) -> d
 
     counts: Counter[int] = Counter()
     page_iter = doc if pages is None else (doc[p] for p in pages)
-    flags = pymupdf.TEXTFLAGS_TEXT
+    flags = pymupdf.TEXT_MEDIABOX_CLIP
     for page in page_iter:
         for block in page.get_text("dict", flags=flags)["blocks"]:
             if block.get("type") != 0:
@@ -94,8 +97,13 @@ def compute_pdf_header_map(doc: Any, *, pages: Sequence[int] | None = None) -> d
     return {size: "#" * idx + " " for idx, size in enumerate(header_sizes, start=1)}
 
 
-def _merge_same_row(lines: list[_LineTuple]) -> list[_LineTuple]:
-    """把同一栏内基线接近且水平邻近的碎行合并；绝不跨越栏间空白合并。"""
+def _merge_same_row(
+    lines: list[_LineTuple],
+    *,
+    max_gap_pt: float = _ROW_X_GAP_MAX_PT,
+    font_gap_ratio: float | None = None,
+) -> list[_LineTuple]:
+    """把基线接近且水平邻近的碎行合并；预合并阶段用紧阈值防止跨栏粘连。"""
     if not lines:
         return []
     ordered = sorted(lines, key=lambda ln: (ln[1], ln[0]))
@@ -106,7 +114,13 @@ def _merge_same_row(lines: list[_LineTuple]) -> list[_LineTuple]:
             mx0, my0, mx1, my1, mspans = merged[idx]
             if abs(y0 - my0) <= _ROW_Y_TOLERANCE_PT or abs(y1 - my1) <= _ROW_Y_TOLERANCE_PT:
                 gap = max(x0 - mx1, mx0 - x1)
-                if gap <= _ROW_X_GAP_MAX_PT:
+                eff_gap = max_gap_pt
+                if font_gap_ratio is not None:
+                    ref_size = max(
+                        6.0, max((s["size"] for s in mspans + spans), default=10.0)
+                    )
+                    eff_gap = min(max_gap_pt, ref_size * font_gap_ratio)
+                if gap <= eff_gap:
                     merged[idx] = (
                         min(mx0, x0),
                         min(my0, y0),
@@ -119,6 +133,25 @@ def _merge_same_row(lines: list[_LineTuple]) -> list[_LineTuple]:
         if not placed:
             merged.append((x0, y0, x1, y1, list(spans)))
     return merged
+
+
+def _finalize_leaf(items: list[_OrderItem]) -> list[_OrderItem]:
+    """对不再继续分栏的叶节点放宽同行阈值合并碎词（两端对齐与节号标题），再按坐标排序。"""
+    leaf_lines: list[_LineTuple] = []
+    tables: list[_OrderItem] = []
+    for item in items:
+        if item[4][0] == "line":
+            leaf_lines.append((item[0], item[1], item[2], item[3], item[4][1]))
+        else:
+            tables.append(item)
+    if len(leaf_lines) > 1:
+        merged_lines = _merge_same_row(leaf_lines, max_gap_pt=_ROW_X_GAP_MAX_PT)
+        combined: list[_OrderItem] = [
+            (ln[0], ln[1], ln[2], ln[3], ("line", ln[4])) for ln in merged_lines
+        ] + tables
+    else:
+        combined = list(items)
+    return sorted(combined, key=lambda it: (it[1], it[0]))
 
 
 def _format_line(spans: list[dict[str, Any]], body_size: int) -> tuple[str, int, bool]:
@@ -164,9 +197,17 @@ def _find_gutter_x(subset: list[_OrderItem], page_w: float) -> float | None:
             cur_r = right
     if split_x is None or best_gap < _MIN_COLUMN_GUTTER_PT:
         return None
-    left_cnt = sum(1 for it in subset if it[2] <= split_x)
-    right_cnt = sum(1 for it in subset if it[0] >= split_x)
-    return split_x if left_cnt >= 2 and right_cnt >= 2 else None
+    left_items = [it for it in subset if it[2] <= split_x]
+    right_items = [it for it in subset if it[0] >= split_x]
+    if len(left_items) < 2 or len(right_items) < 2:
+        return None
+    min_col_width = page_w * _MIN_COLUMN_LINE_WIDTH_RATIO
+    if (
+        max(it[2] - it[0] for it in left_items) < min_col_width
+        or max(it[2] - it[0] for it in right_items) < min_col_width
+    ):
+        return None
+    return split_x
 
 
 def _find_column_split(items: list[_OrderItem], page_w: float) -> float | None:
@@ -184,11 +225,11 @@ def _find_column_split(items: list[_OrderItem], page_w: float) -> float | None:
 def _xy_order(items: list[_OrderItem], page_w: float, depth: int = 0) -> list[_OrderItem]:
     """递归 XY-cut 阅读序：先按通栏/跨栏块切出水平带，纯多栏区域再按空白沟先左后右。"""
     if len(items) <= 1 or depth > 6:
-        return sorted(items, key=lambda it: (it[1], it[0]))
+        return _finalize_leaf(items)
 
     split_x = _find_column_split(items, page_w)
     if split_x is None:
-        return sorted(items, key=lambda it: (it[1], it[0]))
+        return _finalize_leaf(items)
 
     crossers = [
         it for it in items
@@ -199,7 +240,7 @@ def _xy_order(items: list[_OrderItem], page_w: float, depth: int = 0) -> list[_O
         right = [it for it in items if (it[0] + it[2]) / 2.0 >= split_x]
         if left and right and len(left) < len(items) and len(right) < len(items):
             return _xy_order(left, page_w, depth + 1) + _xy_order(right, page_w, depth + 1)
-        return sorted(items, key=lambda it: (it[1], it[0]))
+        return _finalize_leaf(items)
 
     # 合并跨栏块的纵向区间（避免紧邻的多行通栏摘要被切成碎块），只在整块上下边界切带。
     sorted_cross = sorted((cr[1], cr[3]) for cr in crossers)
@@ -227,7 +268,7 @@ def _xy_order(items: list[_OrderItem], page_w: float, depth: int = 0) -> list[_O
             out.extend(_xy_order(grp, page_w, depth + 1))
         return out
 
-    return sorted(items, key=lambda it: (it[1], it[0]))
+    return _finalize_leaf(items)
 
 
 def _assemble_page_markdown(
@@ -236,40 +277,85 @@ def _assemble_page_markdown(
     """把排好序的行与表格拼成单页原始 Markdown（段内折行用 `\n`，段落间用 `\n\n`）。"""
     blocks: list[str] = []
     cur_para: list[str] = []
+    prev_y0: float | None = None
     prev_y1: float | None = None
     prev_h: float | None = None
     prev_x0: float | None = None
+    prev_x1: float | None = None
+    prev_hdr_prefix = ""
+    prev_was_bold_heading = False
 
     def flush() -> None:
         if cur_para:
             blocks.append("\n".join(cur_para))
             cur_para.clear()
 
-    for x0, y0, _x1, y1, (kind, payload) in ordered:
+    for x0, y0, x1, y1, (kind, payload) in ordered:
         if kind == "table":
             flush()
             blocks.append(payload)
+            prev_y0 = y0
             prev_y1 = y1
             prev_h = None
             prev_x0 = None
+            prev_x1 = None
+            prev_hdr_prefix = ""
+            prev_was_bold_heading = False
             continue
 
         txt, dom_size, all_bold = _format_line(payload, body_size)
         if not txt:
             continue
 
+        line_h = max(6.0, y1 - y0)
         hdr_prefix = hdr_map.get(dom_size, "")
         if hdr_prefix and len(txt) <= _HEADER_LINE_MAX_CHARS:
-            flush()
-            blocks.append(f"{hdr_prefix}{txt}")
+            if (
+                not cur_para
+                and blocks
+                and prev_hdr_prefix == hdr_prefix
+                and prev_y1 is not None
+                and -2.0 <= y0 - prev_y1 <= max(line_h, prev_h or line_h) * 0.8
+                and len(blocks[-1]) + 1 + len(txt) <= _HEADER_LINE_MAX_CHARS + len(hdr_prefix)
+            ):
+                blocks[-1] = f"{blocks[-1]} {txt}"
+            else:
+                flush()
+                blocks.append(f"{hdr_prefix}{txt}")
+            prev_y0 = y0
             prev_y1 = y1
-            prev_h = max(6.0, y1 - y0)
+            prev_h = line_h
             prev_x0 = x0
+            prev_x1 = x1
+            prev_hdr_prefix = hdr_prefix
+            prev_was_bold_heading = False
             continue
 
-        line_h = max(6.0, y1 - y0)
-        new_para = False
-        if prev_y1 is not None:
+        prev_hdr_prefix = ""
+        if (
+            cur_para
+            and prev_y0 is not None
+            and abs(y0 - prev_y0) <= _ROW_Y_TOLERANCE_PT
+            and prev_x1 is not None
+            and x0 >= prev_x1 - 2.0
+        ):
+            if (
+                prev_was_bold_heading
+                and cur_para[-1].endswith("**")
+                and all_bold
+                and "*" not in txt
+            ):
+                cur_para[-1] = f"{cur_para[-1][:-2]} {txt}**"
+            else:
+                cur_para[-1] = f"{cur_para[-1]} {txt}"
+                prev_was_bold_heading = False
+            prev_y1 = max(prev_y1 or y1, y1)
+            prev_h = max(prev_h or line_h, line_h)
+            prev_x1 = max(prev_x1, x1)
+            continue
+
+        new_para = prev_was_bold_heading
+        if not new_para and prev_y1 is not None:
             vgap = y0 - prev_y1
             ref_h = max(line_h, prev_h or line_h)
             if vgap < -line_h * 0.5 or vgap > ref_h * 0.65:
@@ -280,13 +366,19 @@ def _assemble_page_markdown(
             flush()
 
         # 独立的粗体小节标题（如 **1.2 Methods**）包裹星号供 chunker 识别；不破坏已有星号行。
-        if all_bold and not cur_para and len(txt) <= _BOLD_LINE_MAX_CHARS and "*" not in txt:
+        is_bold_heading = (
+            all_bold and not cur_para and len(txt) <= _BOLD_LINE_MAX_CHARS and "*" not in txt
+        )
+        if is_bold_heading:
             cur_para.append(f"**{txt}**")
         else:
             cur_para.append(txt)
+        prev_was_bold_heading = is_bold_heading
+        prev_y0 = y0
         prev_y1 = y1
         prev_h = line_h
         prev_x0 = x0
+        prev_x1 = x1
 
     flush()
     return "\n\n".join(blocks)
@@ -363,7 +455,7 @@ def extract_pages_from_doc(
                 y1 = max(s["bbox"][3] for s in spans)
                 raw_lines.append((x0, y0, x1, y1, spans))
                 block_texts.extend(s["text"] for s in spans)
-            if block_texts and _TABLE_CAPTION_RE.match(" ".join(block_texts).strip()):
+            if block_texts and TABLE_CAPTION_RE.match(" ".join(block_texts).strip()):
                 has_table_caption = True
 
         tables_on_page = known_tables.get(page_no)
@@ -385,7 +477,11 @@ def extract_pages_from_doc(
                     filtered.append(ln)
             raw_lines = filtered
 
-        merged = _merge_same_row(raw_lines)
+        merged = _merge_same_row(
+            raw_lines,
+            max_gap_pt=_PRE_MERGE_MAX_GAP_PT,
+            font_gap_ratio=_PRE_MERGE_FONT_GAP_RATIO,
+        )
         items: list[_OrderItem] = [(ln[0], ln[1], ln[2], ln[3], ("line", ln[4])) for ln in merged]
         for tb, md_tab in tables_on_page:
             items.append((tb[0], tb[1], tb[2], tb[3], ("table", md_tab)))
@@ -398,6 +494,7 @@ def extract_pages_from_doc(
 
 
 __all__ = [
+    "TABLE_CAPTION_RE",
     "compute_pdf_header_map",
     "extract_pages_from_doc",
     "format_table_rows",

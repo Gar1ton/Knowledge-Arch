@@ -1025,5 +1025,9 @@
   - [x] ③ 实测（ResearchQA 12 篇真实论文 / 406 页，真实仓库代码）：单篇 176 页耗时 **45 → 8 s**（快 **5.6 倍**，p95 延迟 5 ms）；
     12 篇批量默认 3 并行 **126 → 12 s**（较上一上线版快 **10.5 倍**，延迟中位 0.2 ms / p95 5 ms / max 38 ms）；
     6 并行 **8.7 s**（快 **14.5 倍**）；12 篇图数量（`figures`）12/12 与旧版完全一致，均标记 `converter="pymupdf"` / `"cleaning-v6"`。
-  - [x] ④ 测试：新增 `tests/backend/test_pdf_dict_extractor.py`（5 项），适配 `test_capabilities.py` / `test_ingest_manager.py` /
-    `test_markdown_extractor.py` / `test_zotero_sync.py`；全量 pytest 1764 passed / 19 skipped、ruff、mypy 全部通过。
+  - [x] ④ 通用性检查与加固（50 篇多版式真论文 1,384 页 + 中文 CJK 实测 50/50 通过，`w_rec` 中位 0.978、`bg_rec` 中位 0.933）：
+    改为先紧阈值预合并（`≤min(7pt, 0.65×字号)`）再分栏、叶节点内再宽阈值合并，解决 9.8–13pt 窄栏距双栏粘连；
+    `_find_gutter_x` 要求两侧栏宽 ≥15% 页宽，避免无竖线表被竖切；`TABLE_CAPTION_RE` 扩展支持罗马数字并统一于 `pdf_dict_extractor.py`；
+    补齐同级多行标题合并、同行续接与独立粗体小节换行，统一 `TEXT_MEDIABOX_CLIP` 标志。
+  - [x] ⑤ 测试：新增 `tests/backend/test_pdf_dict_extractor.py`（10 项），适配 `test_capabilities.py` / `test_ingest_manager.py` /
+    `test_markdown_extractor.py` / `test_zotero_sync.py`；全量 pytest 1769 passed / 19 skipped、ruff、mypy 全部通过。
