@@ -13,8 +13,9 @@ if TYPE_CHECKING:
     from kacore.managers.markdown_extractor import MarkdownArtifact
 
 PROVENANCE_FILE = "provenance.json"
-# v6：升级为 PyMuPDF C 层原生抽取内核（触发旧文档重抽与向量重建，P39）。
-PROCESSING_VERSION = "cleaning-v6"
+# v7：扫描件 OCR 文字层不再被当成图内文字删掉、老式字体不再全变 U+FFFD、带页码的页眉页脚
+# 去掉页码后识别、行首竖线不当表格（触发旧文档重抽与向量重建，P46）。
+PROCESSING_VERSION = "cleaning-v7"
 
 
 def save_provenance(directory: Path, artifact: MarkdownArtifact) -> None:

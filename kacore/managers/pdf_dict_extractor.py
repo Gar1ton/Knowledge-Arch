@@ -34,6 +34,18 @@ _HEADER_LINE_MAX_CHARS = 180
 _FULL_WIDTH_RATIO = 0.55
 
 _LineTuple = tuple[float, float, float, float, list[dict[str, Any]]]
+
+
+def text_flags() -> int:
+    """抽字用的 PyMuPDF 标志：裁到 MediaBox，并对无 Unicode 映射的字形回退到字形编号。
+
+    不带 `TEXT_CID_FOR_UNKNOWN_UNICODE` 时，缺 ToUnicode 表的老式 Type1/CFF 字体（如早年
+    Acrobat Distiller 生成的期刊 PDF）整页文字都变成 U+FFFD；带上后与 PyMuPDF 默认的
+    `get_text("text")` 读法一致。
+    """
+    import pymupdf
+
+    return int(pymupdf.TEXT_MEDIABOX_CLIP | pymupdf.TEXT_CID_FOR_UNKNOWN_UNICODE)
 _OrderItem = tuple[float, float, float, float, tuple[str, Any]]
 
 
@@ -69,11 +81,9 @@ def format_table_rows(rows: Sequence[Sequence[str | None]]) -> str:
 
 def compute_pdf_header_map(doc: Any, *, pages: Sequence[int] | None = None) -> dict[int, str]:
     """统计水平文本字号分布，将高于正文字号的最多 6 档字号映射为 `# `..`###### `。"""
-    import pymupdf
-
     counts: Counter[int] = Counter()
     page_iter = doc if pages is None else (doc[p] for p in pages)
-    flags = pymupdf.TEXT_MEDIABOX_CLIP
+    flags = text_flags()
     for page in page_iter:
         for block in page.get_text("dict", flags=flags)["blocks"]:
             if block.get("type") != 0:
@@ -306,6 +316,10 @@ def _assemble_page_markdown(
         txt, dom_size, all_bold = _format_line(payload, body_size)
         if not txt:
             continue
+        # 行首的竖线（多为扫描件 OCR 把栏线、装订阴影读成「|」）会被当成 Markdown 表格行；
+        # 真表格只由 `format_table_rows` 产出，正文行首的竖线一律转义。
+        if txt.startswith("|"):
+            txt = "\\" + txt
 
         line_h = max(6.0, y1 - y0)
         hdr_prefix = hdr_map.get(dom_size, "")
@@ -413,8 +427,6 @@ def extract_pages_from_doc(
     table_checked_pages: set[int] | None = None,
 ) -> tuple[list[int], list[str], dict[str, Any]]:
     """从已打开且完成图遮罩的 pymupdf.Document 抽取指定页（或全篇）原始 Markdown。"""
-    import pymupdf
-
     page_list = list(range(len(doc))) if pages is None else list(pages)
     hdr_map = compute_pdf_header_map(doc) if hdr_info is None else hdr_info
     body_size = max(_BODY_MIN_FONT_SIZE, min(hdr_map) - 1) if hdr_map else _BODY_MIN_FONT_SIZE
@@ -425,7 +437,7 @@ def extract_pages_from_doc(
         pdf_metadata = {k: v for k, v in raw_meta.items() if v}
         pdf_metadata["page_count"] = len(doc)
 
-    flags = pymupdf.TEXT_MEDIABOX_CLIP
+    flags = text_flags()
     checked = table_checked_pages or set()
     known_tables = precomputed_tables or {}
 
@@ -498,4 +510,5 @@ __all__ = [
     "compute_pdf_header_map",
     "extract_pages_from_doc",
     "format_table_rows",
+    "text_flags",
 ]

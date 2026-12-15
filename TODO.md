@@ -1067,3 +1067,23 @@
   - [x] Phase 2 · 运行期 Markdown 表头补全（不改落盘分块，同步供给阅读视图与重排窗口）。
   - [x] Phase 3 · 新增有界文内定向检索动作 `search_in_doc`（复用 `SCOPE_DOCUMENT`，接入 SEA、`enhanced` 纠偏与 VERIFY 缺口补检，不限制综述跨文广度）。
   - [ ] 🚧 Phase 4 · 小规模四方对照（FRAMES 60 题 + s01 40 题 + `researchqa` 综述广度回归保护 10 题）与文档闭环。
+- [x] P46 · 四份真实文献的抽取 / 分块修复（`cleaning-v7`）。用户 12-15：上线版里 OneDrive `test` 文件夹四篇 PDF 分块出错，
+  加入测试看新机制是否还有问题、有问题就优化；并确认 OCR 是否可用。
+  - 实测（真实「抽取 → 清洗 → 分块」流程，正文词保留率）：v3.0.0-preview.3（pymupdf4llm）Crossley 0%（全是 U+FFFD）、
+    Malaby 0%、Nagel 3%、Sobchack 0%；P39 新内核 Crossley 0%、Malaby 97%、Nagel 59%、Sobchack 44%。
+  - [x] ① 缺 ToUnicode 的老式 Type1/CFF 字体（Crossley，Acrobat Distiller 3）：`pdf_dict_extractor.text_flags()` 补
+    `TEXT_CID_FOR_UNKNOWN_UNICODE`，与 `get_text("text")` 读法一致 → 97%，乱码字符 76k → 0。
+  - [x] ② 扫描件 OCR 文字层被删（Nagel / JSTOR、Sobchack / iLovePDF）：整页底图被找图当成一张图，叠在上面的不可见
+    OCR 文字（渲染模式 3）被当作图内文字删掉。`figure_detection._is_page_background`：铺满页面（≥60%）且上面有
+    不可见文字的位图是扫描底图，不是图 → 抽取 100%（清洗后 88% / 86%，差额是 JSTOR 下载戳与每页水印）。
+    只看不可见文字、不看字数：真插图上的可见标注照旧算图（W4206484811 图 1 曾被字数判据误删，已改正）。
+  - [x] ③ 带页码的页眉页脚（Sobchack「14 SENSIBLE SCENES」、期刊名 + 页码）：`markdown_extractor._folio_key` 去掉首尾页码
+    （含 OCR 把 1 读成 I/l 的情况，标点当空格）再比较；2–10 个词、不以句末标点结尾、≥3 页重复才算。
+  - [x] ④ OCR 读出的行首「|」被当成表格行切出碎块：正文行首竖线转义为 `\|`（真表格只由 `format_table_rows` 产出）。
+  - [x] ⑤ 超限切分切出「24.」这类碎片：`chunk_token_limits._split_end` 各级切点都先排除不足目标 10% 的边界。
+  - 回归：138 份真实 PDF（ResearchQA 抽 80 + TSRA / proteus 参考文献 58），修改前后对比：0 出错；61 份 clean.md 逐字相同；
+    U+FFFD 3547 → 15；被删内容抽查全是带页码的页眉页脚；图数量 137 份不变，仅扫描件 Mischel (1995) 22 → 0（旧版
+    全是整页底图划出的假图，OCR 正文随之被删）。
+  - 遗留：Crossley 的 fi / fl / ffi 连字读成 `¢` / `£` / `¤`（字体既无 ToUnicode 也无 /Encoding，要读内嵌 CFF 的内置编码才能修，
+    仓库无 fontTools），待用户决定。
+  - 测试：新增 `tests/backend/test_scanned_and_legacy_pdf_extraction.py`（9 项）。

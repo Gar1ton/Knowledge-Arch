@@ -41,6 +41,13 @@ _PAGE_JOINER = "\n\n"
 _MIN_REPEATED_HEADER_PAGES = 3
 _MARGINAL_LINE_WINDOW = 4
 _PAGE_NUMBER_RE = re.compile(r"^\s*\d{1,4}\s*$")
+# 页眉页脚里与标题文字同行的页码（首尾一个词，含数字；OCR 常把 1 读成 I / l / |，0 读成 O）。
+_FOLIO_TOKEN = r"[0-9IlO|]*[0-9][0-9IlO|]*"
+_EDGE_FOLIO_RE = re.compile(rf"^{_FOLIO_TOKEN}\s+(?P<a>.+)$|^(?P<b>.+?)\s+{_FOLIO_TOKEN}$")
+# 带页码的页眉去掉页码后的词数范围（「2 Methods」这类编号标题不算）。
+_MIN_FOLIO_HEADER_WORDS = 2
+_MAX_FOLIO_HEADER_WORDS = 10
+_FOLIO_KEY_PREFIX = "\x00folio:"
 _BLANK_PARAGRAPH_RE = re.compile(r"\n[ \t]*\n+")
 _FALSE_PARAGRAPH_BREAK_RE = re.compile(
     r"(?P<left>[^\s。？！.!?:;])\n\n(?P<right>(?:[\"'“‘(\[])?[a-z])"
@@ -102,14 +109,47 @@ def _normalize_marginal_line(line: str) -> str:
     return line.upper()
 
 
+def _folio_key(normalized: str) -> str | None:
+    """边缘行带页码时返回去掉页码后的比较键：同一页眉在每页的页码不同，逐字比较认不出来。
+
+    页眉是短标签：以句末标点结尾、或超过 `_MAX_FOLIO_HEADER_WORDS` 个词的是正文句子
+    （「…in part 1.」），不算。
+    """
+    if normalized.rstrip().endswith((".", "!", "?", "。", "！", "？")):
+        return None
+    # OCR 常在页码旁留下零星标点（「‘17」「118 |」），比较前一律当空格。
+    plain = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", normalized)).strip()
+    match = _EDGE_FOLIO_RE.match(plain)
+    if match is None:
+        return None
+    rest = (match.group("a") or match.group("b") or "").strip()
+    words = len(re.findall(r"[^\W\d_]{2,}", rest))
+    if not _MIN_FOLIO_HEADER_WORDS <= words <= _MAX_FOLIO_HEADER_WORDS:
+        return None
+    return _FOLIO_KEY_PREFIX + rest
+
+
+def _is_repeated_marginal(line: str, repeated_headers: set[str]) -> bool:
+    normalized = _normalize_marginal_line(line)
+    if normalized in repeated_headers:
+        return True
+    key = _folio_key(normalized)
+    return key is not None and key in repeated_headers
+
+
 def _marginal_line_indices(lines: list[str]) -> set[int]:
     nonempty = [idx for idx, line in enumerate(lines) if line.strip()]
     return set(nonempty[:_MARGINAL_LINE_WINDOW] + nonempty[-_MARGINAL_LINE_WINDOW:])
 
 
 def _detect_repeated_marginal_headers(page_texts: list[str]) -> set[str]:
-    """识别跨页重复的边缘文本（典型页眉 / 页脚），仅用于删除 marginal 行。"""
+    """识别跨页重复的边缘文本（典型页眉 / 页脚），仅用于删除 marginal 行。
+
+    逐字相同的行要在 ≥15% 的页上重复；带页码的行（「14 SENSIBLE SCENES」「GAMES AND CULTURE 142」）
+    去掉页码后比较，页码本身就是页眉的证据，所以 ≥3 页即可——书的章页眉只在本章出现，到不了全书 15%。
+    """
     counts: dict[str, set[int]] = {}
+    folio_counts: dict[str, set[int]] = {}
     for page_idx, text in enumerate(page_texts):
         lines = text.split("\n")
         for line_idx in _marginal_line_indices(lines):
@@ -120,11 +160,18 @@ def _detect_repeated_marginal_headers(page_texts: list[str]) -> set[str]:
             if len(normalized) < 3:
                 continue
             counts.setdefault(normalized, set()).add(page_idx)
+            key = _folio_key(normalized)
+            if key is not None:
+                folio_counts.setdefault(key, set()).add(page_idx)
 
     if len(page_texts) < _MIN_REPEATED_HEADER_PAGES:
         return set()
     min_pages = max(_MIN_REPEATED_HEADER_PAGES, int(len(page_texts) * 0.15))
-    return {line for line, pages in counts.items() if len(pages) >= min_pages}
+    repeated = {line for line, pages in counts.items() if len(pages) >= min_pages}
+    repeated.update(
+        key for key, pages in folio_counts.items() if len(pages) >= _MIN_REPEATED_HEADER_PAGES
+    )
+    return repeated
 
 
 def _remove_marginal_noise(
@@ -141,7 +188,7 @@ def _remove_marginal_noise(
     for idx, line in enumerate(lines):
         stripped = line.strip()
         running = (
-            _normalize_marginal_line(stripped) in repeated_headers
+            _is_repeated_marginal(stripped, repeated_headers)
             and is_running_heading(line, idx, edges)
         )
         if protected[idx] and not running:
@@ -155,7 +202,7 @@ def _remove_marginal_noise(
             continue
         if (idx in marginal_indices
                 and not re.match(r"^(?:#{1,6}\s|§\s*\d|(?:Chapter|Part)\s+)", stripped, re.I)
-                and _normalize_marginal_line(stripped) in repeated_headers):
+                and _is_repeated_marginal(stripped, repeated_headers)):
             cleaned.append(" " * len(line) if preserve_offsets else "")
             continue
         cleaned.append(remove_inline_access_stamps(line, preserve_offsets=preserve_offsets))
