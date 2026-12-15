@@ -1,7 +1,8 @@
 """在子进程里解析 PDF（P38）。
 
-为什么不用线程：pymupdf4llm 的版面分析是 Python 代码，放线程里会抢 GIL，处理所有 HTTP 请求的
-事件循环被拖慢（实测解析期间 p95 44 ms、最长 121 ms，放进子进程后为 0）；子进程还能让多篇同时解析。
+为什么不用线程：版面分析（找图、分栏、拼段落）有大量 Python 代码，放线程里会抢 GIL，
+处理所有 HTTP 请求的事件循环被拖慢（实测解析期间 p95 44 ms、最长 121 ms，放进子进程后为 0）；
+子进程还能让多篇同时解析。
 
 做法：spawn 方式的进程池，默认最多 3 个进程，可由设置项调整上限（且给系统留一个核）；
 每个进程只做一篇，做完就退出，不留常驻进程占内存。解析函数与原来是同一个
@@ -23,7 +24,6 @@ from typing import Any, TypeVar
 _T = TypeVar("_T")
 
 DEFAULT_MAX_WORKERS = 3
-MAX_WORKERS = DEFAULT_MAX_WORKERS
 
 _pool: ProcessPoolExecutor | None = None
 _pool_workers = 0
@@ -77,4 +77,4 @@ async def run_in_subprocess(
         raise
 
 
-__all__ = ["DEFAULT_MAX_WORKERS", "MAX_WORKERS", "run_in_subprocess", "worker_count"]
+__all__ = ["DEFAULT_MAX_WORKERS", "run_in_subprocess", "worker_count"]

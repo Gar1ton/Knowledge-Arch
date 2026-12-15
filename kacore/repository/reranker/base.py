@@ -27,6 +27,18 @@ class ScoredChunk:
     fallback: bool = False
 
 
+def passthrough_scores(pool: list[DocumentChunk], top_n: int | None) -> list[ScoredChunk]:
+    """回退打分：按入参顺序给名次倒数分，标 `fallback=True`（不是真实重排分，调用方不得缓存）。
+
+    Noop 重排器与本地 / 远端重排失败时共用。
+    """
+    limit = len(pool) if top_n is None else min(top_n, len(pool))
+    return [
+        ScoredChunk(chunk=chunk, score=1.0 / (rank + 1), fallback=True)
+        for rank, chunk in enumerate(pool[:limit])
+    ]
+
+
 class Reranker(ABC):
     """重排器适配器接口。
 
@@ -76,4 +88,4 @@ class Reranker(ABC):
         ...
 
 
-__all__ = ["Reranker", "ScoredChunk"]
+__all__ = ["Reranker", "ScoredChunk", "passthrough_scores"]

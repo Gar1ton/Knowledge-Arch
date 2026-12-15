@@ -6,6 +6,10 @@
 
 ### 变更 (Changed)
 
+- **清理流程以外的冗余实现（P50）。** 两套找表格实现合成一个（没有图的页也按同一真表格判定，空网格不再当表格）；
+  删无人调用 / 重复的书目包装方法、`probe_pdf_headers` 别名与未用常量；pages.json 写入、向量写入的集合登记、重排回退各合成一处；
+  改正仍写 PyMuPDF4LLM 的过时注释。138 份真实 PDF 的处理结果与清理前逐字相同。
+
 - **合成叠画在字母上的独立重音（P48，归入 `cleaning-v6`）。** LaTeX 排版的 PDF 把重音画成独立字形，抽出来是「M¨uller」「Doll´ar」「Gonc¸alves」，
   按作者名检索搜不到。现在页内出现这类字形时按逐字坐标合成（重音压在相邻字母上、且能合成单个预组字符才合成，当撇号用的「´」不动）
   （`kacore/managers/pdf_dict_extractor.py`）；前端 PDF 原文定位改为去重音比较（`web/frontend/lib/pdfLocate.ts`）。

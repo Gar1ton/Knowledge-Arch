@@ -298,3 +298,22 @@ def test_chinese_cjk_pdf_extraction(tmp_path: Path) -> None:
     md = extract_pdf_markdown(str(pdf)).clean_markdown
     assert "# 一、基于多尺度特征的文档解析研究" in md
     assert "本文提出一种面向学术文献的高效版面分析与结构化抽取方法，兼顾中英文混排效果。" in md
+
+
+def test_mostly_empty_grid_is_not_a_table_on_pages_without_figures(tmp_path: Path) -> None:
+    """没有图候选的页上也按同一真表格判定：单元格大多空着的网格（坐标格、示意框）不当表格。"""
+    pdf = tmp_path / "grid.pdf"
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((72, 90), "Table 1. Layout of the measurement grid.", fontsize=10)
+    x0, y0, cell = 72, 110, 60
+    for i in range(5):
+        page.draw_line((x0, y0 + i * cell), (x0 + 4 * cell, y0 + i * cell))
+        page.draw_line((x0 + i * cell, y0), (x0 + i * cell, y0 + 4 * cell))
+    page.insert_text((x0 + 10, y0 + 35), "A1", fontsize=10)
+    doc.save(pdf)
+    doc.close()
+
+    md = extract_pdf_markdown(str(pdf)).clean_markdown
+    assert "| --- |" not in md
+    assert "Table 1. Layout of the measurement grid." in md

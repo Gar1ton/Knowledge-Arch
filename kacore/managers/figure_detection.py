@@ -33,7 +33,7 @@ from kacore.domain.figures import (
     DocumentFigure,
     figure_id_for,
 )
-from kacore.managers.pdf_dict_extractor import TABLE_CAPTION_RE, format_table_rows
+from kacore.managers.pdf_dict_extractor import TABLE_CAPTION_RE, find_captioned_tables
 
 FIGURE_CAPTION_RE = re.compile(r"^\s*(?P<label>(?:Figure|Fig\.?|图)\s*(?:S?\d+[A-Za-z]?))", re.I)
 
@@ -49,7 +49,6 @@ _CAPTION_MAX_GAP = 40.0
 _CAPTION_ABOVE_PENALTY = 20.0
 # 已归属某标题的候选，相隔这么近的未归属候选并入同一张图（ResNet 图 3 的多列结构图）。
 _SIBLING_MAX_GAP = 30.0
-_TABLE_MIN_FILLED_RATIO = 0.5
 _BODY_MIN_LINES = 2
 _BODY_SIZE_TOLERANCE = 0.6
 _BODY_MIN_AVG_CHARS = 50
@@ -286,37 +285,10 @@ def _cut_table(cand: _Candidate, table: Any, rect_cls: Any) -> _Candidate | None
 def _real_tables(
     page: Any, table_captions: list[Any], rect_cls: Any
 ) -> tuple[list[Any], list[tuple[BBox, str]]]:
-    """带表标题、且单元格大多有字的线框表；顺带返回 Markdown 文本供正文抽取复用。
-
-    图表的网格线也会被 find_tables 认成表格（ResNet 图 4），但那些「单元格」几乎是空的。
-    """
-    if not table_captions:
-        return [], []
-    try:
-        tables = page.find_tables(strategy="lines_strict").tables
-    except Exception:  # find_tables 对个别畸形页会抛错：当作没有表格，不影响找图
-        return [], []
-    real: list[Any] = []
-    markdown_tables: list[tuple[BBox, str]] = []
-    for table in tables:
-        rect = rect_cls(table.bbox)
-        if min(_gap(rect, c) for c in table_captions) > _CAPTION_MAX_GAP:
-            continue
-        try:
-            rows = table.extract()
-        except Exception:
-            continue
-        cells = [cell for row in rows for cell in row]
-        filled = sum(1 for cell in cells if cell and str(cell).strip())
-        if cells and filled / len(cells) >= _TABLE_MIN_FILLED_RATIO:
-            real.append(rect)
-            if table.row_count >= 2 and table.col_count >= 2:
-                md = format_table_rows(rows)
-                if md:
-                    markdown_tables.append(
-                        ((float(rect.x0), float(rect.y0), float(rect.x1), float(rect.y1)), md)
-                    )
-    return real, markdown_tables
+    """带表标题的真表格区域与 GFM 文本（判定见 `pdf_dict_extractor.find_captioned_tables`）。"""
+    boxes = [(float(c.x0), float(c.y0), float(c.x1), float(c.y1)) for c in table_captions]
+    regions, markdown_tables = find_captioned_tables(page, boxes)
+    return [rect_cls(box) for box in regions], markdown_tables
 
 
 def _grow_with_labels(

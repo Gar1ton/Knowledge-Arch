@@ -21,6 +21,9 @@ from typing import Any
 from kacore.domain.figures import BBox
 
 TABLE_CAPTION_RE = re.compile(r"^\s*(?:(?i:Table|Tab\.?)|表)\s*(?:(?i:S)?\d+|[IVXLCDM]+)\b")
+# 真表格判定（找图与正文抽取共用）：离表标题的最大距离、单元格有字的最低比例。
+TABLE_CAPTION_MAX_GAP = 40.0
+TABLE_MIN_FILLED_RATIO = 0.5
 
 _BODY_MIN_FONT_SIZE = 12
 _MAX_HEADER_LEVELS = 6
@@ -476,24 +479,48 @@ def _assemble_page_markdown(
     return "\n\n".join(blocks)
 
 
-def _extract_page_tables(page: Any) -> list[tuple[BBox, str]]:
-    tables_out: list[tuple[BBox, str]] = []
+def _box_gap(a: BBox, b: BBox) -> float:
+    dx = max(0.0, max(a[0], b[0]) - min(a[2], b[2]))
+    dy = max(0.0, max(a[1], b[1]) - min(a[3], b[3]))
+    return float((dx * dx + dy * dy) ** 0.5)
+
+
+def find_captioned_tables(
+    page: Any, caption_boxes: Sequence[BBox]
+) -> tuple[list[BBox], list[tuple[BBox, str]]]:
+    """本页的真表格：离表标题不远、单元格大多有字的线框表；顺带给出 ≥2×2 表的 GFM 文本。
+
+    找图（`figure_detection`）与正文抽取共用这一个判定，同一页无论哪边先看都得到同样的表格。
+    图表的网格线也会被 find_tables 认成表格（ResNet 图 4），但那些「单元格」几乎是空的。
+    返回 `(全部真表格区域, [(区域, GFM 文本)])`。
+    """
+    if not caption_boxes:
+        return [], []
     try:
         tables = page.find_tables(strategy="lines_strict").tables
-    except Exception:
-        return tables_out
-    for tab in tables:
-        if tab.row_count < 2 or tab.col_count < 2:
+    except Exception:  # find_tables 对个别畸形页会抛错：当作没有表格
+        return [], []
+    regions: list[BBox] = []
+    markdown_tables: list[tuple[BBox, str]] = []
+    for table in tables:
+        box = (float(table.bbox[0]), float(table.bbox[1]), float(table.bbox[2]),
+               float(table.bbox[3]))
+        if min(_box_gap(box, cap) for cap in caption_boxes) > TABLE_CAPTION_MAX_GAP:
             continue
         try:
-            md = format_table_rows(tab.extract())
+            rows = table.extract()
         except Exception:
             continue
-        if md:
-            bbox = tab.bbox
-            rect_box = (float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3]))
-            tables_out.append((rect_box, md))
-    return tables_out
+        cells = [cell for row in rows for cell in row]
+        filled = sum(1 for cell in cells if cell and str(cell).strip())
+        if not cells or filled / len(cells) < TABLE_MIN_FILLED_RATIO:
+            continue
+        regions.append(box)
+        if table.row_count >= 2 and table.col_count >= 2:
+            md = format_table_rows(rows)
+            if md:
+                markdown_tables.append((box, md))
+    return regions, markdown_tables
 
 
 def extract_pages_from_doc(
@@ -528,7 +555,7 @@ def extract_pages_from_doc(
         page_dict = _page_text_dict(page, flags)
 
         raw_lines: list[_LineTuple] = []
-        has_table_caption = False
+        caption_boxes: list[BBox] = []
         for block in page_dict["blocks"]:
             if block.get("type") != 0:
                 continue
@@ -546,12 +573,13 @@ def extract_pages_from_doc(
                 raw_lines.append((x0, y0, x1, y1, spans))
                 block_texts.extend(s["text"] for s in spans)
             if block_texts and TABLE_CAPTION_RE.match(" ".join(block_texts).strip()):
-                has_table_caption = True
+                bx = block["bbox"]
+                caption_boxes.append((float(bx[0]), float(bx[1]), float(bx[2]), float(bx[3])))
 
         tables_on_page = known_tables.get(page_no)
         if tables_on_page is None:
-            if page_no not in checked and has_table_caption:
-                tables_on_page = _extract_page_tables(page)
+            if page_no not in checked and caption_boxes:
+                tables_on_page = find_captioned_tables(page, caption_boxes)[1]
             else:
                 tables_on_page = []
 
@@ -584,9 +612,12 @@ def extract_pages_from_doc(
 
 
 __all__ = [
+    "TABLE_CAPTION_MAX_GAP",
     "TABLE_CAPTION_RE",
+    "TABLE_MIN_FILLED_RATIO",
     "compute_pdf_header_map",
     "extract_pages_from_doc",
+    "find_captioned_tables",
     "format_table_rows",
     "text_flags",
 ]

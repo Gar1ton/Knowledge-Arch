@@ -1,4 +1,4 @@
-"""本地文档摄入管理器（制品包模型 + PyMuPDF4LLM 清洗内核）。
+"""本地文档摄入管理器（制品包模型 + PyMuPDF 抽取清洗内核）。
 
 职责：把一个 PDF/文本原件转为「制品包」——在 `data_dir/library/<document_id>/` 下集中存放
 original.pdf / clean.md（无可见页码）/ pages.json（页→字符偏移）/ meta.json（归一化 + 原始元数据），
@@ -65,8 +65,8 @@ from kacore.managers.markdown_extractor import (
     extract_pdf_raw_pages,
     join_cleaned_markdown_pages,
     post_clean_markdown_pages,
-    probe_pdf_headers,
 )
+from kacore.managers.pdf_dict_extractor import compute_pdf_header_map
 from kacore.utils.processing_lock import (
     ProcessingLock,
     complete_thread_call,
@@ -122,6 +122,15 @@ def _write_text_atomic(path: Path, text: str) -> None:
     os.replace(temporary, path)
 
 
+def _write_pages_json(path: Path, artifact: MarkdownArtifact) -> None:
+    """把每页在 clean.md 里的字符区间原子写进 pages.json。"""
+    payload = [
+        {"page": s.page, "markdown_start_char": s.start, "markdown_end_char": s.end}
+        for s in artifact.page_spans
+    ]
+    _write_text_atomic(path, json.dumps(payload, ensure_ascii=False, indent=2))
+
+
 def _artifact_meta(artifact: MarkdownArtifact) -> dict[str, Any]:
     """随文档处理写进 local_meta 的找图摘要（界面提示「N 页没有文字层」用）。"""
     return {
@@ -147,7 +156,7 @@ def resolve_filename_biblio_hint(filename: str) -> tuple[str | None, dict[str, A
     供本地上传与 Zotero 同步共用（两者都可能拿不到权威书目元数据，参见
     `kacore.domain.filename_biblio` 的 docstring）。`biblio_hint` 与
     `KnowledgeRepositoryApi.update_document_meta` 白名单同名（`creators`/`year`），
-    落进 `SourceDocument.local_meta` 后由 `_document_biblio_meta()` 按「权威数据优先，
+    落进 `SourceDocument.local_meta` 后由 `document_biblio()` 按「权威数据优先，
     此 hint 只补空」的规则合并，绝不覆盖真实书目数据。
     """
     parsed = parse_filename_biblio(filename)
@@ -186,7 +195,7 @@ def _detect_figures_safely(
 
 
 def extract_artifact(path: Path, doc_id: str = "") -> MarkdownArtifact:
-    """PDF → PyMuPDF4LLM 清洗 + 本地找图；其余按 UTF-8 文本 → 单页纯文本制品。
+    """PDF → PyMuPDF 抽取清洗 + 本地找图；其余按 UTF-8 文本 → 单页纯文本制品。
 
     模块级纯函数：在解析子进程里运行（参数与返回值可 pickle）。
     是不是 PDF 只看原件内容（`_is_pdf_file`）：原件统一存为 `original.pdf`，
@@ -207,18 +216,17 @@ def _extract_or_plan_artifact(
     path: Path, doc_id: str, shard_min_pages: int
 ) -> MarkdownArtifact | _PdfShardPlan:
     """短文档 / 非 PDF 直接返回完整制品；长 PDF 只算一次全局 logo 与字号表后按页分片。"""
-    if not _is_pdf_file(path):
-        return build_single_page_artifact(path.read_text(encoding="utf-8", errors="replace"))
-    import pymupdf
+    if shard_min_pages > 0 and _is_pdf_file(path):
+        import pymupdf
 
-    with pymupdf.open(str(path)) as doc:
-        page_count = len(doc)
-        if shard_min_pages > 0 and page_count >= shard_min_pages:
-            return _PdfShardPlan(
-                page_count=page_count,
-                logos=collect_logo_digests(doc),
-                hdr_info=probe_pdf_headers(doc),
-            )
+        with pymupdf.open(str(path)) as doc:
+            page_count = len(doc)
+            if page_count >= shard_min_pages:
+                return _PdfShardPlan(
+                    page_count=page_count,
+                    logos=collect_logo_digests(doc),
+                    hdr_info=compute_pdf_header_map(doc),
+                )
     return extract_artifact(path, doc_id)
 
 
@@ -404,7 +412,7 @@ class IngestManager(BaseIngestManager):
         biblio_hint：调用方（`ingest()` / Zotero 同步管线）算好的书目猜测（形如
         `{"creators": [...], "year": "..."}`，见 `resolve_filename_biblio_hint()`），本方法
         只负责原样存进 `local_meta`，不关心它是怎么算出来的——是否采信、如何与权威数据合并，
-        由 `KnowledgeRepositoryApi._document_biblio_meta()` 决定。
+        由 `kacore.managers.document_biblio.document_biblio()` 决定。
         """
         bundle_dir = self._library_dir / document_id
         bundle_dir.mkdir(parents=True, exist_ok=True)
@@ -430,14 +438,7 @@ class IngestManager(BaseIngestManager):
             # 2) 落盘 clean.md / pages.json / meta.json
             await complete_thread_call(save_provenance, bundle_dir, artifact)
             _write_text_atomic(bundle_dir / _ARTIFACT_MD, artifact.clean_markdown)
-            pages_payload = [
-                {"page": s.page, "markdown_start_char": s.start, "markdown_end_char": s.end}
-                for s in artifact.page_spans
-            ]
-            _write_text_atomic(
-                bundle_dir / _ARTIFACT_PAGES,
-                json.dumps(pages_payload, ensure_ascii=False, indent=2),
-            )
+            _write_pages_json(bundle_dir / _ARTIFACT_PAGES, artifact)
             meta_payload = {
                 "document_id": document_id,
                 "library_id": library_id,
@@ -557,13 +558,7 @@ class IngestManager(BaseIngestManager):
         await self._source_store.update_document(doc)
         _write_text_atomic(clean_path, artifact.clean_markdown)
         if pages_path is not None:
-            pages_payload = [
-                {"page": s.page, "markdown_start_char": s.start, "markdown_end_char": s.end}
-                for s in artifact.page_spans
-            ]
-            _write_text_atomic(
-                pages_path, json.dumps(pages_payload, ensure_ascii=False, indent=2)
-            )
+            _write_pages_json(pages_path, artifact)
 
         chunks = await asyncio.to_thread(
             self._chunk_artifact,
@@ -628,13 +623,7 @@ class IngestManager(BaseIngestManager):
         bundle_dir.mkdir(parents=True, exist_ok=True)
         await complete_thread_call(save_provenance, bundle_dir, artifact)
         _write_text_atomic(bundle_dir / _ARTIFACT_MD, artifact.clean_markdown)
-        pages_payload = [
-            {"page": s.page, "markdown_start_char": s.start, "markdown_end_char": s.end}
-            for s in artifact.page_spans
-        ]
-        _write_text_atomic(
-            bundle_dir / _ARTIFACT_PAGES, json.dumps(pages_payload, ensure_ascii=False, indent=2)
-        )
+        _write_pages_json(bundle_dir / _ARTIFACT_PAGES, artifact)
 
         # 重新分块并替换 SQLite 中的 chunks（含图块）。
         figures = [] if recover_text else await self._merged_figures(doc_id, artifact)

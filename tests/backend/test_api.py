@@ -2754,7 +2754,7 @@ async def test_ask_enriches_zotero_document_with_full_bibliography() -> None:
 async def test_ask_falls_back_to_filename_hint_when_zotero_item_missing() -> None:
     """独立附件（无 parent item）在 `zotero_items` 镜像表里查不到——这正是 Anon./n.d. 的根因。
 
-    同步管线会把文件名解析出的书目猜测写进 `local_meta`；`_document_biblio_meta()` 应在 Zotero
+    同步管线会把文件名解析出的书目猜测写进 `local_meta`；`document_biblio()` 应在 Zotero
     镜像查不到数据时回退读它，而不是直接空手返回。
     """
     store = InMemorySourceDocumentStore()

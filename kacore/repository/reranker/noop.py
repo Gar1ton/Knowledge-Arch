@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from kacore.repository.reranker.base import Reranker, ScoredChunk
+from kacore.repository.reranker.base import Reranker, ScoredChunk, passthrough_scores
 
 if TYPE_CHECKING:
     from kacore.domain.models import DocumentChunk
@@ -33,11 +33,7 @@ class NoopReranker(Reranker):
     async def rerank(
         self, query: str, candidates: list[DocumentChunk], *, top_n: int | None = None
     ) -> list[ScoredChunk]:
-        limit = len(candidates) if top_n is None else min(top_n, len(candidates))
-        return [
-            ScoredChunk(chunk=chunk, score=1.0 / (rank + 1), fallback=True)
-            for rank, chunk in enumerate(candidates[:limit])
-        ]
+        return passthrough_scores(candidates, top_n)
 
 
 __all__ = ["NoopReranker"]

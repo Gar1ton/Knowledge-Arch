@@ -1,4 +1,4 @@
-"""IngestManager 制品包摄入 + PyMuPDF4LLM 清洗 + clean.md offset 分块测试。
+"""IngestManager 制品包摄入 + PyMuPDF 抽取清洗 + clean.md offset 分块测试。
 
 用 PyMuPDF 动态生成测试 PDF（仅作测试夹具，非生产抽取路径），验证：
 制品包目录结构、clean.md 无可见页码、offset 不变量（clean_md[start:end]==chunk.text）、
