@@ -6,6 +6,13 @@
 
 ### 变更 (Changed)
 
+- **Enhanced / Deep Thinking 证据保真、多轮防饥饿与校验可观测（P43）。** 不改检索内核、无需重建索引，打通多轮证据入池与重排质量通路：
+  - *校验闭环与重排回退观测*（`kacore/pipelines/evidence_session.py`、`deep_thinking_orchestrator.py`）：在 `evidence_trace["verify_rounds"]` 逐轮记录草稿前 600 字、判定、缺失项与保留决策，并统计 `rerank_fallbacks`。
+  - *修复远程重排超时伪分污染缓存*（`kacore/repository/reranker/base.py`、`remote.py`、`bge_local.py`、`noop.py`、`evidence_session.py`、`kacore/config.py`）：`ScoredChunk` 新增 `fallback: bool = False`，回退结果不再写入会话 `raw_scores` 缓存；`RemoteReranker` 超时放宽至 45 s 并对瞬时超时/429/5xx 重试 1 次；`RerankConfig.max_candidates` 从 30 对齐至 32。
+  - *修复 deep 多轮 FIFO 饥饿与跨池噪声放大*（`evidence_selection.py`、`evidence_session.py`、`deep_thinking_orchestrator.py`、`enhanced_recall_orchestrator.py`）：`_gather_round` 按本轮新查询池选段入库（解除第 3/4 轮与 Verify 补检被前 12 个旧查询饿死）；多池重排改用全局归一化并压制底部 25% 噪声池；将 SEA `supporting_chunk_ids` 与 `session.requested_reads` 纳入收尾高优保留，并在 `enhanced` 纠偏轮与 `deep` 收尾优先新查询。
+  - *重排器与提示词注入文档标题和 `section_path`*（`answer_synthesis.py`、`enhanced_recall_prompts.py`、`deep_thinking_prompts.py`、`evidence_session.py`）：不改动 canonical `chunk.text`，在重排窗口前置标题/章节并在 SEA/SYNTH/VERIFY 证据前缀带上 `Section`。
+  - *放宽审计与校验截断*（`kacore/config.py`）：`sea_evidence_clip` 700 → 1600，`verify_evidence_clip` 1500 → 2400。
+  - *验证*：全量 `pytest`（1788 passed, 19 skipped）、`ruff`、`mypy` 通过；KA_Benchmark 小规模双边对照（`35a1e66` vs `7055800`）FRAMES 分层 60 题 `deep_thinking` **31/60 (51.7%) → 39/60 (65.0%)**（净 +8、重排超时 34→0、中位耗时 211.9→126.7 s −40.2%），`enhanced` **27/60 (45.0%) → 30/60 (50.0%)**（净 +3）；s01 对抗假前提（20 题）与无答案（20 题）均保持稳定（波动 ≤ 1 题）。
 - **milvus-lite 下限提到 3.2.2，删掉 P37 的 faiss 转发代理。** Milvus Lite 3.2.2 起自己把检索参数交给索引，配置的 `hnsw_ef_search` 原生生效，
   不再需要替换 `milvus_lite.index.faiss_hnsw` / `faiss_hnsw_sq` 里的 `faiss`（`kacore/repository/vector_store/milvus_lite_compat.py` 已删）。
   `requirements.txt` 与应用内安装规格（`kacore/capabilities.py` 的 `MILVUS_LITE_PIP_SPEC`）同步改为 `milvus-lite>=3.2.2,<4.0`；

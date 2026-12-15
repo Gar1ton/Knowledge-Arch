@@ -1049,11 +1049,16 @@
   FRAMES 60 题前 24 条平均重合 99.4%、完整排序 17/60 题一致，不是「结果不变」，等用户决定。
 - [x] P42 · 同轮子查询合并成一次嵌入请求。用户 12-15：「提交，接受微小变化」（批量向量余弦 ≥ 0.9998，
   FRAMES 60 题前 24 条平均重合 99.4%、完整排序 17/60 一致）。deep 每题约 9 → 3 次嵌入请求。
-- [ ] P43 · Enhanced / Deep Thinking 证据保真与校验可观测（🚧）。起因：s02 FRAMES 评测发现金标全中时仍只答对 71–72%，
+- [x] P43 · Enhanced / Deep Thinking 证据保真与校验可观测。起因：s02 FRAMES 评测发现金标全中时仍只答对 71–72%，
   排查定位到多轮证据 FIFO 饥饿、远程重排超时污染会话缓存、非首块缺标题/章节路径、SEA/VERIFY 截断过短、以及缺乏校验草稿观测。
   - [x] Phase 0 · 校验闭环与重排回退可观测（`verify_rounds`、`rerank_fallbacks` 记入 `evidence_trace`，零行为变更）。
   - [x] Phase 1 · 修复 `RemoteReranker` 超时/异常伪分数污染缓存，放宽超时并加一次瞬时重试，对齐 `max_candidates=32`。
   - [x] Phase 2 · 修复 `deep_thinking` 多轮证据 FIFO 饥饿、跨池噪声放大与 SEA 支撑块/`requested_reads` 流失，并在纠偏轮优先新查询。
   - [x] Phase 3 · 重排器与提示词注入文档标题及 `section_path`（不改 canonical 分块，零重建索引）。
   - [x] Phase 4 · 放宽 `sea_evidence_clip`（700 → 1600）与 `verify_evidence_clip`（1500 → 2400）。
-  - [ ] 🚧 小规模双边对照验证（FRAMES 60 题 + s01 adversarial / null_query 各 20 题）与文档闭环。
+  - [x] 小规模双边对照验证（`35a1e66` 基线 vs `7055800`）：FRAMES 分层 60 题 `deep` **31/60 (51.7%) → 39/60 (65.0%)**（净 +8、金标块占比 52.2%→56.4%、日志重排超时 34→0、平均 SEA 轮 3.22→2.25、中位耗时 211.9→126.7 s −40.2%），`enhanced` **27/60 (45.0%) → 30/60 (50.0%)**（净 +3）；s01 回归保护 `researchqa` 对抗 20 题 `enhanced` 20→19 / `deep` 18→18、`multihop_rag` 无答案 20 题 `enhanced` 17→18 / `deep` 18→18（均无明显退化）。`verify_rounds` 实测确认 2 轮校验重写偏向拒答（如 `frames-0445` 草稿 1 作答被拒、草稿 2 拒答反而 `supported=True` 覆盖草稿 1），直接定位下一批优化。
+- [ ] P44 · 合成前置分析草稿与校验防拒答偏置（🚧）。起因：P43 `verify_rounds` 与 s02 剖析证实无思考直答导致 ~13% 自相矛盾与心算错、P5c 前提规则自相矛盾、以及 VERIFY 闭环偏爱拒答覆写有效作答。
+  - [ ] 🚧 Phase 1 · 前置不可见分析草稿区（`===ANALYSIS=== ... ===ANSWER===`），在不开启模型 thinking、零额外调用下完成条件拆解、逐条摘录与算术/计数验算，输出前剥离。
+  - [ ] Phase 2 · 精简 `_DEEP_INTRO` 冲突前提规则，区分「直接反驳/确实缺失」与「跨来源原子事实合法综合」。
+  - [ ] Phase 3 · 修复 VERIFY 闭环拒答偏置（允许基于引用事实的跨段关联与正确计算、将算术/自相矛盾入 `contradictions`、新增 `is_refusal` 防止空洞拒答覆写非矛盾作答、空补检短路）。
+  - [ ] 小规模双边对照验证（FRAMES 60 题 + s01 adversarial / null_query 各 20 题）与文档闭环。
