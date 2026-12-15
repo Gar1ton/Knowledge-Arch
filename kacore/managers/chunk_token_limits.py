@@ -16,6 +16,10 @@ from kacore.managers.token_budget import TokenBudgetConfig, default_tokenizer
 if TYPE_CHECKING:
     from kacore.managers.token_budget import Tokenizer
 
+# 不足目标长度 10% 的分片算碎片（脚注编号、单个短句），不单独成块；
+# 完整的短段（数十 token）不受影响。
+_MIN_PARAGRAPH_PIECE_RATIO = 0.1
+
 
 def _fitting_end(text: str, start: int, end: int, limit: int, counter: Tokenizer) -> int:
     """寻找预算内前缀；不可容纳单字符时明确失败，避免死循环或超限输出。"""
@@ -39,17 +43,27 @@ def _split_end(
     ceiling = _fitting_end(text, start, end, limit, counter)
     total = counter.count(text[start:end])
     ideal = min(target, total / math.ceil(total / limit))
-    candidates = [p for p in paragraph_ends if start < p <= ceiling]
-    reason = "paragraph_boundary"
-    if not candidates:
-        candidates = [p for p in sentence_boundaries(text, start, end) if p <= ceiling]
-        reason = "sentence_boundary"
-    if not candidates:
-        candidates = [start + m.end() for m in re.finditer(r"[,;:，；：]\s*", text[start:ceiling])]
-        reason = "clause_boundary"
-    if not candidates:
-        candidates = [start + m.end() for m in re.finditer(r"\s+", text[start:ceiling])]
-        reason = "word_boundary"
+    # 离起点太近的边界（如脚注编号「24.」后就是段界 / 句界）会切出几个字的碎片：每一级都先
+    # 排除这类边界，各级都只剩碎片边界时才退回原有逐级选择。
+    min_piece = ideal * _MIN_PARAGRAPH_PIECE_RATIO
+    tiers = [
+        ("paragraph_boundary", lambda: [p for p in paragraph_ends if start < p <= ceiling]),
+        ("sentence_boundary",
+         lambda: [p for p in sentence_boundaries(text, start, end) if p <= ceiling]),
+        ("clause_boundary",
+         lambda: [start + m.end() for m in re.finditer(r"[,;:，；：]\s*", text[start:ceiling])]),
+        ("word_boundary",
+         lambda: [start + m.end() for m in re.finditer(r"\s+", text[start:ceiling])]),
+    ]
+    reason, candidates = "character_fallback", []
+    for tier_reason, collect in tiers:
+        tier = collect()
+        sizable = [p for p in tier if counter.count(text[start:p]) >= min_piece]
+        if sizable:
+            reason, candidates = tier_reason, sizable
+            break
+        if tier and not candidates:
+            reason, candidates = tier_reason, tier
     if not candidates:
         return ceiling, "character_fallback"
     cut = min(candidates, key=lambda p: abs(counter.count(text[start:p]) - ideal))

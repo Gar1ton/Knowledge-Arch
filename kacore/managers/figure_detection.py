@@ -11,6 +11,8 @@
   5. 图内文字：图区域内的文字行，加上紧贴图外 20pt 内的短行（坐标刻度、轴标题），按阅读顺序拼成
      `inner_text`，最终区域随之扩大。后续正文清洗据此把这些文字从正文挪进图位。
   6. 扫描页：几乎没有文字、却被一张大位图铺满的页，只记页码（不做 OCR），不当作图。
+     铺满页面、上面叠着不可见 OCR 文字层的大位图是扫描底图，也不当作图——否则 OCR 文字
+     会当成「图内文字」从正文删掉；图上的可见标注文字不算，真插图照旧收。
 
 依赖方向：stdlib + domain + 懒加载的 PyMuPDF（`pymupdf`，正文抽取本就依赖它）。
 """
@@ -59,6 +61,7 @@ _LABEL_MAX_CHARS = 60  # 图外的长行是正文，不并入
 _LOGO_MIN_PAGES = 3
 _SCAN_MAX_TEXT_CHARS = 30
 _SCAN_MIN_IMAGE_RATIO = 0.6
+_INVISIBLE_TEXT_MODE = 3  # PDF 文字渲染模式 3：不可见（OCR 文字层）
 
 # 渲染上限：识图时按位置现渲染；超大区域按比例降采样，避免一张图上传几 MB。
 DEFAULT_RENDER_DPI = 150
@@ -218,6 +221,25 @@ def _is_scanned_page(page: Any, page_area: float, rect_cls: Any) -> bool:
     return False
 
 
+def _is_page_background(page: Any, rect: Any, page_area: float) -> bool:
+    """铺满页面（同扫描页阈值）、上面叠着不可见文字层的位图是扫描底图，不是插图。
+
+    扫描件的 OCR 文字层按 PDF 规范用渲染模式 3（不可见）叠在页面图像上；真插图上的坐标、
+    标注文字是可见的。扫描页上还可能叠着可见的下载水印（字数比 OCR 层还多），所以只看
+    有没有不可见文字，不比字数。
+    """
+    if _area(rect) < page_area * _SCAN_MIN_IMAGE_RATIO:
+        return False
+    for span in page.get_texttrace():
+        if span.get("type") != _INVISIBLE_TEXT_MODE or not span.get("chars"):
+            continue
+        x0, y0, x1, y1 = span["bbox"]
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        if rect.x0 <= cx <= rect.x1 and rect.y0 <= cy <= rect.y1:
+            return True
+    return False
+
+
 def _candidates(page: Any, page_area: float, logos: set[bytes], rect_cls: Any) -> list[_Candidate]:
     found: list[_Candidate] = []
     for info in page.get_image_info(hashes=True):
@@ -225,6 +247,8 @@ def _candidates(page: Any, page_area: float, logos: set[bytes], rect_cls: Any) -
             continue
         rect = rect_cls(info["bbox"]) & page.rect
         if rect.is_empty or _area(rect) < page_area * _MIN_RASTER_AREA_RATIO:
+            continue
+        if _is_page_background(page, rect, page_area):
             continue
         if min(rect.width, rect.height) < _MIN_RASTER_SIDE:
             continue

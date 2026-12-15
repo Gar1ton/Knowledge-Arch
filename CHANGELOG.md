@@ -6,6 +6,16 @@
 
 ### 变更 (Changed)
 
+- **扫描件、老式字体与书籍页眉的抽取修复（P46，`cleaning-v7`）。** 四份上线版分块出错的真实文献（两份带 OCR 文字层的扫描件、
+  一份 Acrobat Distiller 3 老字体期刊、一份普通期刊）正文保留率由 0–3% 提到 86–97%（扫描件抽取 100%，差额为下载戳与水印）：
+  - *老式字体不再全变 U+FFFD*（`kacore/managers/pdf_dict_extractor.py`）：抽字标志补 `TEXT_CID_FOR_UNKNOWN_UNICODE`（`text_flags()`）。
+  - *扫描件的 OCR 文字层不再被删*（`kacore/managers/figure_detection.py`）：铺满页面、上面有不可见文字（渲染模式 3）的位图是扫描底图，
+    不当作图，OCR 正文不再被当成图内文字删掉；真插图上的可见标注不受影响。
+  - *带页码的页眉页脚*（`kacore/managers/markdown_extractor.py`）：去掉首尾页码（容忍 OCR 读错与零星标点）再比较，2–10 个词、
+    非句子、≥3 页重复即删；书的章页眉、「期刊名 + 页码」、「文章标题 + 页码」不再混进正文。
+  - *碎块*：正文行首「|」转义，不再被当成表格行；超限切分不再切出不足目标 10% 的碎片（`kacore/managers/chunk_token_limits.py`）。
+  - *验证*：新增 9 项测试；138 份真实 PDF 修改前后对比 0 出错、U+FFFD 3547 → 15、图数量 137 份不变（仅一份扫描件的假图 22 → 0）。
+    升级处理版本，已导入文档下次启动自动重抽与重建向量。
 - **Enhanced / Deep Thinking 前置分析草稿与校验防拒答偏置（P44）。** 在保持零额外 LLM 调用与不开启外部 thinking 的前提下降低直答算术/自相矛盾错误，并遏制 VERIFY 闭环误覆写拒答：
   - *前置不可见分析草稿与防泄漏解析*（`kacore/pipelines/answer_synthesis.py`、`enhanced_recall_prompts.py`）：引入 `===ANALYSIS=== ... ===ANSWER===` 结构化草稿区（条件拆解、前提核对、逐字摘录与算术/多跳演算），通过 `split_analysis_answer` 与 `_strip_analysis_segment` 在输出前彻底剥离（兼容正文后误附 `===ANALYSIS===` 或缺 `===ANSWER===` 的截断场景）。
   - *精简 `_DEEP_INTRO` 冲突前提规则*（`kacore/pipelines/answer_synthesis.py`）：明确区分「证据反驳/关键环节确实缺失」与「基于带 `[n]` 引用底层原子事实的跨来源串联、计数与计算」，前提成立时不因单段未逐字出现而拒答。
