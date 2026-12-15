@@ -18,10 +18,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
 # 缺字段时的标准 Harvard 占位：宁可显式标注「佚名/无日期」，也不臆造作者年份。
 ANON = "Anon."
@@ -240,6 +240,27 @@ def reference_sort_key(ref: CitationRef) -> tuple[str, str, tuple[int, str], str
     return (primary, rest, (1, year) if year else (0, ""), ref.title.casefold(), ref.doc_id)
 
 
+def source_label(title: str, biblio: Mapping[str, Any] | None) -> str:
+    """一条证据的来源标签：`标题 (作者, 年份; 出处)`，供合成提示区分多篇拼接的证据。
+
+    作者沿用 in-text 短引的写法（1–3 位全列、4 位起 et al.）。书目一项都没有时只给标题，
+    不写 `Anon.` / `n.d.`——标签只为让模型分清来源，不是引文格式。
+    """
+    biblio = biblio or {}
+    surnames, _ = normalize_creators(biblio.get("creators"))
+    authors = ""
+    if surnames:
+        authors = _authors_in_text(CitationRef(source_n=0, doc_id="", surnames=surnames))
+    year = str(biblio.get("year") or "").strip()
+    venue = str(biblio.get("venue") or "").strip()
+    who_when = ", ".join(part for part in (authors, year) if part)
+    detail = "; ".join(part for part in (who_when, venue) if part)
+    title = (title or "").strip()
+    if title and detail:
+        return f"{title} ({detail})"
+    return title or detail
+
+
 __all__ = [
     "ANON",
     "ET_AL_THRESHOLD",
@@ -252,4 +273,5 @@ __all__ = [
     "harvard_reference",
     "normalize_creators",
     "reference_sort_key",
+    "source_label",
 ]

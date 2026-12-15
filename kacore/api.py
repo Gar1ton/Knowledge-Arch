@@ -68,6 +68,7 @@ from kacore.ingest_job import (
     INGEST_SUCCESS,
     IngestJob,
 )
+from kacore.managers.document_biblio import document_biblio, zotero_item_meta
 from kacore.milvus_build import (
     MILVUS_BUILD_ERROR,
     MILVUS_BUILD_PARTIAL,
@@ -1253,50 +1254,14 @@ class KnowledgeRepositoryApi(
 
     async def get_zotero_item_meta(self, library_id: str, item_key: str) -> dict[str, Any] | None:
         """返回某 Zotero 条目的归一化引用字段（供文档界面一等展示）。"""
-        if not library_id or not item_key:
-            return None
-        item = await self._source_store.get_zotero_item(library_id, item_key)
-        if item is None:
-            return None
-        return {
-            "item_type": item.item_type,
-            "creators": item.creators,
-            "year": item.year,
-            "venue": item.venue,
-            "doi": item.doi,
-            "url": item.url,
-            "abstract": item.abstract,
-        }
+        return await zotero_item_meta(self._source_store, library_id, item_key)
 
     async def document_biblio_meta(self, doc: SourceDocument) -> dict[str, Any]:
-        """文档的书目字段（标题以外）：文档列表与回答引用用同一份。见 `_document_biblio_meta`。"""
-        return await self._document_biblio_meta(doc)
+        """文档的书目字段（标题以外）：文档列表与回答引用用同一份。见 `document_biblio`。"""
+        return await document_biblio(self._source_store, doc)
 
     async def _document_biblio_meta(self, doc: SourceDocument | None) -> dict[str, Any]:
-        """取文档的归一化书目字段；Zotero 与本地文档同构。
-
-        Zotero 走 `zotero_items` 镜像表，本地文档走 `local_meta`——`update_document_meta` 的写入
-        白名单与 `get_zotero_item_meta` 的返回字段同名，二者可直接互换（`web/server.py` 的
-        `_document_dict` 早已按此假设把两者都塞进同一个 `zotero_meta` 键）。
-
-        Zotero 文档的 `creators`/`year` 为空时，回退读 `doc.local_meta`——那是同步管线用
-        `kacore.managers.ingest_manager.resolve_filename_biblio_hint()` 从文件名（如
-        `Author (Year) - Title.pdf`）确定性提取的猜测（典型来源：无 parent item 的独立附件，
-        Zotero 本身在 schema 上就没有 creators 字段）。Zotero 权威数据永远优先，hint 只补空；
-        两者都缺失才真正返回空 dict，由 Harvard 渲染层降级为 `Anon.` / `n.d.`——不是在这里编造。
-        """
-        if doc is None:
-            return {}
-        if doc.origin is DocumentOrigin.ZOTERO:
-            meta = await self.get_zotero_item_meta(doc.library_id, doc.zotero_item_key)
-            merged = dict(meta) if meta else {}
-            hint = doc.local_meta or {}
-            if not merged.get("creators") and hint.get("creators"):
-                merged["creators"] = hint["creators"]
-            if not merged.get("year") and hint.get("year"):
-                merged["year"] = hint["year"]
-            return merged
-        return dict(doc.local_meta or {})
+        return await document_biblio(self._source_store, doc)
 
     async def _build_document_source_entry(
         self,
@@ -1673,7 +1638,12 @@ class KnowledgeRepositoryApi(
                 cleaned["creators"] = []
         if "year" in cleaned:
             cleaned["year"] = str(cleaned["year"] or "").strip()
-        doc.local_meta = cleaned
+        # 只换书目字段，处理状态（processing_version、图数量、扫描页……）原样保留：整个替换掉会让
+        # 改过书目的文档在下次启动时被当成旧版本重新处理（P40）。
+        doc.local_meta = {
+            **{k: v for k, v in (doc.local_meta or {}).items() if k not in allowed},
+            **cleaned,
+        }
         if "title" in cleaned and cleaned["title"]:
             doc.title = str(cleaned["title"])
         doc.updated_at = _now()

@@ -2914,6 +2914,24 @@ async def test_update_document_meta_normalizes_creators_and_year() -> None:
     assert doc.local_meta["year"] == "2020"
 
 
+async def test_update_document_meta_keeps_processing_state() -> None:
+    """P40：改书目只换书目字段；处理版本、图数量等保留，否则下次启动会把文档当旧版本重处理。"""
+    store = InMemorySourceDocumentStore()
+    doc = _doc("d1", "kb1")
+    doc.local_meta = {"processing_version": "cleaning-v6", "figure_count": 3, "year": "1999"}
+    await store.add_document(doc)
+    api = KnowledgeRepositoryApi(
+        source_store=store, retrieval_orchestrator=StaticRetriever({"kb1": []})
+    )
+    updated = await api.update_document_meta("d1", {"title": "Real", "creators": ["Li, Ming"]})
+    assert updated is not None
+    assert updated.title == "Real"
+    assert updated.local_meta == {
+        "processing_version": "cleaning-v6", "figure_count": 3,
+        "title": "Real", "creators": ["Li, Ming"],
+    }  # 旧书目字段（year）随这次提交整体替换，处理字段原样保留
+
+
 # ── 全文检索（fulltext）────────────────────────────────────────
 
 _FULLTEXT_TAIL = "SENTINEL_DOCUMENT_TAIL"
