@@ -31,10 +31,9 @@ from kacore.domain.figures import (
     DocumentFigure,
     figure_id_for,
 )
-from kacore.managers.pdf_dict_extractor import format_table_rows
+from kacore.managers.pdf_dict_extractor import TABLE_CAPTION_RE, format_table_rows
 
 FIGURE_CAPTION_RE = re.compile(r"^\s*(?P<label>(?:Figure|Fig\.?|图)\s*(?:S?\d+[A-Za-z]?))", re.I)
-TABLE_CAPTION_RE = re.compile(r"^\s*(?:Table|Tab\.?|表)\s*S?\d+", re.I)
 
 # 尺寸阈值（经 Attention / ResNet / ViT / ToT 四篇实测调定）。
 _MIN_RASTER_AREA_RATIO = 0.01

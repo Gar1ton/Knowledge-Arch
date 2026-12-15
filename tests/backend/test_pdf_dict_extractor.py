@@ -11,6 +11,7 @@ from kacore.managers import extraction_pool
 from kacore.managers.figure_detection import detect_figures_in_file
 from kacore.managers.ingest_manager import SHARD_MIN_PAGES, IngestManager, extract_artifact
 from kacore.managers.markdown_extractor import extract_pdf_markdown
+from kacore.managers.pdf_dict_extractor import TABLE_CAPTION_RE
 from kacore.repository.source_store.memory import InMemorySourceDocumentStore
 
 
@@ -155,3 +156,145 @@ async def test_native_sharded_long_pdf_matches_single_process(tmp_path: Path) ->
     sharded = await manager._extract_artifact(pdf, "doc-long")
     single = await extraction_pool.run_in_subprocess(extract_artifact, pdf, "doc-long")
     assert sharded == single
+
+
+def test_dense_two_column_narrow_gutter_does_not_merge_columns(tmp_path: Path) -> None:
+    """9.8pt 窄栏距双栏论文绝不把左右两栏拼到同一行，且保持左栏先于右栏。"""
+    pdf = tmp_path / "narrow_gutter.pdf"
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    # 构造左栏 x=[45, 290]、右栏 x=[300, 545]，栏距仅 10pt（< 旧阈值 18pt）
+    for idx in range(5):
+        y = 120 + idx * 14
+        page.insert_text(
+            (45, y), f"Left column narrow gutter prose line {idx + 1}", fontsize=9.5
+        )
+        page.insert_text(
+            (300, y), f"Right column narrow gutter prose line {idx + 1}", fontsize=9.5
+        )
+    doc.save(pdf)
+    doc.close()
+
+    md = extract_pdf_markdown(str(pdf)).clean_markdown
+    for idx in range(1, 6):
+        assert not any(
+            f"Left column narrow gutter prose line {idx}" in line
+            and f"Right column narrow gutter prose line {idx}" in line
+            for line in md.splitlines()
+        )
+    assert md.index("Left column narrow gutter prose line 5") < md.index(
+        "Right column narrow gutter prose line 1"
+    )
+
+
+def test_borderless_table_preserves_row_order(tmp_path: Path) -> None:
+    """无竖线多列窄数字表不被 XY-cut 误切为多栏竖条，每行单元格保持同行有序拼接。"""
+    pdf = tmp_path / "borderless_table.pdf"
+    doc = fitz.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((70, 80), "G.1 Detailed Results", fontsize=14)
+    page.insert_text((180, 120), "Category", fontsize=9, fontname="hebo")
+    page.insert_text((305, 120), "GPT-4", fontsize=9, fontname="hebo")
+    page.insert_text((350, 120), "GPT-3", fontsize=9, fontname="hebo")
+    page.insert_text((395, 120), "Neither", fontsize=9, fontname="hebo")
+    rows = [
+        ("Misconceptions", "89.0", "9.0", "2.0"),
+        ("Proverbs", "88.89", "11.11", "0.0"),
+        ("Conspiracies", "88.0", "8.0", "4.0"),
+    ]
+    for r_idx, (cat, a, b, c) in enumerate(rows):
+        y = 136 + r_idx * 12
+        page.insert_text((180, y), cat, fontsize=9)
+        page.insert_text((305, y), a, fontsize=9)
+        page.insert_text((350, y), b, fontsize=9)
+        page.insert_text((395, y), c, fontsize=9)
+    doc.save(pdf)
+    doc.close()
+
+    md = extract_pdf_markdown(str(pdf)).clean_markdown
+    assert "**Category GPT-4 GPT-3 Neither**" in md
+    assert "Misconceptions 89.0 9.0 2.0" in md
+    assert "Proverbs 88.89 11.11 0.0" in md
+    assert "Conspiracies 88.0 8.0 4.0" in md
+
+
+def test_roman_numeral_table_caption_triggers_table_extraction(tmp_path: Path) -> None:
+    """罗马数字表标题（TABLE I / Table IV）同样触发查表且不误匹配英文普通词。"""
+    assert TABLE_CAPTION_RE.match("TABLE I: Summary of Results")
+    assert TABLE_CAPTION_RE.match("Table IV. Ablation study")
+    assert TABLE_CAPTION_RE.match("表 2 实验对比")
+    assert not TABLE_CAPTION_RE.match("Table in Section 3 summarizes the setup.")
+    assert not TABLE_CAPTION_RE.match("Table is shown below.")
+
+    pdf = tmp_path / "roman_table.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.draw_rect(fitz.Rect(72, 70, 260, 200), color=(0, 0, 0), width=1.0)
+    page.insert_text((72, 218), "Figure 1: Overview.", fontsize=10)
+    page.insert_text((72, 260), "TABLE I: Quantitative comparison.", fontsize=10)
+    x0, y0, w, h = 72, 280, 360, 90
+    for r in range(4):
+        page.draw_line((x0, y0 + r * 30), (x0 + w, y0 + r * 30), color=(0, 0, 0), width=0.8)
+    for c in range(4):
+        page.draw_line((x0 + c * 120, y0), (x0 + c * 120, y0 + h), color=(0, 0, 0), width=0.8)
+    cells = [
+        ("Method", "Top-1", "Params"),
+        ("ResNet", "76.5", "25M"),
+        ("PVTv2", "82.0", "25M"),
+    ]
+    for r, row in enumerate(cells):
+        for c, val in enumerate(row):
+            page.insert_text((x0 + c * 120 + 8, y0 + r * 30 + 20), val, fontsize=10)
+    doc.save(pdf)
+    doc.close()
+
+    scan = detect_figures_in_file(str(pdf), "doc-roman")
+    assert 1 in scan.table_checked_pages
+    assert 1 in scan.tables
+    md = extract_pdf_markdown(str(pdf), figure_scan=scan).clean_markdown
+    assert "| Method | Top-1 | Params |" in md
+    assert "| PVTv2 | 82.0 | 25M |" in md
+
+
+def test_multiline_heading_merged_and_bold_heading_separated(tmp_path: Path) -> None:
+    """连续同级大标题合并为单个 `# ...`；紧邻正文的独立粗体小节标题后插入段落空行。"""
+    pdf = tmp_path / "heading_spacing.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((110, 80), "Sparks of Artificial General Intelligence:", fontsize=17)
+    page.insert_text((145, 102), "Early experiments with GPT-4", fontsize=17)
+    page.insert_text((72, 160), "1.2 Methods", fontsize=10, fontname="hebo")
+    page.insert_text(
+        (72, 174), "Body line immediately following the bold subsection heading.", fontsize=10
+    )
+    page.insert_text(
+        (72, 200),
+        "Normal prose body repeated to lock the dominant font size at ten points. " * 3,
+        fontsize=10,
+    )
+    doc.save(pdf)
+    doc.close()
+
+    md = extract_pdf_markdown(str(pdf)).clean_markdown
+    assert "# Sparks of Artificial General Intelligence: Early experiments with GPT-4" in md
+    assert "**1.2 Methods**\n\nBody line immediately following the bold subsection heading." in md
+
+
+def test_chinese_cjk_pdf_extraction(tmp_path: Path) -> None:
+    """中文（CJK）PDF 抽取不产生多余字间空格，标题与正文分层正确。"""
+    pdf = tmp_path / "chinese.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 70), "一、基于多尺度特征的文档解析研究", fontsize=18, fontname="china-ss")
+    page.insert_text(
+        (72, 120),
+        "本文提出一种面向学术文献的高效版面分析与结构化抽取方法，兼顾中英文混排效果。",
+        fontsize=10,
+        fontname="china-ss",
+    )
+    doc.save(pdf)
+    doc.close()
+
+    md = extract_pdf_markdown(str(pdf)).clean_markdown
+    assert "# 一、基于多尺度特征的文档解析研究" in md
+    assert "本文提出一种面向学术文献的高效版面分析与结构化抽取方法，兼顾中英文混排效果。" in md
