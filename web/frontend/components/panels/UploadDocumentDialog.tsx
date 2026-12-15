@@ -29,6 +29,9 @@ function isUploadable(file: File): boolean {
   return UPLOAD_EXTENSIONS.some((ext) => name.endsWith(ext));
 }
 
+// 与后端解析进程数上限一致（kacore/managers/extraction_pool.py 的 MAX_WORKERS）。
+const UPLOAD_CONCURRENCY = 3;
+
 export function UploadDocumentDialog({ defaultCollection, localCollections, onClose }: UploadDocumentDialogProps) {
   const { t } = useI18n();
   const { toast } = useToast();
@@ -55,7 +58,8 @@ export function UploadDocumentDialog({ defaultCollection, localCollections, onCl
     });
   }
 
-  // 逐个上传（后端每个请求一份文件）；失败的留在列表里，全部成功才关闭。
+  // 同时上传 UPLOAD_CONCURRENCY 份（后端每个请求一份文件，解析在子进程里并行，见 P38）；
+  // 失败的留在列表里，全部成功才关闭。
   async function handleUpload() {
     if (!files.length) { toast(t("file_upload_no_file"), "error"); return; }
     if (!collection) { toast(t("file_build_no_collection"), "error"); return; }
@@ -63,16 +67,26 @@ export function UploadDocumentDialog({ defaultCollection, localCollections, onCl
     setDone(0);
     const failed: File[] = [];
     const errors: string[] = [];
-    for (const [index, file] of files.entries()) {
-      setUploadBatch({ current: index + 1, total: files.length });
-      try {
-        await uploadDocument(file, collection);
-      } catch (err: unknown) {
-        failed.push(file);
-        errors.push(`${file.name}: ${err instanceof Error ? err.message : String(err)}`);
+    let next = 0;
+    let finished = 0;
+    async function worker() {
+      while (next < files.length) {
+        const file = files[next++];
+        try {
+          await uploadDocument(file, collection);
+        } catch (err: unknown) {
+          failed.push(file);
+          errors.push(`${file.name}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        finished += 1;
+        setDone(finished);
+        setUploadBatch({ current: Math.min(finished + 1, files.length), total: files.length });
       }
-      setDone((n) => n + 1);
     }
+    setUploadBatch({ current: 1, total: files.length });
+    await Promise.all(
+      Array.from({ length: Math.min(UPLOAD_CONCURRENCY, files.length) }, worker),
+    );
     setUploadBatch(null);
     setUploading(false);
     const ok = files.length - failed.length;

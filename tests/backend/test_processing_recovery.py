@@ -24,6 +24,13 @@ from kacore.utils.processing_lock import ProcessingLock, complete_thread_call
 NEW_TEXT = "New body is much longer."
 
 
+def _async(fn):
+    """解析改在子进程里异步跑（P38）：测试替身同样以协程形式替换 `_extract_artifact`。"""
+    async def wrapper(*args):
+        return fn(*args)
+    return wrapper
+
+
 def extraction(*args):
     return MarkdownArtifact(NEW_TEXT, [PageSpan(1, 0, len(NEW_TEXT))], raw_pages=[NEW_TEXT])
 
@@ -55,7 +62,7 @@ async def test_processing_commit_preserves_user_fields_and_marks_index_pending(t
                  else InMemorySourceDocumentStore())
         bundle = await seed(store, tmp_path)
         manager = IngestManager(source_store=store, config=SourceStoreConfig(), data_dir=tmp_path)
-        manager._extract_artifact = extraction
+        manager._extract_artifact = _async(extraction)
         await manager.reextract_document("legacy")
         doc = await store.get_document("legacy")
         assert doc.title == "User title"
@@ -76,7 +83,7 @@ async def test_page_insert_failure_rolls_back_and_recovers_after_reopen(tmp_path
         store = SQLiteSourceDocumentStore(db)
         await seed(store, tmp_path)
         manager = IngestManager(source_store=store, config=SourceStoreConfig(), data_dir=tmp_path)
-        manager._extract_artifact = extraction
+        manager._extract_artifact = _async(extraction)
         # 触发器在新 chunks 已 INSERT 后拒绝页映射，覆盖真实事务回滚。
         await db.execute(
             "CREATE TEMP TRIGGER fail_pages BEFORE INSERT ON page_chunks "
@@ -102,7 +109,7 @@ async def test_page_insert_failure_rolls_back_and_recovers_after_reopen(tmp_path
         assert await run_migrations(db) == []
         store = SQLiteSourceDocumentStore(db)
         manager = IngestManager(source_store=store, config=SourceStoreConfig(), data_dir=tmp_path)
-        manager._extract_artifact = extraction
+        manager._extract_artifact = _async(extraction)
         vectors = InMemoryVectorStore()
 
         async def embed(texts):
@@ -125,7 +132,7 @@ async def test_cancelled_processing_retains_recovery_marker(tmp_path):
     store = InMemorySourceDocumentStore()
     await seed(store, tmp_path)
     manager = IngestManager(source_store=store, config=SourceStoreConfig(), data_dir=tmp_path)
-    manager._extract_artifact = extraction
+    manager._extract_artifact = _async(extraction)
     original = store.commit_document_processing
 
     async def cancel(*args):
@@ -184,7 +191,7 @@ async def test_auto_rebuild_waits_for_manual_processing(tmp_path):
     store = InMemorySourceDocumentStore()
     await seed(store, tmp_path)
     manager = IngestManager(source_store=store, config=SourceStoreConfig(), data_dir=tmp_path)
-    manager._extract_artifact = extraction
+    manager._extract_artifact = _async(extraction)
     entered, release = asyncio.Event(), asyncio.Event()
     embedding_calls = []
 
@@ -286,7 +293,7 @@ async def test_maintenance_without_vectors_reports_pending_and_retries_only_inde
     store = InMemorySourceDocumentStore()
     await seed(store, tmp_path)
     manager = IngestManager(source_store=store, config=SourceStoreConfig(), data_dir=tmp_path)
-    manager._extract_artifact = extraction
+    manager._extract_artifact = _async(extraction)
     api = KnowledgeRepositoryApi(source_store=store, ingest_manager=manager)
     result = await api.reprocess_documents_with_stale_cleaning()
     assert result["pending_reindex"] == ["legacy"]
@@ -294,6 +301,6 @@ async def test_maintenance_without_vectors_reports_pending_and_retries_only_inde
     def no_more_extraction(*args):
         raise AssertionError("already processed PDF must not be extracted again")
 
-    manager._extract_artifact = no_more_extraction
+    manager._extract_artifact = _async(no_more_extraction)
     result = await api.reprocess_documents_with_stale_cleaning()
     assert not result["failed"] and result["pending_reindex"] == ["legacy"]

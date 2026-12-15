@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import secrets
 import shutil
@@ -53,6 +54,7 @@ from kacore.managers.chunking import (
     build_structural_chunk_spans,
     normalize_anchor_label,
 )
+from kacore.managers.extraction_pool import run_in_subprocess
 from kacore.managers.figure_detection import detect_figures_in_file
 from kacore.managers.markdown_extractor import (
     MarkdownArtifact,
@@ -108,6 +110,9 @@ def _is_pdf_file(path: Path) -> bool:
         return False
 
 
+_logger = logging.getLogger("IngestManager")
+
+
 def _write_text_atomic(path: Path, text: str) -> None:
     """先写临时文件再整体替换：读操作不取处理锁（P38），不能让它读到写了一半的制品。"""
     temporary = path.with_name(f"{path.name}.tmp")
@@ -150,6 +155,28 @@ def resolve_filename_biblio_hint(filename: str) -> tuple[str | None, dict[str, A
     return parsed.title, hint
 
 
+def extract_artifact(path: Path, doc_id: str = "") -> MarkdownArtifact:
+    """PDF → PyMuPDF4LLM 清洗 + 本地找图；其余按 UTF-8 文本 → 单页纯文本制品。
+
+    模块级纯函数：在解析子进程里运行（参数与返回值可 pickle）。
+    是不是 PDF 只看原件内容（`_is_pdf_file`）：原件统一存为 `original.pdf`，
+    按后缀或声明的 content_type 判断会把 .md / .txt 送进 PDF 抽取器（中文正文全丢）。
+    """
+    if not _is_pdf_file(path):
+        return build_single_page_artifact(path.read_text(encoding="utf-8", errors="replace"))
+    # 先找图：图内文字的位置要在抽正文前遮掉（L2），找图失败则照旧抽正文、没有空位。
+    scan: FigureScan | None = None
+    try:
+        scan = detect_figures_in_file(str(path), doc_id)
+    except Exception as exc:
+        _logger.warning("Figure detection failed for %s: %s", doc_id or path.name, exc)
+    artifact = extract_pdf_markdown(str(path), figure_scan=scan)
+    if scan is not None:
+        artifact.figures = scan.figures
+        artifact.scanned_pages = scan.scanned_pages
+    return artifact
+
+
 class IngestManager(BaseIngestManager):
     """具体的文档摄入与切块管理器（制品包 + clean.md offset 分块）。"""
 
@@ -171,7 +198,6 @@ class IngestManager(BaseIngestManager):
 
     # ── 公开入口：本地上传 ────────────────────────────────────────
 
-    @serialized_processing
     async def ingest(
         self,
         *,
@@ -185,6 +211,7 @@ class IngestManager(BaseIngestManager):
         """登记一个本地上传原件，返回 document_id。
 
         本地上传以 Zotero 格式镜像（LOCAL 库 + 合成 key），origin=LOCAL 可编辑。
+        先在锁外解析（子进程，多篇可同时进行），处理锁只套写库与写制品包（P38）。
         """
         self.logger.info(
             "Ingest start: title=%r collection=%r size=%d", title, collection, size_bytes
@@ -202,6 +229,38 @@ class IngestManager(BaseIngestManager):
         guessed_title, biblio_hint = resolve_filename_biblio_hint(title)
         resolved_title = guessed_title or title
 
+        artifact = await self._extract_artifact(source_path, document_id)
+        async with self._processing_lock:
+            await self._register_local_upload(
+                document_id=document_id,
+                item_key=item_key,
+                attachment_key=attachment_key,
+                title=resolved_title,
+                content_type=content_type,
+                source_path=source_path,
+                collection=collection,
+                tags=tags,
+                biblio_hint=biblio_hint,
+                artifact=artifact,
+            )
+        return document_id
+
+    async def _register_local_upload(
+        self,
+        *,
+        document_id: str,
+        item_key: str,
+        attachment_key: str,
+        title: str,
+        content_type: str,
+        source_path: Path,
+        collection: str,
+        tags: list[str] | None,
+        biblio_hint: dict[str, Any] | None,
+        artifact: MarkdownArtifact,
+    ) -> None:
+        """写 Zotero 镜像行并把已解析的制品落盘入库（调用方持处理锁）。"""
+        resolved_title = title
         # 本地上传同样写入 Zotero 镜像（origin=local），使作用域检索/同步一视同仁。
         await self._source_store.upsert_zotero_library(
             ZoteroLibrary(library_id=LOCAL_LIBRARY_ID, library_type="LOCAL", name="Local uploads")
@@ -238,8 +297,8 @@ class IngestManager(BaseIngestManager):
             collection=collection,
             tags=list(tags or []),
             biblio_hint=biblio_hint,
+            artifact=artifact,
         )
-        return document_id
 
     # ── 可复用：把一个附件原件处理为制品包 ────────────────────────
 
@@ -263,6 +322,7 @@ class IngestManager(BaseIngestManager):
         biblio_hint: dict[str, Any] | None = None,
         last_synced_at: datetime | None = None,
         link_original: bool = False,
+        artifact: MarkdownArtifact | None = None,
     ) -> SourceDocument:
         """把 src_path 处理为 document_id 的制品包并持久化（document + chunks + page_chunks）。
 
@@ -293,10 +353,9 @@ class IngestManager(BaseIngestManager):
             # 表现为前端 /active 轮询超时、进度弹窗忽隐忽现）。
             content_bytes, file_hash = await asyncio.to_thread(self._read_and_hash, source_pdf)
 
-            # 1) 抽取干净 Markdown + 页面字符偏移
-            artifact = await asyncio.to_thread(
-                self._extract_artifact, source_pdf, document_id
-            )
+            # 1) 抽取干净 Markdown + 页面字符偏移（上传路径已在锁外解析好，直接用）
+            if artifact is None:
+                artifact = await self._extract_artifact(source_pdf, document_id)
 
             # 2) 落盘 clean.md / pages.json / meta.json
             await complete_thread_call(save_provenance, bundle_dir, artifact)
@@ -492,7 +551,7 @@ class IngestManager(BaseIngestManager):
         await self._source_store.update_document(doc)
 
         # 重新提取：原件按内容分流（真 PDF 走 PDF 抽取，名为 original.pdf 的文本副本按文本）。
-        artifact = await asyncio.to_thread(self._extract_artifact, source_pdf, doc_id)
+        artifact = await self._extract_artifact(source_pdf, doc_id)
 
         # 覆写制品包中的派生文件。
         bundle_dir = self._library_dir / doc_id
@@ -697,11 +756,10 @@ class IngestManager(BaseIngestManager):
         content_bytes = path.read_bytes()
         return content_bytes, hashlib.sha256(content_bytes).hexdigest()
 
-    def _extract_artifact(self, path: Path, doc_id: str = "") -> MarkdownArtifact:
-        """PDF → PyMuPDF4LLM 清洗 + 本地找图；其余按 UTF-8 文本 → 单页纯文本制品。
+    async def _extract_artifact(self, path: Path, doc_id: str = "") -> MarkdownArtifact:
+        """在解析子进程里跑 `extract_artifact`。
 
-        是不是 PDF 只看原件内容（`_is_pdf_file`）：原件统一存为 `original.pdf`，
-        按后缀或声明的 content_type 判断会把 .md / .txt 送进 PDF 抽取器（中文正文全丢）。
+        见 `extraction_pool`：不抢事件循环的 GIL，多篇可同时解析。
         """
         if self._config.ocr_enabled:
             warnings.warn(
@@ -709,26 +767,7 @@ class IngestManager(BaseIngestManager):
                 UserWarning,
                 stacklevel=2,
             )
-        if _is_pdf_file(path):
-            # 先找图：图内文字的位置要在抽正文前遮掉（L2），找图失败则照旧抽正文、没有空位。
-            scan: FigureScan | None = None
-            try:
-                scan = detect_figures_in_file(str(path), doc_id)
-            except Exception as exc:
-                self.logger.warning("Figure detection failed for %s: %s", doc_id or path.name, exc)
-            else:
-                self.logger.debug(
-                    "Figure detection %s: %d figures, %d masked lines, scanned pages %s, %.2fs",
-                    doc_id or path.name, len(scan.figures),
-                    sum(len(v) for v in scan.masked_lines.values()), scan.scanned_pages,
-                    scan.seconds,
-                )
-            artifact = extract_pdf_markdown(str(path), figure_scan=scan)
-            if scan is not None:
-                artifact.figures = scan.figures
-                artifact.scanned_pages = scan.scanned_pages
-            return artifact
-        return build_single_page_artifact(path.read_text(encoding="utf-8", errors="replace"))
+        return await run_in_subprocess(extract_artifact, path, doc_id)
 
     # ── clean.md 字符区间分块 ─────────────────────────────────────
 

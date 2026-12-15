@@ -6,6 +6,16 @@
 
 ### 变更 (Changed)
 
+- **PDF 解析放进子进程、多篇并发导入（P38 I2，用户 12-15：导入太卡太慢）。** 以前单篇解析跑在工作线程里抢 GIL 且全程持全局处理锁，
+  多篇上传只能串行排队、界面事件循环也被拖慢。现在把找图 + `pymupdf4llm` 抽取放进 `kacore/managers/extraction_pool.py` 的 spawn 进程池
+  （最多 3 个进程且留 1 核，`max_tasks_per_child=1`，单进程崩溃时只失败当前文档并作废旧池换新）；`kacore/managers/ingest_manager.py`
+  把 `extract_artifact()` 设为模块级函数在子进程执行，`ingest()` 改为锁外解析、拿锁后再走 `_register_local_upload` 写库，
+  `process_attachment(artifact=...)` 复用已解析制品；`kacore/api.py` 的 `register_document` 去掉全局处理锁，仅建索引拆入
+  `_index_uploaded_document` 持锁执行（无 `ingest_manager` 时走 `_register_document_without_ingest`）；前端
+  `web/frontend/components/panels/UploadDocumentDialog.tsx` 并发上传 3 篇（`UPLOAD_CONCURRENCY`）。
+  12 篇真实论文并发 3 实测（不含嵌入）：126 → 45 s（快 2.8 倍），事件循环延迟 p95 26 → 0 ms（中位 0.1 ms）、最长 553 → 27 ms；
+  12 篇 `clean.md`、图数量、分块数全部一致，干净进程下分块摘要逐字节完全一致（还消除了旧单进程里 `pymupdf4llm` 导入对后续找图坐标的全局污染）。
+  测试：`tests/backend/test_extraction_pool.py`（5 项）、`tests/backend/test_processing_recovery.py`（替身适配协程）。
 - **导入期间打开文章不再卡住（P38 I1，用户 12-15：导入太卡太慢）。** 正文、分页、分块列表、脚注、引用上下文、全文问答这 6 个只读
   操作以前都要等全局处理锁，而一次导入（解析 + 嵌入 + 写入）全程持锁，导入期间点开任何文章都要等队列清空。去掉它们的
   `@serialized_processing` 与「读时重切旧分块」（`kacore/api.py`；旧分块由启动时入队的重建重切）；正文 / 分页 / meta 制品改为

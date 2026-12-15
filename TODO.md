@@ -967,7 +967,7 @@
   - [x] ④ 全库副本（52,477 片段，KA 自己的 `MilvusLiteVectorStore`，以精确检索为准的 recall@10）：不过滤 0.987 → 0.995，
     按 1/7 文档过滤 0.721 → 0.985，单篇 0.955 → 0.986；中位耗时 206 → 213 ms、内存不变（耗时主要花在 Milvus Lite 逐行
     建掩码的 Python 循环上，与 ef 无关）。
-- [ ] P38 · 导入卡顿与速度（🚧）。用户 12-15：导入文章太卡太慢；批准 I1 + I2。
+- [x] P38 · 导入卡顿与速度。用户 12-15：导入文章太卡太慢；批准 I1 + I2。
   实测（ResearchQA 库 12 篇真实论文 / 406 页）：pymupdf4llm 解析 189 s（每页 0.47 s，最慢一篇 45 页 57 s，占本地耗时约 90%；
   其中分栏判断 54%、读文字行 34%、表格 8%）、找图 19 s、切块 0.2 s。整个导入（解析 + 嵌入 + 写入）持全局处理锁，
   多篇只能一篇接一篇；6 个只读操作（正文 / 分页 / 分块列表 / 脚注 / 引用上下文 / 全文问答）也要等这把锁，导入期间打开文章即卡住；
@@ -977,6 +977,14 @@
     读锁是插件基线（`89b251a`）带来的，没有记录理由；以前已因它出过「重建时集合显示 0 篇」。正在重切的那一篇
     （`processing_pending`）读时照旧报「需要恢复」，几秒后可读。测试：删掉 3 项「读时重切」测试，新增
     `test_reads_neither_wait_for_the_processing_lock_nor_rechunk`（另一任务持锁时三个读操作 1 秒内返回、不重切）。
-  - [ ] I2 · 解析放进子进程、多篇并行：抽取（找图 + pymupdf4llm）在进程池里跑（spawn，每个任务一个新进程、用完退出，
-    不留常驻进程占内存）；上传先在锁外解析，锁只套写库 / 写文件 / 写向量库；前端同时上传 3 篇。
-  - [ ] 验证：12 篇新旧路径制品逐字节一致；批量导入耗时与导入期间事件循环延迟；全量 pytest。
+  - [x] I2 · 解析放进子进程、多篇并行：`kacore/managers/extraction_pool.py` 建 spawn 进程池（最多 3 进程且留 1 核，
+    `max_tasks_per_child=1`，池坏掉时作废换新）；`kacore/managers/ingest_manager.py` 把 `extract_artifact()` 设为模块级函数在子进程运行，
+    `ingest()` 先在锁外解析、持锁执行 `_register_local_upload` 写库，并由 `process_attachment(artifact=...)` 复用已解析制品；
+    `kacore/api.py` 的 `register_document` 不再整体持锁，建索引拆入 `_index_uploaded_document` 持锁执行（无 `ingest_manager` 走
+    `_register_document_without_ingest`）；前端 `web/frontend/components/panels/UploadDocumentDialog.tsx` 同时上传 3 篇（`UPLOAD_CONCURRENCY`）。
+    12 篇真实论文并发 3 实测：耗时 126 → 45 s（快 2.8 倍），事件循环延迟 p95 26 → 0 ms（中位 0.1 ms）、最长 553 → 27 ms。
+    测试：`tests/backend/test_extraction_pool.py`（5 项）、`tests/backend/test_processing_recovery.py`（替身适配协程）。
+  - [x] 验证：12 篇新旧路径 `clean.md`、分块数、图数量全部一致；11 篇分块摘要直接逐字节一致，另 1 篇 `LOCAL_NH5ECBRC_NDQGTQJ6.pdf`
+    核实为旧单进程下 `pymupdf4llm` 模块导入副作用（`pymupdf.TOOLS.unset_quad_corrections(True)`）污染第 2 篇起找图文字行坐标所致
+    （干净进程单独用旧代码导入该篇，分块摘要与新代码逐字节完全一致，新方案消除了跨文档状态污染）；全量 pytest 1752 passed / 19 skipped、
+    ruff、mypy、前端 lint / tsc / build 全部通过。
