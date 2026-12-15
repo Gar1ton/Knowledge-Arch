@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Sequence
 from typing import Any
@@ -34,6 +35,27 @@ _HEADER_LINE_MAX_CHARS = 180
 _FULL_WIDTH_RATIO = 0.55
 
 _LineTuple = tuple[float, float, float, float, list[dict[str, Any]]]
+
+# LaTeX 等排版系统把重音画成独立字形叠在字母上（抽出来是「M¨uller」「Doll´ar」「Gonc¸alves」）。
+# 间距型重音 → 对应的组合用重音；只在重音字形压在相邻字母字框上时合成
+# （见 `_compose_line_accents`）。
+_SPACING_ACCENTS = {
+    "\u00a8": "\u0308",  # ¨
+    "\u00b4": "\u0301",  # ´
+    "\u0060": "\u0300",  # `
+    "\u02c6": "\u0302",  # ˆ
+    "\u02dc": "\u0303",  # ˜
+    "\u00af": "\u0304",  # ¯
+    "\u02d8": "\u0306",  # ˘
+    "\u02d9": "\u0307",  # ˙
+    "\u02da": "\u030a",  # ˚
+    "\u02dd": "\u030b",  # ˝
+    "\u02c7": "\u030c",  # ˇ
+    "\u00b8": "\u0327",  # ¸
+    "\u02db": "\u0328",  # ˛
+}
+# 无点 i / j 加重音时排版系统用无点字形，合成前换回普通字母（´ı → í）。
+_DOTLESS_BASES = {"\u0131": "i", "\u0237": "j"}
 
 
 def text_flags() -> int:
@@ -77,6 +99,62 @@ def format_table_rows(rows: Sequence[Sequence[str | None]]) -> str:
     separator = "| " + " | ".join("---" for _ in range(col_count)) + " |"
     body = ["| " + " | ".join(row) + " |" for row in cleaned_rows[1:]]
     return "\n".join([header, separator, *body])
+
+
+def _compose_line_accents(spans: list[dict[str, Any]]) -> None:
+    """把一行里叠在字母上的独立重音字形并入该字母，原地写回各 span 的 `text`。
+
+    判据只看位置：重音字形的水平中心落在相邻字母的字框内才合成（排版系统把重音叠画在字母
+    正上 / 正下方）；独占一格的同形符号（当撇号用的「it´s」）不动。合成结果须是单个预组字符，
+    否则保留原样。
+    """
+    chars = [(si, ch) for si, span in enumerate(spans) for ch in span.get("chars", ())]
+    texts = [ch["c"] for _, ch in chars]
+    dropped: set[int] = set()
+    for idx, (_, ch) in enumerate(chars):
+        mark = _SPACING_ACCENTS.get(ch["c"])
+        if mark is None:
+            continue
+        ax = (ch["bbox"][0] + ch["bbox"][2]) / 2.0
+        for nb in (idx + 1, idx - 1):
+            if not 0 <= nb < len(chars) or nb in dropped or not texts[nb].isalpha():
+                continue
+            bx0, _, bx1, _ = chars[nb][1]["bbox"]
+            if not bx0 <= ax <= bx1:
+                continue
+            base = _DOTLESS_BASES.get(texts[nb], texts[nb])
+            composed = unicodedata.normalize("NFC", base + mark)
+            if len(composed) == 1:
+                texts[nb] = composed
+                dropped.add(idx)
+                break
+    for si, span in enumerate(spans):
+        span["text"] = "".join(
+            texts[idx] for idx, (owner, _) in enumerate(chars)
+            if owner == si and idx not in dropped
+        )
+        span.pop("chars", None)
+
+
+def _page_text_dict(page: Any, flags: int) -> dict[str, Any]:
+    """本页的 dict 结构；出现独立重音字形时改取带逐字坐标的 rawdict 并合成重音。"""
+    page_dict: dict[str, Any] = page.get_text("dict", flags=flags)
+    has_accent = any(
+        mark in span["text"]
+        for block in page_dict["blocks"] if block.get("type") == 0
+        for line in block.get("lines", ())
+        for span in line.get("spans", ())
+        for mark in _SPACING_ACCENTS
+    )
+    if not has_accent:
+        return page_dict
+    raw: dict[str, Any] = page.get_text("rawdict", flags=flags)
+    for block in raw["blocks"]:
+        if block.get("type") != 0:
+            continue
+        for line in block.get("lines", ()):
+            _compose_line_accents(line.get("spans", []))
+    return raw
 
 
 def compute_pdf_header_map(doc: Any, *, pages: Sequence[int] | None = None) -> dict[int, str]:
@@ -447,7 +525,7 @@ def extract_pages_from_doc(
     for page_idx in page_list:
         page = doc[page_idx]
         page_no = page_idx + 1
-        page_dict = page.get_text("dict", flags=flags)
+        page_dict = _page_text_dict(page, flags)
 
         raw_lines: list[_LineTuple] = []
         has_table_caption = False

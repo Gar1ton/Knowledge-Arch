@@ -15,7 +15,8 @@ if TYPE_CHECKING:
 PROVENANCE_FILE = "provenance.json"
 # v7：扫描件 OCR 文字层不再被当成图内文字删掉、老式字体不再全变 U+FFFD、带页码的页眉页脚
 # 去掉页码后识别、行首竖线不当表格（触发旧文档重抽与向量重建，P46）。
-PROCESSING_VERSION = "cleaning-v7"
+# v8：叠画在字母上的独立重音字形合成为预组字符（M¨uller → Müller，P48）。
+PROCESSING_VERSION = "cleaning-v8"
 
 
 def save_provenance(directory: Path, artifact: MarkdownArtifact) -> None:

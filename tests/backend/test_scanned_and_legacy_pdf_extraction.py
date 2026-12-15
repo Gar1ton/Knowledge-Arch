@@ -165,3 +165,34 @@ def test_full_page_figure_with_visible_labels_is_still_a_figure(tmp_path: Path) 
 
     scan = detect_figures_in_file(str(pdf), "doc")
     assert [f.label for f in scan.figures] == ["Figure 1"]
+
+
+def _write_runs(page: fitz.Page, runs: list[tuple[float, str]], y: float = 100) -> None:
+    """按给定横坐标逐段写字（同一文字对象），模拟排版系统把重音单独叠画在字母上。"""
+    writer = fitz.TextWriter(page.rect)
+    font = fitz.Font("helv")
+    for x, text in runs:
+        writer.append((x, y), text, font=font, fontsize=12)
+    writer.write_text(page)
+
+
+def test_spacing_accent_drawn_over_a_letter_is_composed(tmp_path: Path) -> None:
+    pdf = tmp_path / "accents.pdf"
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    font = fitz.Font("helv")
+    m_w = font.text_length("M", fontsize=12)
+    u_w = font.text_length("u", fontsize=12)
+    accent_w = font.text_length("¨", fontsize=12)
+    x_u = 72 + m_w
+    # 重音在字母之前画、横向居中压在 u 上（LaTeX 的 \"u），抽出来本是「M¨uller」。
+    _write_runs(page, [(72, "M"), (x_u + (u_w - accent_w) / 2, "¨"), (x_u, "u"),
+                       (x_u + u_w, "ller studied the bat question in detail.")])
+    # 独占一格、不压字母的同形符号（当撇号用）保持原样。
+    page.insert_text((72, 130), "The author´s argument stays as written.", fontsize=12)
+    doc.save(pdf)
+    doc.close()
+
+    md = extract_pdf_markdown(str(pdf)).clean_markdown
+    assert "Müller studied the bat question" in md
+    assert "author´s argument" in md

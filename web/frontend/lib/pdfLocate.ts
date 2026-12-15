@@ -20,12 +20,18 @@ const MAX_SPAN_RATIO = 3;
 
 const KEEP = /[\p{L}\p{N}]/u;
 
-/** 规范化：NFKC（拆连字）、小写、只留字母数字；`map[i]` 是第 i 个规范化字符在原文中的位置。 */
+/**
+ * 规范化：NFKD（拆连字、拆出重音）、小写、只留字母数字（重音作为组合符号被丢掉）；
+ * `map[i]` 是第 i 个规范化字符在原文中的位置。
+ *
+ * 去重音是因为两边写法不同：分块里已合成为「Müller」，LaTeX 排版的 PDF 文字层仍是「M¨uller」；
+ * 去掉后两边都是「muller」。
+ */
 export function normalizeForLocate(text: string): { norm: string; map: number[] } {
   let norm = "";
   const map: number[] = [];
   for (let i = 0; i < text.length; i += 1) {
-    const folded = text[i].normalize("NFKC").toLowerCase();
+    const folded = text[i].normalize("NFKD").toLowerCase();
     for (const ch of folded) {
       if (KEEP.test(ch)) {
         norm += ch;

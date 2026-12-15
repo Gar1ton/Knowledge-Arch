@@ -1091,3 +1091,14 @@
   只打印成本警告、不做 OCR（2.1.0 遗留项）。删 `SourceStoreConfig.ocr_enabled`、设置项、capabilities 字段、ingest 警告、
   前端文案与外部 skill 的 `CONFIG_POLICIES`；旧 `settings.json` 里残留的键被忽略，旧插件配置翻译时列入 dropped。
   README 改正 PDF 清洗为 PyMuPDF，并写明带 OCR 文字层的扫描件按正文导入、KA 本身不做 OCR。
+- [x] P48 · 合成叠画在字母上的独立重音（`cleaning-v8`）。用户 12-15：「修重音分离」。起因：P46 普查本地 556 份 PDF，
+  128 份有「M¨uller」「Doll´ar」「Gonc¸alves」这类词内分离重音（LaTeX 把重音画成独立字形叠在字母上），多在参考文献作者名，
+  按作者名检索搜不到。（Crossley 的连字错读另案：字体里字形名是 `C162` 这类编号，不含 fi / fl 信息，加 fontTools 也修不了，
+  556 份里只此一份，不修。）
+  - [x] ① `pdf_dict_extractor._page_text_dict`：页内出现间距型重音（¨ ´ ` ˆ ˜ ¯ ˘ ˙ ˚ ˝ ˇ ¸ ˛）时改取 rawdict，
+    `_compose_line_accents` 按位置合成：重音字形水平中心落在相邻字母字框内、且合成结果是单个预组字符才合成；
+    独占一格的同形符号（当撇号用的「it´s」）不动；无点 ı / ȷ 合成前换回 i / j。
+  - [x] ② 前端 `pdfLocate.normalizeForLocate` 改 NFKD 去重音再比：分块里是「Müller」、PDF 文字层仍是「M¨uller」，两边都成「muller」。
+  - 验证：556 份词内分离重音 1571 处（128 份）→ 366 处（39 份），残留前 15 种全是数学记号（`DˆT`、`pˆq`，无预组字符，保持原样）；
+    138 份回归 0 出错、88 份逐字相同，改动抽查为人名合成与数学上横线（`y¯` → `ȳ`），`ĥW` 按坐标核对为原文的 \hat{h}；
+    处理耗时不变（138 份 242 → 228 s）。新增 1 项测试（旧代码下失败）；全量 pytest 1821 passed。
