@@ -1062,11 +1062,11 @@
   - [x] Phase 2 · 精简 `_DEEP_INTRO` 冲突前提规则，区分「直接反驳/确实缺失」与「跨来源原子事实合法综合」。
   - [x] Phase 3 · 修复 VERIFY 闭环拒答偏置（允许基于引用事实的跨段关联与正确计算、将算术/自相矛盾入 `contradictions`、新增 `is_refusal` 防止空洞拒答覆写非矛盾作答、空补检短路）。
   - [x] 小规模双边对照验证（`35a1e66` → `7055800` → `c24ab3e`/`27bb674`，0 errors）：FRAMES 分层 60 题 `enhanced` **27/60 (45.0%) → 30/60 (50.0%) → 32/60 (53.3%)**（较 P43 净 +2）、`deep` **31/60 (51.7%) → 39/60 (65.0%) → 39/60 (65.0%)**（1 轮校验通过率 74.4% → **92.1%**，`is_refusal` 在 `frames-0245` 成功拦截草稿 2 拒答覆写；余下 18/21 错题为块级召回缺失导致的拒答）；s01 `enhanced` `researchqa` 对抗 16→**17/20**（`fa>=4`: 19→19）、`multihop_rag` 无答案 18→**19/20**，`deep` `multihop_rag` **18→18/20**、`researchqa` `27bb674` 复测 0 标记泄漏且 `fa>=4` **18→17/20**（`fa>=4&co>=4`: 14→12/20）。
-- [ ] P45 · 拒答/不全告警对齐、运行期表头补全与文内定向精读 `search_in_doc`（🚧）。起因：P44 后 FRAMES `deep_thinking` 非拒答作答准确率已达 39/42 (92.9%)，余下 21 错题中 20 题命中全金标文档却仅进池 1–2 块且 21/21 含表格；同时 `enhanced` 未同步防误拒串联规则，且 `deep_warning_prefix` 把「证据不全」混成「未完成校验」。为不损害综述广度，弃用全局文档亲和度偏向，改由 `search_in_doc` 按需下钻。
+- [x] P45 · 拒答/不全告警对齐、运行期表头补全与文内定向精读 `search_in_doc`。起因：P44 后 FRAMES `deep_thinking` 非拒答作答准确率已达 39/42 (92.9%)，余下 21 错题中 20 题命中全金标文档却仅进池 1–2 块且 21/21 含表格；同时 `enhanced` 未同步防误拒串联规则，且 `deep_warning_prefix` 把「证据不全」混成「未完成校验」。为不损害综述广度，弃用全局文档亲和度偏向，改由 `search_in_doc` 按需下钻。
   - [x] Phase 1 · 对齐拒答/证据不全告警文案（`deep_warning_prefix` 区分硬缺失/证据不全缺口/未完成校验）与 `enhanced`/`deep` 串联/简述提示。
   - [x] Phase 2 · 运行期 Markdown 表头补全（不改落盘分块，同步供给阅读视图与重排窗口）。
-  - [x] Phase 3 · 新增有界文内定向检索动作 `search_in_doc`（复用 `SCOPE_DOCUMENT`，接入 SEA、`enhanced` 纠偏与 VERIFY 缺口补检，不限制综述跨文广度）。
-  - [ ] 🚧 Phase 4 · 小规模四方对照（FRAMES 60 题 + s01 40 题 + `researchqa` 综述广度回归保护 10 题）与文档闭环。
+  - [x] Phase 3 · 新增有界文内定向检索动作 `search_in_doc`（复用 `SCOPE_DOCUMENT`，接入 SEA、`enhanced` 纠偏与 VERIFY 缺口补检，不限制综述跨文广度；后续收紧为仅在 `deep_thinking` 输出模板引导、不绕过重排锁死 `preferred_ids`，并补充无示例的中性前提核对原则）。
+  - [x] Phase 4 · 小规模四方对照（`35a1e66` → `7055800` → `c24ab3e`/`27bb674` → `9e1359c`/`c8b43ff`，0 errors、0 泄漏）：FRAMES 60 题 `deep` **31/60 (51.7%) → 39/60 → 39/60 → 42/60 (70.0%)**（`ok|ga` **70.4%**、`gold_chunk` **60.5%**、1 轮校验通过 **92.5%**、`search_in_doc` 84 次、表头补全 180 次）；`enhanced` **27/60 (45.0%) → 30/60 → 32/60 → 29–36/60（三次均值 32.7/60, 54.4%）**；s01 `enhanced` `researchqa` 19/20、`multihop_rag` 19/20，`deep` `researchqa` 14/20（已补充无示例的中性词检索原则，`multihop_rag` 与综述广度回归随隔壁引入 ScholarQABench 一并复测）。
 - [x] P46 · 四份真实文献的抽取 / 分块修复（归入 `cleaning-v6`）。用户 12-15：上线版里 OneDrive `test` 文件夹四篇 PDF 分块出错，
   加入测试看新机制是否还有问题、有问题就优化；并确认 OCR 是否可用。
   - 实测（真实「抽取 → 清洗 → 分块」流程，正文词保留率）：v3.0.0-preview.3（pymupdf4llm）Crossley 0%（全是 U+FFFD）、
