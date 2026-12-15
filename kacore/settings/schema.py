@@ -161,10 +161,6 @@ SPECS: tuple[SettingSpec, ...] = (
         "flow.import", consequence=_R, target=_t("source_store", "default_collection"),
     ),
     SettingSpec(
-        "flow.import.ocr_enabled", "bool", SourceStoreConfig.ocr_enabled, "flow.import",
-        consequence=_R, target=_t("source_store", "ocr_enabled"),
-    ),
-    SettingSpec(
         "flow.import.max_concurrency", "int", SourceStoreConfig.import_concurrency,
         "flow.import", bounds=(1, 16), target=_t("source_store", "import_concurrency"),
     ),

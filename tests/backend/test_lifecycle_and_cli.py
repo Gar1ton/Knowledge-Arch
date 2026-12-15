@@ -26,7 +26,6 @@ def raw_config() -> dict[str, Any]:
         "source_store": {
             "db_filename": "test_kr.db",
             "default_collection": "default",
-            "ocr_enabled": False,
         },
         "r2_sync": {
             "enabled": True,

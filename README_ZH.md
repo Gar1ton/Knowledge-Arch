@@ -69,7 +69,7 @@ Knowledge Arch 以 PDF 等原件为中心管理学术资料：上传与清洗、
 | 节点 | 作用与默认行为 |
 |------|----------------|
 | **Zotero 文献库** | 镜像本地 Zotero 数据目录或 Web API（user ID + key），collection 树同步为集合树。也是**推送**的出口：把本地论文推送回 Zotero 需要 ZotMoov 存储模式、ZotMoov 目录和一个有写权限的 Web API key；**Zotero 链接附件根目录**留空时从已有附件推出。 |
-| **上传 / 分块** | PDF 清洗（`pymupdf4llm`）、默认集合与分块。上传时在本地找出图表（不调模型、不做 OCR），坐标刻度、图例等图内文字不再混进正文；这里的**识图**开关用于让识图模型给图表写描述（见下）。没有文字层的扫描页只检测并提示，不做 OCR。 |
+| **上传 / 分块** | PDF 清洗（PyMuPDF）、默认集合与分块。上传时在本地找出图表（不调模型、不做 OCR），坐标刻度、图例等图内文字不再混进正文；这里的**识图**开关用于让识图模型给图表写描述（见下）。已做过 OCR 的扫描件（带文字层，如 JSTOR、各类 PDF 工具导出的可搜索 PDF）按正文导入；没有文字层的扫描页只检测并提示，KA 本身不做 OCR。 |
 | **向量化（Embedding）** | **默认使用线上 API**：需先在「模型供应商」添加 OpenAI 兼容连接，再在此选择连接与 Embedding 模型（如 `text-embedding-3-small`）。未选连接时 Embedding 不启用，检索退回 SQLite 关键词召回。本地模型为可选组件。 |
 | **向量库** | **只使用内置的 Milvus Lite**（随包内置，无需另装，界面不再切换其它后端）。**没配好 Embedding 前**，向量库节点显示等待 Embedding，**检索自动退回 SQLite 关键词召回**；配好 Embedding 后自动建库并维护索引。 |
 | **检索编排** | 自动将 Milvus Lite 向量召回与 SQLite 关键词召回做 RRF 融合。**Rerank 默认使用线上 API（`remote`）**：选择 OpenAI 兼容连接与模型，**兼容 Cohere / Jina / SiliconFlow / Voyage 的 `/rerank` 接口**（支持 `results` 与 `data` 两种响应格式）；未选连接时不重排；单次请求失败只对当次查询按序回退。 |

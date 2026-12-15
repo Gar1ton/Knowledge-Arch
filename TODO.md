@@ -1087,3 +1087,7 @@
   - 遗留：Crossley 的 fi / fl / ffi 连字读成 `¢` / `£` / `¤`（字体既无 ToUnicode 也无 /Encoding，要读内嵌 CFF 的内置编码才能修，
     仓库无 fontTools），待用户决定。
   - 测试：新增 `tests/backend/test_scanned_and_legacy_pdf_extraction.py`（9 项）。
+- [x] P47 · 删除从未生效的「扫描件 OCR」开关。用户 12-15：「OCR 按键没有用，直接去掉」。`flow.import.ocr_enabled` 自插件时代起
+  只打印成本警告、不做 OCR（2.1.0 遗留项）。删 `SourceStoreConfig.ocr_enabled`、设置项、capabilities 字段、ingest 警告、
+  前端文案与外部 skill 的 `CONFIG_POLICIES`；旧 `settings.json` 里残留的键被忽略，旧插件配置翻译时列入 dropped。
+  README 改正 PDF 清洗为 PyMuPDF，并写明带 OCR 文字层的扫描件按正文导入、KA 本身不做 OCR。
