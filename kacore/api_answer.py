@@ -442,6 +442,10 @@ class AskApiMixin:
     ) -> dict:
         """收尾：每个模式只写这一处。引用改写、提示、存库、账本、运行事件、返回结果。"""
         answer, sources = draft.answer, ev.sources
+        # answer_raw：模型写出的原文，`[n]` 与 sources[*].n 同序。评测要逐句核对 [n] 指向
+        # 哪个证据块，Harvard 短引把同一篇同一页的多个块写成同一串文字，对不回去；
+        # 只进返回，不进存库记录。
+        answer_raw = draft.answer
         # 把 LLM 写的 [n] 确定性改写为 Harvard in-text 短引（带页码）并追加参考文献表。这里是唯一
         # 应用点——answer 已定稿，sources 就地补上 harvard_* 字段供前端还原点击态。引用由代码而非
         # 模型生成，杜绝编造作者与年份。
@@ -530,6 +534,7 @@ class AskApiMixin:
         return {
             "conversation_id": req.cid,
             "answer": answer,
+            "answer_raw": answer_raw,
             "answer_notice": answer_notice,
             "references": references,
             "sources": sources,

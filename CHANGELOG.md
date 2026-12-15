@@ -6,6 +6,8 @@
 
 ### 变更 (Changed)
 
+- **`/api/ask` 返回多带 `answer_raw`（P51）。** 值为合成模型写出的正文，`[n]` 与 `sources[*].n` 同序，取自 Harvard 改写之前，不带参考文献表、不前置 `answer_notice`；不可引用（无模型摘录等）时与 `answer` 相同。评测要逐句核对 `[n]` 指向的证据块，Harvard 短引把同一篇同一页的多个块写成同一串文字，对不回去。`answer` / `references` / `sources` 与存库聊天记录不变，所有档位都在收尾一处带上（`kacore/api_answer.py`）；测试 `tests/backend/test_api.py`，问答基准快照 `tests/backend/golden/ask_modes.json` 只多出这一键。
+
 - **清理流程以外的冗余实现（P50）。** 两套找表格实现合成一个（没有图的页也按同一真表格判定，空网格不再当表格）；
   删无人调用 / 重复的书目包装方法、`probe_pdf_headers` 别名与未用常量；pages.json 写入、向量写入的集合登记、重排回退各合成一处；
   改正仍写 PyMuPDF4LLM 的过时注释。138 份真实 PDF 的处理结果与清理前逐字相同。
