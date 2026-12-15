@@ -32,7 +32,7 @@ _REAL_MILVUS = all(importlib.util.find_spec(name) is not None
 def test_vector_index_defaults_to_hnsw() -> None:
     vdb = Config({}).get_vector_db_config()
     assert vdb.index_type == INDEX_HNSW
-    assert (vdb.hnsw_m, vdb.hnsw_ef_construction, vdb.hnsw_ef_search) == (16, 200, 64)
+    assert (vdb.hnsw_m, vdb.hnsw_ef_construction, vdb.hnsw_ef_search) == (16, 200, 256)
     assert vdb.search_concurrency == VectorDbConfig.search_concurrency
 
 
@@ -126,7 +126,7 @@ async def test_migrate_index_switches_and_queues_searches(tmp_path: Path) -> Non
     assert await search == [("c1", 1.0)]
     assert events == ["release", "load", "search"]
     assert not store.index_migration_pending
-    assert client.search.call_args.kwargs["search_params"] == {"params": {"ef": 64}}
+    assert client.search.call_args.kwargs["search_params"] == {"params": {"ef": 256}}
     assert await store.migrate_index() is False  # 只换一次
 
 

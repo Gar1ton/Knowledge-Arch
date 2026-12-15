@@ -950,3 +950,17 @@
       ef 传 64 / 256 / 1024 过滤召回都是 0.721。临时补上 efSearch 后：ef=64 过滤 0.907 / 0.867（合并前 / 后），
       ef=256 过滤 0.985 / 0.976，不过滤 0.995，中位耗时不变。P30（11-18）换 HNSW 时只量了不过滤的重合率 99.5%。
       待用户决定是否修（会改变检索结果，属质量提升，另开任务）。
+- [x] P37 · 向量检索的 ef 不生效（召回率）。用户 12-15：修，多一个机制不如少一个机制——不加第二个 ef，测试后直接改默认值。
+  根因（P36 P4 发现，追查后比当时看到的更广）：Milvus Lite 3.1.1 的检索执行器（`search/executor_indexed.py`）调用索引
+  `search()` 时不传检索参数，且总带有效行掩码，于是 `index/faiss_hnsw.py` / `faiss_hnsw_sq.py` 每次都新建不带 efSearch 的
+  `faiss.SearchParametersHNSW(sel=…)`，faiss 用默认 16——**所有** HNSW 检索（不只带过滤的）都是 efSearch 16，
+  `hnsw_ef_search` 自 P30 起从未生效。
+  - [x] ① `kacore/repository/vector_store/milvus_lite_compat.py`：把这两个模块里的 `faiss` 换成转发代理，新建
+    `SearchParametersHNSW` 而没带 efSearch 时填入配置值（上游自己传了就不插手；原函数不复制、不改写）；
+    `MilvusLiteVectorStore._init_client` 开库前调用 `use_hnsw_ef_search(hnsw_ef_search)`。
+  - [x] ② `vector_db.hnsw_ef_search` 默认 64 → 256（`VectorDbConfig` 与 `MilvusIndexSpec`），过滤与不过滤同一个值。
+  - [x] ③ 测试：`tests/backend/test_milvus_lite_compat.py`（4 项）；真实 Milvus Lite 小库上过滤 / 不过滤检索交给 faiss 的
+    efSearch 都等于配置值（旧代码下两项都失败，拿到的是 16）。
+  - [x] ④ 全库副本（52,477 片段，KA 自己的 `MilvusLiteVectorStore`，以精确检索为准的 recall@10）：不过滤 0.987 → 0.995，
+    按 1/7 文档过滤 0.721 → 0.985，单篇 0.955 → 0.986；中位耗时 206 → 213 ms、内存不变（耗时主要花在 Milvus Lite 逐行
+    建掩码的 Python 循环上，与 ef 无关）。

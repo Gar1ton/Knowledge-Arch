@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from kacore.repository.vector_store.base import VectorStore
+from kacore.repository.vector_store.milvus_lite_compat import use_hnsw_ef_search
 from kacore.repository.vector_store.milvus_service import MilvusLiteService
 
 if TYPE_CHECKING:
@@ -87,7 +88,7 @@ class MilvusIndexSpec:
     index_type: str = INDEX_HNSW
     hnsw_m: int = 16
     hnsw_ef_construction: int = 200
-    hnsw_ef_search: int = 64
+    hnsw_ef_search: int = 256  # 与 VectorDbConfig 一致（P37）
 
     def build_params(self) -> dict[str, int]:
         if self.index_type == INDEX_HNSW:
@@ -193,6 +194,8 @@ class MilvusLiteVectorStore(VectorStore):
         os.makedirs(db_dir, exist_ok=True)
 
         self._relocate_legacy_store()
+        # Milvus Lite 3.1.1 不把检索参数交给索引，HNSW 一直用 faiss 默认的 efSearch 16（P37）。
+        use_hnsw_ef_search(self._index.hnsw_ef_search)
         self._client = self._service.open_client()
 
         # 如果集合不存在，则创建符合 VARCHAR 主键的 Collection Schema
