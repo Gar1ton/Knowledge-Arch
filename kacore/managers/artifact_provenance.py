@@ -13,10 +13,10 @@ if TYPE_CHECKING:
     from kacore.managers.markdown_extractor import MarkdownArtifact
 
 PROVENANCE_FILE = "provenance.json"
-# v7：扫描件 OCR 文字层不再被当成图内文字删掉、老式字体不再全变 U+FFFD、带页码的页眉页脚
-# 去掉页码后识别、行首竖线不当表格（触发旧文档重抽与向量重建，P46）。
-# v8：叠画在字母上的独立重音字形合成为预组字符（M¨uller → Müller，P48）。
-PROCESSING_VERSION = "cleaning-v8"
+# 一次发布只升一次：已发布版（main / v3.0.0-preview.3）是 v5，下一次发布前对抽取 / 清洗 / 切分的
+# 所有改动都归入 v6（P39 原生抽取内核、P46 扫描件与老字体与页眉、P48 重音合成），触发旧文档重抽与
+# 向量重建。改这个值前先看 main 上的值：与 main 已不同就不再加。
+PROCESSING_VERSION = "cleaning-v6"
 
 
 def save_provenance(directory: Path, artifact: MarkdownArtifact) -> None:
