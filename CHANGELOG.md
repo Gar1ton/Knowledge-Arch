@@ -6,6 +6,11 @@
 
 ### 变更 (Changed)
 
+- **Enhanced / Deep Thinking 前置分析草稿与校验防拒答偏置（P44）。** 在保持零额外 LLM 调用与不开启外部 thinking 的前提下降低直答算术/自相矛盾错误，并遏制 VERIFY 闭环误覆写拒答：
+  - *前置不可见分析草稿与防泄漏解析*（`kacore/pipelines/answer_synthesis.py`、`enhanced_recall_prompts.py`）：引入 `===ANALYSIS=== ... ===ANSWER===` 结构化草稿区（条件拆解、前提核对、逐字摘录与算术/多跳演算），通过 `split_analysis_answer` 与 `_strip_analysis_segment` 在输出前彻底剥离（兼容正文后误附 `===ANALYSIS===` 或缺 `===ANSWER===` 的截断场景）。
+  - *精简 `_DEEP_INTRO` 冲突前提规则*（`kacore/pipelines/answer_synthesis.py`）：明确区分「证据反驳/关键环节确实缺失」与「基于带 `[n]` 引用底层原子事实的跨来源串联、计数与计算」，前提成立时不因单段未逐字出现而拒答。
+  - *修复 VERIFY 闭环拒答偏置与空补检短路*（`kacore/pipelines/deep_thinking_prompts.py`、`deep_thinking_orchestrator.py`）：`VerifyResult` 与校验提示词新增 `is_refusal` 字段（缺资料拒答不再判 `complete=true`，算术/日期/自相矛盾入 `contradictions` 判 `supported=false`，合法跨段计算判 `supported`）；`_Draft` 改为数据类，阻止同为不合格的空洞拒答覆写非矛盾正面草稿 1，并在补检未引入新入围证据且上轮为无硬违规拒答时短路返回。
+  - *验证*：全量 `pytest`（1805 passed, 4 skipped）与加固后复测（289 passed）、`ruff`、`mypy` 全部通过；KA_Benchmark 三方小规模实测（`35a1e66` → `7055800` → `c24ab3e`/`27bb674`，0 errors）显示 FRAMES 60 题 `enhanced` **27/60 (45.0%) → 30/60 (50.0%) → 32/60 (53.3%)**、`deep_thinking` **31/60 (51.7%) → 39/60 (65.0%) → 39/60 (65.0%)**（1 轮校验通过率 74.4% → **92.1%**），s01 回归保护 `enhanced` 与 `deep_thinking` `multihop_rag` 保持稳定或小幅提升、`researchqa / deep_thinking` 加固复测 `27bb674` 实现 0 标记泄漏且 `fa>=4` **17/20**（基线 `18/20`）。
 - **Enhanced / Deep Thinking 证据保真、多轮防饥饿与校验可观测（P43）。** 不改检索内核、无需重建索引，打通多轮证据入池与重排质量通路：
   - *校验闭环与重排回退观测*（`kacore/pipelines/evidence_session.py`、`deep_thinking_orchestrator.py`）：在 `evidence_trace["verify_rounds"]` 逐轮记录草稿前 600 字、判定、缺失项与保留决策，并统计 `rerank_fallbacks`。
   - *修复远程重排超时伪分污染缓存*（`kacore/repository/reranker/base.py`、`remote.py`、`bge_local.py`、`noop.py`、`evidence_session.py`、`kacore/config.py`）：`ScoredChunk` 新增 `fallback: bool = False`，回退结果不再写入会话 `raw_scores` 缓存；`RemoteReranker` 超时放宽至 45 s 并对瞬时超时/429/5xx 重试 1 次；`RerankConfig.max_candidates` 从 30 对齐至 32。
