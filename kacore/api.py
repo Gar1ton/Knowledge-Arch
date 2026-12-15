@@ -1382,7 +1382,6 @@ class KnowledgeRepositoryApi(
     async def get_lightrag_index_status(self, doc_id: str) -> dict[str, str] | None:
         return await self._source_store.get_lightrag_index_status(doc_id)
 
-    @serialized_processing
     async def register_document(
         self,
         *,
@@ -1397,6 +1396,8 @@ class KnowledgeRepositoryApi(
         """登记一个原件（生成 doc_id），返回 doc_id。
 
         预览级登记：仅写入源库元数据。v0.3.0 起本操作委派 ingest_manager（含 PyMuPDF 抽取/分块）。
+        不整体持处理锁（P38）：解析在锁外、子进程里进行，多篇上传可同时解析；
+        `ingest()` 写库与下面的建索引各自取锁。
         """
         auto_index = True
         if self._config:
@@ -1456,42 +1457,8 @@ class KnowledgeRepositoryApi(
                 metadata={"doc_id": doc_id},
             )
             # 同步写入 Milvus 向量库（仅在 auto_index_enabled=True 时执行）
-            if auto_index and self._config and self._milvus_index_is_compatible():
-                vdb = self._config.get_vector_db_config()
-                if vdb.backend == "milvus" and self._vector_store and self._embedding_provider:
-                    try:
-                        await self._index_document_chunks_with_retry(
-                            doc_id, collection, context="auto upload"
-                        )
-                        await self._clear_document_needs_reindex(doc_id)
-                    except Exception as exc:
-                        logger.error(
-                            "Milvus indexing failed after retries for %s: %s",
-                            doc_id,
-                            exc,
-                            exc_info=True,
-                        )
-                        await self._mark_document_needs_reindex(doc_id)
-                        self._runtime_events.emit(
-                            category="ingest",
-                            operation="document_ingest",
-                            status="error",
-                            level="ERROR",
-                            msg="Document ingested, but automatic Milvus indexing failed",
-                            metadata={
-                                "operation_id": job.job_id,
-                                "doc_id": doc_id,
-                                "phase": INGEST_STAGE_INDEXING,
-                                "error": str(exc),
-                            },
-                        )
-            elif not auto_index or (
-                self._config
-                and self._config.get_vector_db_config().backend == "milvus"
-                and not self._milvus_index_is_compatible()
-            ):
-                await self._mark_document_needs_reindex(doc_id)
-            await self._mark_lightrag_pending(doc_id, collection)
+            async with self._processing_lock:
+                await self._index_uploaded_document(job, doc_id, collection, auto_index)
             job.finish(INGEST_SUCCESS)
             self._runtime_events.finish(
                 operation_id=job.job_id,
@@ -1502,7 +1469,65 @@ class KnowledgeRepositoryApi(
             )
             logger.info("Document ingest done: doc_id=%s title=%r", doc_id, title)
             return doc_id
+        return await self._register_document_without_ingest(
+            title=title, file_path=file_path, content_type=content_type,
+            size_bytes=size_bytes, content_hash=content_hash, collection=collection, tags=tags,
+        )
 
+    async def _index_uploaded_document(
+        self, job: IngestJob, doc_id: str, collection: str, auto_index: bool
+    ) -> None:
+        """上传后的建索引与标记（调用方持处理锁）。"""
+        if auto_index and self._config and self._milvus_index_is_compatible():
+            vdb = self._config.get_vector_db_config()
+            if vdb.backend == "milvus" and self._vector_store and self._embedding_provider:
+                try:
+                    await self._index_document_chunks_with_retry(
+                        doc_id, collection, context="auto upload"
+                    )
+                    await self._clear_document_needs_reindex(doc_id)
+                except Exception as exc:
+                    logger.error(
+                        "Milvus indexing failed after retries for %s: %s",
+                        doc_id,
+                        exc,
+                        exc_info=True,
+                    )
+                    await self._mark_document_needs_reindex(doc_id)
+                    self._runtime_events.emit(
+                        category="ingest",
+                        operation="document_ingest",
+                        status="error",
+                        level="ERROR",
+                        msg="Document ingested, but automatic Milvus indexing failed",
+                        metadata={
+                            "operation_id": job.job_id,
+                            "doc_id": doc_id,
+                            "phase": INGEST_STAGE_INDEXING,
+                            "error": str(exc),
+                        },
+                    )
+        elif not auto_index or (
+            self._config
+            and self._config.get_vector_db_config().backend == "milvus"
+            and not self._milvus_index_is_compatible()
+        ):
+            await self._mark_document_needs_reindex(doc_id)
+        await self._mark_lightrag_pending(doc_id, collection)
+
+    @serialized_processing
+    async def _register_document_without_ingest(
+        self,
+        *,
+        title: str,
+        file_path: str,
+        content_type: str,
+        size_bytes: int,
+        content_hash: str,
+        collection: str,
+        tags: list[str] | None,
+    ) -> str:
+        """没有 ingest_manager 时（测试 / 极简装配）只登记元数据。"""
         doc_id = uuid.uuid4().hex
         await self._source_store.add_document(
             SourceDocument(
