@@ -872,12 +872,28 @@ async def test_synthesize_answer_deep_style_selects_deep_system():
     assert "Begin with a concise, direct answer" in llm.system_prompts[0]
     assert "or begin with an inventory" in llm.system_prompts[0]
     assert "do not repeat the same citation" in llm.system_prompts[0]
-    # 无 ===ANSWER=== 标记时 fail-open 保留原文；default style 不剥离也不注入草稿契约。
+    # 无 ===ANSWER=== 标记时：若正文后混入 ===ANALYSIS=== 仍剥离后方分析且不漏标记；
+    # 截断只剩 ===ANALYSIS=== 时 fail-open 同时去掉裸标记；default style 不剥离也不注入草稿契约。
     llm2 = ScriptedLLM(["===ANALYSIS===\nkept in default\n===ANSWER===\nans"])
     res2 = await synthesize_answer(llm2, "q", [_chunk("c1")], "en")
     assert "===ANALYSIS===" not in llm2.system_prompts[0]
     assert "kept in default" in res2.text
     assert "mechanism" not in llm2.system_prompts[0].lower()
+
+    llm3 = ScriptedLLM(["Direct answer [1].\n\n===ANALYSIS===\n1. extra notes"])
+    res3 = await synthesize_answer(llm3, "q", [_chunk("c1")], "en", style="deep")
+    assert res3.text == "Direct answer [1]."
+    assert "===ANALYSIS===" not in res3.text
+
+    llm4 = ScriptedLLM(["===ANALYSIS===\ntruncated scratchpad [1]"])
+    res4 = await synthesize_answer(llm4, "q", [_chunk("c1")], "en", style="deep")
+    assert res4.text == "truncated scratchpad [1]"
+    assert "===ANALYSIS===" not in res4.text
+
+    llm5 = ScriptedLLM(["===ANALYSIS===\np1\n===ANSWER===\nFinal [1].\n===ANALYSIS===\ntrailing"])
+    res5 = await synthesize_answer(llm5, "q", [_chunk("c1")], "en", style="deep")
+    assert res5.text == "Final [1]."
+    assert "===ANALYSIS===" not in res5.text
 
 
 def test_deep_system_checks_premises_before_hedged_inference():

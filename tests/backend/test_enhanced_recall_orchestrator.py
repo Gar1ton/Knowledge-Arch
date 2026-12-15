@@ -168,6 +168,18 @@ def test_parse_synth_check_strips_analysis_scratchpad():
     assert no_verdict.answer == "clean [1]"
     assert no_verdict.analysis == "step"
     assert no_verdict.sufficient is False
+    # 无 ===ANSWER=== 但正文后混入 ===ANALYSIS=== 时剥离分析段且不泄漏标记。
+    trailing = parse_synth_check(
+        "Direct refusal [1].\n\n===ANALYSIS===\n1. list"
+        '\n===VERDICT===\n{"sufficient":true}'
+    )
+    assert trailing.answer == "Direct refusal [1]."
+    assert "===ANALYSIS===" not in trailing.answer
+    assert "1. list" in trailing.analysis
+    # 仅输出 ===ANALYSIS=== 截断无 ===ANSWER=== 时 fail-open 但剥掉裸标记。
+    truncated = parse_synth_check("===ANALYSIS===\npartial notes [1]")
+    assert truncated.answer == "partial notes [1]"
+    assert "===ANALYSIS===" not in truncated.answer
 
 
 def test_synth_check_system_embeds_verdict_contract():
