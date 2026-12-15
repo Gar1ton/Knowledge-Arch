@@ -58,6 +58,8 @@ class EvidenceSession:
     raw_scores: dict[tuple[str, str, int], float] = field(default_factory=dict)
     # 每个 query 首次参与选择时补进来的已见候选（固定下来，之后各轮沿用；见 select）。
     padding: dict[str, list[str]] = field(default_factory=dict)
+    verify_rounds: list[dict[str, Any]] = field(default_factory=list)
+    rerank_fallbacks: int = 0
     rank_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def absorb(self, outcomes: list[tuple[str, RetrievalOutcome]]) -> None:
@@ -224,13 +226,14 @@ class EvidenceSession:
         )
 
     def trace(self) -> dict[str, Any]:
-        return {
+        data: dict[str, Any] = {
             "schema_version": 1,
             "cache_entries": {
                 "retrieval": len(self.cache.retrieval),
                 "embedding": len(self.cache.embedding),
                 "rerank": len(self.raw_scores),
             },
+            "rerank_fallbacks": self.rerank_fallbacks,
             "retrieval_diagnostics": [
                 {"aspect_id": self.aspect_id(q), "reason": o.fallback_reason}
                 for q, o in self.outcomes
@@ -249,6 +252,9 @@ class EvidenceSession:
                 for c in self.chunks.values()
             ],
         }
+        if self.verify_rounds:
+            data["verify_rounds"] = list(self.verify_rounds)
+        return data
 
 
 current_evidence_session: ContextVar[EvidenceSession | None] = ContextVar(

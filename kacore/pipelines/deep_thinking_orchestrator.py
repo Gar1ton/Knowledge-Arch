@@ -613,6 +613,7 @@ class DeepThinkingOrchestrator:
         best: _Draft | None = None
         cache = labels_cache if labels_cache is not None else {}
         lang = prompt_lang(answer_language, answer_question)
+        session = current_evidence_session.get()
         for vround in range(self._cfg.max_verify_rounds + 1):
             # 每条证据标注来源文档，合成与校验同享，防跨文档知识串线（跨轮缓存）。
             source_labels = await self._labels((c.doc_id for c in final), cache)
@@ -655,12 +656,30 @@ class DeepThinkingOrchestrator:
                 est_tokens += vtokens
             except JsonContractError as exc:
                 est_tokens += exc.tokens
+                if session is not None:
+                    session.verify_rounds.append({
+                        "round": vround + 1,
+                        "draft_chars": len(answer),
+                        "draft_head": answer[:600],
+                        "evidence_ids": [c.chunk_id for c in final],
+                        "kept": best is None,
+                        "verify_error": str(exc),
+                    })
                 if best is not None:
                     return (*best, est_tokens)
                 return answer, status, False, [], [], final, est_tokens
             except Exception as exc:  # 校验 LLM 不可用 → 有已校验的上一稿就用它，
                 # 否则用 draft、标记未校验。
                 logger.warning("deep_thinking VERIFY llm unavailable: %s", exc)
+                if session is not None:
+                    session.verify_rounds.append({
+                        "round": vround + 1,
+                        "draft_chars": len(answer),
+                        "draft_head": answer[:600],
+                        "evidence_ids": [c.chunk_id for c in final],
+                        "kept": best is None,
+                        "verify_error": str(exc),
+                    })
                 if best is not None:
                     return (*best, est_tokens)
                 return answer, status, False, [], [], final, est_tokens
@@ -669,11 +688,29 @@ class DeepThinkingOrchestrator:
             qualified = verify_result.supported and verify_result.complete and not hard
             current: _Draft = (answer, status, qualified, hard, soft, final)
             # 补检后的一稿只在不比上一稿差时替换它（P32 P4：以前第二稿总是替换第一稿）。
-            if best is None or not _worse_draft(current, best):
+            kept_current = best is None or not _worse_draft(current, best)
+            if kept_current:
                 best = current
             # 补检词只用校验给出的信息缺口与硬缺失（P32 P4）：partial_claims 是答案里
             # 「部分有据」的断言句，不是检索词，以前也被拿去补检。
             recheck_gaps = list(dict.fromkeys(verify_result.info_gaps + hard))
+            if session is not None:
+                session.verify_rounds.append({
+                    "round": vround + 1,
+                    "draft_chars": len(answer),
+                    "draft_head": answer[:600],
+                    "evidence_ids": [c.chunk_id for c in final],
+                    "supported": verify_result.supported,
+                    "complete": verify_result.complete,
+                    "qualified": qualified,
+                    "hard_missing": list(hard),
+                    "info_gaps": list(verify_result.info_gaps),
+                    "partial_claims": list(verify_result.partial_claims),
+                    "kept": kept_current,
+                    "recheck_queries": (
+                        list(recheck_gaps[: self._cfg.max_sub_queries]) if not qualified else []
+                    ),
+                })
             if qualified or vround == self._cfg.max_verify_rounds or not recheck_gaps:
                 return (*best, est_tokens)
             # 不合格且有轮次 + 有补充方向：软/硬项当 gap 再检索补证据，重算 final。
