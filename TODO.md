@@ -1003,3 +1003,12 @@
     （短文档直接一次子进程完成，0 额外进程开销；不复制上游 AGPL 源码）。
     12 篇真实论文实测：单篇 176 页耗时 45 → 19 s（快 2.37 倍，p95 延迟 0 ms），12 篇并发 3 共 44 s，12/12 与基线逐字节一致；
     测试：`tests/backend/test_extraction_pool.py` 新增 2 项；全量 pytest 1757 passed / 19 skipped、ruff、mypy 全部通过。
+  - [x] I5 · 导入节点可调并行数：`kacore/config.py`（`SourceStoreConfig.import_concurrency = 3`）与
+    `kacore/settings/schema.py`（`flow.import.max_concurrency`，默认 3、范围 1–16、`consequence=none`）新增设置项，
+    并同步 `.agents/skills/operate-knowledge-arch/scripts/knowledge_arch_client.py` 的 `CONFIG_POLICIES`；
+    `kacore/managers/extraction_pool.py` 支持动态 `worker_count(max_workers)`（池上限变化时自动重建新池并异步关闭旧池），
+    `kacore/managers/ingest_manager.py` 的 `IngestManager.set_import_concurrency()` 与 `kacore/api_settings.py`
+    实现保存即热生效（前端上传并发 `UploadDocumentDialog.tsx`、后端解析池与长文档分片数同步联动）；
+    `web/frontend/lib/i18nDesktop.ts` 补齐中英文标签。
+    测试：`tests/backend/test_extraction_pool.py` 新增 2 项；全量 pytest 1759 passed / 19 skipped、ruff、mypy、
+    前端 lint / tsc / build 全部通过。
