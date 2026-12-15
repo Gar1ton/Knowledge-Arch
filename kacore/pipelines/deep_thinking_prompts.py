@@ -472,29 +472,46 @@ def parse_sea(raw: str) -> SeaResult:
 VERIFY_SYSTEM: dict[PromptLang, str] = {
     "zh": (
         "你是答案校验助手。逐条审计答案中的断言，区分三档支持度："
-        "supported（被证据直接支撑）、partial（证据部分支持或可据证据合理推断、但未被直接断言；"
+        "supported（被证据直接支撑，或基于带 [n] 引用的底层原子事实所做的合法跨段落串联与正确"
+        "算术/计数/日期计算）、"
+        "partial（证据部分支持或可据证据合理推断、但未被直接断言；"
         "只要答案对其用了明确的 hedge 措辞即视为允许保留，不算违规）、"
         "unsupported（证据完全未触及的臆造、与证据矛盾、或跨来源张冠李戴）。"
         "每条证据都标注了来源文档（来源）：若某断言把某来源文档的发现/方法/局限归到了另一来源，"
         "一律计入 citation_mismatches。"
+        "若答案存在算术、日期差、计数错误或自身前后矛盾，一律计入 contradictions 并将 "
+        "supported 设为 false。"
         "supported 为整体判据：仅当不存在任何 "
         "unsupported_claims/contradictions/citation_mismatches 时才为 true"
-        "（partial 不影响 supported）。只输出 JSON，不要任何额外文字。"
+        "（partial 不影响 supported）。"
+        "另需判定 is_refusal：答案整体是否以「没有证据/无法确定/资料缺失」拒答而未给出正面答案"
+        "（仅当证据直接反驳问题前提时，拒答才可判 complete=true；因资料不足而拒答一律令 "
+        "complete=false）。"
+        "只输出 JSON，不要任何额外文字。"
     ),
     "en": (
         "You are an answer-verification assistant. Audit the claims in the answer one by one and "
         "distinguish three levels of support: "
-        "supported (directly supported by the evidence), partial (the evidence partly supports "
-        "it, or it can reasonably be inferred from the evidence but is not directly stated; as "
-        "long as the answer words it with clear hedging it may stay and is not a violation), "
+        "supported (directly supported by the evidence, including valid cross-passage chaining and "
+        "accurate arithmetic, counting, or date calculations derived from [n]-cited atomic facts), "
+        "partial (the evidence partly supports it, or it can reasonably be inferred from the "
+        "evidence but is not directly stated; as long as the answer words it with clear hedging it "
+        "may stay and is not a violation), "
         "unsupported (a fabrication the evidence does not touch at all, a contradiction of the "
         "evidence, or a mis-attribution across sources). "
         "Every evidence item is labeled with its source document (Source): if a claim attributes "
         "the findings, methods or limitations of one source document to another source, always "
         "count it in citation_mismatches. "
+        "If the answer contains arithmetic, date-interval, or counting errors, or contradicts "
+        "itself, list them in contradictions and set supported to false. "
         "supported is the overall verdict: it is true only when there are no "
         "unsupported_claims/contradictions/citation_mismatches at all "
-        "(partial does not affect supported). Output JSON only, with no extra text."
+        "(partial does not affect supported). "
+        "Also judge is_refusal: whether the answer overall refuses ('no evidence', 'cannot "
+        "determine', 'insufficient context') instead of giving a substantive answer (a refusal "
+        "may be complete=true ONLY when the evidence directly contradicts a premise of the "
+        "question; a missing-evidence refusal must set complete=false). "
+        "Output JSON only, with no extra text."
     ),
 }
 
@@ -505,10 +522,12 @@ class VerifyResult:
 
     hard_missing = 三类硬违规之和（计入告警/触发未通过）；
     soft_notes = partial_claims + info_gaps（仅入思考过程，不堆告警墙、不全盘否定）。
+    is_refusal = 答案整体是否为拒答（用于校验闭环防空洞拒答覆写非矛盾作答与空补检短路）。
     """
 
     supported: bool = False
     complete: bool = False
+    is_refusal: bool = False
     # 硬违规（阻塞）。
     unsupported_claims: list[str] = field(default_factory=list)
     citation_mismatches: list[str] = field(default_factory=list)
@@ -541,7 +560,7 @@ def build_verify_prompt(
         for i, chunk in enumerate(evidence)
     )
     schema = (
-        '{"supported":true,"complete":true,'
+        '{"supported":true,"complete":true,"is_refusal":false,'
         '"unsupported_claims":[],"citation_mismatches":[],"contradictions":[],'
         '"partial_claims":[],"info_gaps":[]}\n'
     )
@@ -551,12 +570,18 @@ def build_verify_prompt(
             f"Answer:\n{answer}\n\n"
             f"Evidence (each line is prefixed with its number):\n{evidence_lines or '(empty)'}\n\n"
             f"Output JSON: {schema}"
-            "supported: whether there is no fabrication, contradiction or cross-source mismatch "
-            "at all (partial does not affect supported); "
-            "complete: whether the answer fully answers the question; "
+            "supported: whether there is no fabrication, contradiction, arithmetic/self-"
+            "contradiction or cross-source mismatch at all (valid cross-passage synthesis and "
+            "correct calculations from [n]-cited facts count as supported; partial does not "
+            "affect supported); "
+            "complete: whether the answer fully answers the question (a missing-evidence refusal "
+            "must set complete=false); "
+            "is_refusal: true when the answer overall refuses ('no evidence' / 'cannot "
+            "determine') instead of giving a substantive answer; "
             "unsupported_claims: list each fabricated claim that the evidence does not support at "
             "all; "
-            "contradictions: list the claims that conflict with the evidence; "
+            "contradictions: list claims conflicting with the evidence, arithmetic/date/counting "
+            "errors or self-contradictions; "
             "citation_mismatches: list the claims whose citation number does not match the "
             "evidence, stating the claim, the citation number and the actual source of that "
             "number; "
@@ -573,10 +598,12 @@ def build_verify_prompt(
         f"答案：\n{answer}\n\n"
         f"证据（每条前缀为编号）：\n{evidence_lines or '（空）'}\n\n"
         f"请输出 JSON：{schema}"
-        "supported：是否不存在任何臆造/矛盾/跨来源错配（partial 不影响 supported）；"
-        "complete：是否完整回答了问题；"
+        "supported：是否不存在任何臆造/矛盾/算术或前后自相矛盾/跨来源错配"
+        "（基于 [n] 事实的合法跨段综合与正确计算算 supported；partial 不影响 supported）；"
+        "complete：是否完整回答了问题（因资料不足而拒答必须设为 false）；"
+        "is_refusal：答案整体是否以没有证据或无法确定拒答而非给出正面回答；"
         "unsupported_claims 逐条列出证据完全不支撑的臆造断言；"
-        "contradictions 列出与证据冲突的断言；"
+        "contradictions 列出与证据冲突的断言、算术/日期/计数错误或自身前后矛盾；"
         "citation_mismatches 列出引用编号与证据不匹配的断言，"
         "格式应说明断言、引用编号和该编号实际来源；"
         "partial_claims 列出『证据部分支持/可据证据合理推断、答案已用 hedge 措辞』的断言"
@@ -605,6 +632,7 @@ def parse_verify(raw: str) -> VerifyResult:
     return VerifyResult(
         supported=bool(obj.get("supported", False)),
         complete=bool(obj.get("complete", False)),
+        is_refusal=bool(obj.get("is_refusal", False)),
         unsupported_claims=_str_list(obj.get("unsupported_claims")),
         citation_mismatches=citation_mismatches,
         contradictions=_str_list(obj.get("contradictions")),
