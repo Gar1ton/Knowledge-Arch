@@ -1106,3 +1106,17 @@
   已发布版是 v5，P39 / P46 / P48 都未发布，一次发布只需一次升级。查本机各库：桌面库与 researchqa / multihop 为 v5（照常重抽一次）；
   FRAMES 主库与 probe 库为 v6、P45 临时 A/B 库为 v7，三者都是 Markdown，不走 PDF 抽取，内容不受这批改动影响——取 v6 则 FRAMES 主库
   （3340 篇）不必重算向量，只有 P45 临时库重抽一次。`c2d38ec` / `6a59710` 提交说明里的 v7 / v8 以此为准作废。
+- [x] P50 · 清理今天改动里流程以外的冗余实现。用户 12-15：「检查一下今天的更新目前有什么冗余实现」→「先修非流程部分」
+  （`kacore/pipelines/` 另一会话正在改，留待之后）。
+  - [x] 书目：删无人调用的 `api.get_zotero_item_meta`，`_document_biblio_meta` 并入 `document_biblio_meta`（P40 遗留）。
+  - [x] 表格：`figure_detection._real_tables` 与 `pdf_dict_extractor._extract_page_tables` 合成 `find_captioned_tables`，
+    没有图候选的页也按同一真表格判定（离表标题 ≤40pt、单元格有字 ≥50%），以前这类页任何线框网格都当表格（P39）。
+  - [x] 导入：pages.json 三处写入合成 `_write_pages_json`；删别名 `probe_pdf_headers` 与未用的 `MAX_WORKERS`；
+    分片入口不再重复非 PDF 分支（P38 / P39）。
+  - [x] 向量写入的「文档→集合」登记合成 `_map_doc_collections`；三处重排回退合成 `reranker.base.passthrough_scores`（P38 / P43）。
+  - [x] 过时注释：抽取、解析池、导入与测试里仍写 PyMuPDF4LLM 的说明改正；指向 `_document_biblio_meta` 的注释改指 `document_biblio`。
+  - 不改：先算标题字号再抽正文会把每页 dict 读两遍——合并要把整篇 dict 留在内存里（318 页的书占用可观），不做；
+    `MilvusIndexSpec` 与 `VectorDbConfig` 各有一份 ef 默认值——向量库层按分层不引用配置层，保留。
+  - 验证：新增 1 项测试（旧代码下失败）；全量 pytest 1822 passed、ruff、mypy；138 份真实 PDF 与清理前逐字相同（文字、分块数、图数）。
+  - 待办（流程部分，等另一会话收尾）：文内检索命中记录已成死代码、`_gather_corpus` 与 `retrieve_many` 重复、
+    search_in_doc 说明在同一提示里重复、`verify_rounds` 记录三处重复、标签缓存与选择流程三处重复。

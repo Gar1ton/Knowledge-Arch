@@ -17,7 +17,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import aiohttp
 
-from kacore.repository.reranker.base import Reranker, ScoredChunk
+from kacore.repository.reranker.base import Reranker, ScoredChunk, passthrough_scores
 
 if TYPE_CHECKING:
     from kacore.domain.models import DocumentChunk
@@ -70,14 +70,6 @@ def parse_rerank_scores(data: object, count: int) -> dict[int, float]:
             raise RemoteRerankError(f"Duplicate rerank response index: {index}")
         scores[index] = float(score)
     return scores
-
-
-def _passthrough(pool: list[DocumentChunk], top_n: int | None) -> list[ScoredChunk]:
-    limit = len(pool) if top_n is None else min(top_n, len(pool))
-    return [
-        ScoredChunk(chunk=chunk, score=1.0 / (i + 1), fallback=True)
-        for i, chunk in enumerate(pool[:limit])
-    ]
 
 
 def _is_transient_error(exc: Exception) -> bool:
@@ -156,7 +148,7 @@ class RemoteReranker(Reranker):
             )
             logger.warning("Remote rerank failed, fallback to input order: %s", reason)
             self._state, self._last_error = "failed", reason
-            return _passthrough(pool, top_n)
+            return passthrough_scores(pool, top_n)
         self._state, self._last_error = "ready", None
         # 服务端可能只返回部分候选（各家默认 top_n 不同）：缺失的排在后面、保持原顺序。
         floor = min(scores.values(), default=0.0) - 1.0

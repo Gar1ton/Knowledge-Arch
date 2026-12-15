@@ -28,7 +28,7 @@ from kacore.managers.marginal_noise import (
     publication_footer_indices,
     remove_inline_access_stamps,
 )
-from kacore.managers.pdf_dict_extractor import compute_pdf_header_map, extract_pages_from_doc
+from kacore.managers.pdf_dict_extractor import extract_pages_from_doc
 from kacore.managers.structural_protection import protected_line_mask
 
 if TYPE_CHECKING:
@@ -352,11 +352,6 @@ def _import_pymupdf() -> Any:
     return pymupdf
 
 
-def probe_pdf_headers(doc: Any) -> dict[int, str]:
-    """扫描全篇字号分布生成标题级别表（供长文档分片并行共享）。"""
-    return compute_pdf_header_map(doc)
-
-
 def extract_pdf_raw_pages(
     pdf_path: str,
     *,
@@ -446,7 +441,6 @@ __all__ = [
     "post_clean_markdown_pages",
     "join_cleaned_markdown_pages",
     "clean_raw_pages",
-    "probe_pdf_headers",
     "extract_pdf_raw_pages",
     "build_pdf_artifact",
     "extract_pdf_markdown",

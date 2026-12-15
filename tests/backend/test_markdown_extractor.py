@@ -1,4 +1,4 @@
-"""`extract_pdf_markdown()` 生产入口的集成测试（真实 PyMuPDF4LLM，非合成字符串直调）。
+"""`extract_pdf_markdown()` 生产入口的集成测试（真实 PyMuPDF 抽取，非合成字符串直调）。
 
 覆盖点：确认 `clean_page_structure`（脚注分离 + 结构保护，见 `artifact_cleaning.py`）
 真的被生产抽取路径调用，而不只是底层纯函数各自在 `test_footnote_linking.py`/

@@ -68,7 +68,7 @@ from kacore.ingest_job import (
     INGEST_SUCCESS,
     IngestJob,
 )
-from kacore.managers.document_biblio import document_biblio, zotero_item_meta
+from kacore.managers.document_biblio import document_biblio
 from kacore.milvus_build import (
     MILVUS_BUILD_ERROR,
     MILVUS_BUILD_PARTIAL,
@@ -311,6 +311,13 @@ def _console_scope_state_dict(state: ConsoleScopeState) -> dict[str, Any]:
     }
 
 
+def _map_doc_collections(store: Any, chunks: list[DocumentChunk], collection: str) -> None:
+    """写向量前登记这些分块所属文档的集合（向量库按集合过滤检索时用）。"""
+    if hasattr(store, "set_doc_collection_mapping"):
+        for doc_id in sorted({chunk.doc_id for chunk in chunks}):
+            store.set_doc_collection_mapping(doc_id, collection)
+
+
 def _assert_doc_writable(doc: SourceDocument) -> None:
     """service 层只读强制：Zotero 同步来源禁止用户侧修改/删除（review #7）。"""
     if doc.read_only or doc.origin is DocumentOrigin.ZOTERO:
@@ -390,7 +397,7 @@ def _extract_raw_doc_text(doc: SourceDocument) -> str | None:
     """读取制品包内的干净 Markdown（clean.md），供 LightRAG 使用（避免双重切块）。
 
     与 Milvus 路径（预切 chunk）完全分离：LightRAG 拿到连续的 clean.md 文本后由其内部切块器
-    决定粒度，且 clean.md 已由 PyMuPDF4LLM 清洗（无可见页码/页眉页脚噪声），实体边界更干净。
+    决定粒度，且 clean.md 已由 PyMuPDF 抽取并清洗（无可见页码/页眉页脚噪声），实体边界更干净。
 
     降级策略：制品包缺 markdown_rel_path / clean.md 不存在 → 返回 None，
     由调用方回退到 chunk 拼接路径。不再回退 fitz 手写抽取。
@@ -1252,15 +1259,8 @@ class KnowledgeRepositoryApi(
                 return candidate
         return None
 
-    async def get_zotero_item_meta(self, library_id: str, item_key: str) -> dict[str, Any] | None:
-        """返回某 Zotero 条目的归一化引用字段（供文档界面一等展示）。"""
-        return await zotero_item_meta(self._source_store, library_id, item_key)
-
-    async def document_biblio_meta(self, doc: SourceDocument) -> dict[str, Any]:
+    async def document_biblio_meta(self, doc: SourceDocument | None) -> dict[str, Any]:
         """文档的书目字段（标题以外）：文档列表与回答引用用同一份。见 `document_biblio`。"""
-        return await document_biblio(self._source_store, doc)
-
-    async def _document_biblio_meta(self, doc: SourceDocument | None) -> dict[str, Any]:
         return await document_biblio(self._source_store, doc)
 
     async def _build_document_source_entry(
@@ -1281,7 +1281,7 @@ class KnowledgeRepositoryApi(
         """
         if doc_id not in doc_cache:
             doc_cache[doc_id] = await self.get_document(doc_id)
-            meta_cache[doc_id] = await self._document_biblio_meta(doc_cache[doc_id])
+            meta_cache[doc_id] = await self.document_biblio_meta(doc_cache[doc_id])
         doc = doc_cache[doc_id]
         biblio = meta_cache.get(doc_id) or {}
         creators = biblio.get("creators") or []
@@ -4544,9 +4544,7 @@ class KnowledgeRepositoryApi(
         if not self._vector_store:
             raise RuntimeError("VectorStore is not configured.")
         store = self._vector_store
-        if hasattr(store, "set_doc_collection_mapping"):
-            for doc_id in sorted({chunk.doc_id for chunk in chunks}):
-                store.set_doc_collection_mapping(doc_id, collection)
+        _map_doc_collections(store, chunks, collection)
 
         async def _write() -> int:
             await store.upsert_chunks(chunks, embeddings)
@@ -4561,11 +4559,7 @@ class KnowledgeRepositoryApi(
             raise RuntimeError("VectorStore or EmbeddingProvider is not configured.")
         store = self._vector_store
         provider = self._embedding_provider
-
-        doc_ids = sorted({chunk.doc_id for chunk in chunks})
-        if hasattr(store, "set_doc_collection_mapping"):
-            for doc_id in doc_ids:
-                store.set_doc_collection_mapping(doc_id, collection)
+        _map_doc_collections(store, chunks, collection)
 
         async def _embed_and_upsert() -> int:
             embeddings = await provider.embed_documents([chunk.text for chunk in chunks])
