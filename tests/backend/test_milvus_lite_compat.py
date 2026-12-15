@@ -1,4 +1,4 @@
-"""HNSW 检索用上配置的 ef：Milvus Lite 3.1.1 漏传 efSearch，faiss 一直用默认 16（P37）；3.2.2 起上游已自己传。"""
+"""HNSW 检索用上配置的 ef（P37）：Milvus Lite 3.1.1 漏传 efSearch，3.2.2 起上游自己传。"""
 from __future__ import annotations
 
 import importlib.util
