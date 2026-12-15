@@ -54,7 +54,8 @@ MILVUS_LITE_IMPORT_NAME = "milvus_lite"
 # pymilvus 2.5.x + milvus-lite 3.x 可以建集合、可以写入，但 search 会抛
 # `MilvusException: function_score`。实测 pymilvus 2.6.0 起正常，故安装规格钉在 >=2.6。
 MILVUS_PIP_SPEC = "pymilvus[milvus_lite]>=2.6,<3.0"
-MILVUS_LITE_PIP_SPEC = "milvus-lite>=3.0,<4.0"
+# 下限 3.2.2：从这版起 HNSW 的 ef 才交到索引（3.1.1 一律用 faiss 默认 16，P37）。
+MILVUS_LITE_PIP_SPEC = "milvus-lite>=3.2.2,<4.0"
 
 _MILVUS_REINSTALL_HINT = (
     "Click “Install” on the data flow page to install the core dependencies, then restart the "
