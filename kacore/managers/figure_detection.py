@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -422,14 +423,26 @@ def _page_figures(
     return figures, masked
 
 
-def detect_figures(doc: Any, doc_id: str) -> FigureScan:
-    """对已打开的 pymupdf.Document 找图。不改动文档；出错的页记入 failed_pages 后继续。"""
+def collect_logo_digests(doc: Any) -> set[bytes]:
+    """收集整篇 PDF 跨多页重复出现的页眉/页脚小图哈希，供分片找图共享。"""
+    return _logo_digests(doc)
+
+
+def detect_figures(
+    doc: Any,
+    doc_id: str,
+    *,
+    pages: Sequence[int] | None = None,
+    logos: set[bytes] | None = None,
+) -> FigureScan:
+    """对已打开的 pymupdf.Document 找图（可限定页码子集）；出错页记入 failed_pages 后继续。"""
     import pymupdf
 
     started = time.perf_counter()
     scan = FigureScan()
-    logos = _logo_digests(doc)
-    for page in doc:
+    resolved_logos = _logo_digests(doc) if logos is None else logos
+    page_iter = doc if pages is None else (doc[page_idx] for page_idx in pages)
+    for page in page_iter:
         page_no = page.number + 1
         page_area = _area(page.rect)
         if page_area <= 0:
@@ -438,7 +451,9 @@ def detect_figures(doc: Any, doc_id: str) -> FigureScan:
             scan.scanned_pages.append(page_no)
             continue
         try:
-            figures, masked = _page_figures(page, page_no, doc_id, logos, pymupdf.Rect)
+            figures, masked = _page_figures(
+                page, page_no, doc_id, resolved_logos, pymupdf.Rect
+            )
         except Exception:  # 个别畸形页不能拖垮整篇：这一页不找图，正文照常
             scan.failed_pages.append(page_no)
             continue
@@ -449,11 +464,17 @@ def detect_figures(doc: Any, doc_id: str) -> FigureScan:
     return scan
 
 
-def detect_figures_in_file(pdf_path: str, doc_id: str) -> FigureScan:
+def detect_figures_in_file(
+    pdf_path: str,
+    doc_id: str,
+    *,
+    pages: Sequence[int] | None = None,
+    logos: set[bytes] | None = None,
+) -> FigureScan:
     import pymupdf
 
     with pymupdf.open(pdf_path) as doc:
-        return detect_figures(doc, doc_id)
+        return detect_figures(doc, doc_id, pages=pages, logos=logos)
 
 
 def render_figure_png(
@@ -503,6 +524,7 @@ __all__ = [
     "FIGURE_CAPTION_RE",
     "FigureScan",
     "TABLE_CAPTION_RE",
+    "collect_logo_digests",
     "detect_figures",
     "detect_figures_in_file",
     "render_figure_image",

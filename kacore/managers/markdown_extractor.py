@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -293,15 +294,7 @@ def clean_raw_pages(
     return clean_markdown, spans, footnotes
 
 
-def extract_pdf_markdown(
-    pdf_path: str, *, figure_scan: FigureScan | None = None
-) -> MarkdownArtifact:
-    """把 PDF 转为干净 Markdown 并记录每页字符区间。
-
-    用 `page_chunks=True` 拿到逐页 Markdown，按确定规则（去首尾空行 + 单空行拼接）拼装成 clean.md，
-    同时记录每页 [start,end) 连续区间。给了 figure_scan 时，先在内存副本上删掉图内文字与图里的
-    矢量线条（L2），原 PDF 不改。失败/缺依赖抛带指引的 RuntimeError。
-    """
+def _import_pymupdf_pair() -> tuple[Any, Any]:
     try:
         import pymupdf
         import pymupdf4llm
@@ -310,12 +303,34 @@ def extract_pdf_markdown(
             "PDF cleaning needs PyMuPDF4LLM; install it with: pip install "
             "'pymupdf4llm>=0.0.17,<0.1.0' 'PyMuPDF>=1.24,<2.0'"
         ) from exc
+    return pymupdf, pymupdf4llm
 
+
+def probe_pdf_headers(doc: Any) -> Any:
+    """扫描全篇字号分布生成标题级别表（供长文档分片并行共享，不复制上游代码）。"""
+    _import_pymupdf_pair()
+    from pymupdf4llm.helpers.pymupdf_rag import IdentifyHeaders
+
+    return IdentifyHeaders(doc)
+
+
+def extract_pdf_raw_pages(
+    pdf_path: str,
+    *,
+    figure_scan: FigureScan | None = None,
+    pages: Sequence[int] | None = None,
+    hdr_info: Any = None,
+) -> tuple[list[int], list[str], dict[str, Any]]:
+    """抽取整篇或指定页码子集的原始页 Markdown、页码列表与 PDF 元数据。"""
+    pymupdf, pymupdf4llm = _import_pymupdf_pair()
+    page_list = list(pages) if pages is not None else None
     with pymupdf.open(str(pdf_path)) as doc:
         if figure_scan is not None and (figure_scan.figures or figure_scan.masked_lines):
             mask_figure_text(doc, figure_scan)
         page_dicts = pymupdf4llm.to_markdown(
             doc,
+            pages=page_list,
+            hdr_info=hdr_info,
             page_chunks=True,
             page_separators=False,
             ignore_alpha=True,
@@ -324,19 +339,32 @@ def extract_pdf_markdown(
     pdf_metadata: dict[str, Any] = {}
     page_numbers: list[int] = []
     raw_page_texts: list[str] = []
+    includes_first_page = page_list is None or (bool(page_list) and page_list[0] == 0)
 
     for idx, page in enumerate(page_dicts):
         meta = page.get("metadata", {}) if isinstance(page, dict) else {}
-        if idx == 0 and isinstance(meta, dict):
+        if includes_first_page and idx == 0 and isinstance(meta, dict):
             # 取首页携带的 PDF 文档级元数据（title/author/page_count 等），剔除逐页字段。
             pdf_metadata = {
                 k: v for k, v in meta.items() if k not in ("page", "file_path")
             }
-        page_no = int(meta.get("page", idx + 1)) if isinstance(meta, dict) else idx + 1
+        default_page = (page_list[idx] + 1) if page_list is not None else (idx + 1)
+        page_no = int(meta.get("page", default_page)) if isinstance(meta, dict) else default_page
         raw_text = page.get("text", "") if isinstance(page, dict) else ""
         page_numbers.append(page_no)
         raw_page_texts.append(_normalize_newlines(raw_text))
+    return page_numbers, raw_page_texts, pdf_metadata
 
+
+def build_pdf_artifact(
+    page_numbers: list[int],
+    raw_page_texts: list[str],
+    pdf_metadata: dict[str, Any],
+    *,
+    figures: list[DocumentFigure] | None = None,
+    scanned_pages: list[int] | None = None,
+) -> MarkdownArtifact:
+    """把逐页原始 Markdown 汇总清洗为完整制品（跨页页眉页脚、段落拼接、脚注与偏移）。"""
     clean_markdown, spans, footnotes = clean_raw_pages(page_numbers, raw_page_texts)
     return MarkdownArtifact(
         clean_markdown=clean_markdown,
@@ -346,7 +374,24 @@ def extract_pdf_markdown(
         converter_version=installed_pymupdf4llm_version(),
         raw_pages=raw_page_texts,
         footnotes=footnotes,
+        figures=list(figures) if figures is not None else [],
+        scanned_pages=list(scanned_pages) if scanned_pages is not None else [],
     )
+
+
+def extract_pdf_markdown(
+    pdf_path: str, *, figure_scan: FigureScan | None = None
+) -> MarkdownArtifact:
+    """把 PDF 转为干净 Markdown 并记录每页字符区间。
+
+    用 `page_chunks=True` 拿到逐页 Markdown，按确定规则（去首尾空行 + 单空行拼接）拼装成 clean.md，
+    同时记录每页 [start,end) 连续区间。给了 figure_scan 时，先在内存副本上删掉图内文字与图里的
+    矢量线条（L2），原 PDF 不改。失败/缺依赖抛带指引的 RuntimeError。
+    """
+    page_numbers, raw_page_texts, pdf_metadata = extract_pdf_raw_pages(
+        pdf_path, figure_scan=figure_scan
+    )
+    return build_pdf_artifact(page_numbers, raw_page_texts, pdf_metadata)
 
 
 def build_single_page_artifact(text: str) -> MarkdownArtifact:
@@ -373,6 +418,9 @@ __all__ = [
     "post_clean_markdown_pages",
     "join_cleaned_markdown_pages",
     "clean_raw_pages",
+    "probe_pdf_headers",
+    "extract_pdf_raw_pages",
+    "build_pdf_artifact",
     "extract_pdf_markdown",
     "build_single_page_artifact",
 ]

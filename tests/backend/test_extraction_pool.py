@@ -201,3 +201,57 @@ async def test_upload_skips_stale_vectors_if_document_deleted_during_embedding(
     await asyncio.wait_for(upload, 10)
     assert await vectors.search("default", [1.0, 0.0], 5) == []
     assert await store.get_lightrag_index_status(doc_id) is None
+
+
+async def test_sharded_long_pdf_matches_single_process_extraction(tmp_path: Path) -> None:
+    """达到分片页数阈值的长 PDF 经子进程池按页并行抽取，结果与单进程一致（P38 I4）。"""
+    from kacore.managers.ingest_manager import SHARD_MIN_PAGES
+
+    pdf = tmp_path / "long_paper.pdf"
+    doc = fitz.open()
+    for page_idx in range(SHARD_MIN_PAGES + 6):
+        page = doc.new_page()
+        page.insert_text((72, 42), "Journal Header", fontsize=9)
+        if page_idx % 10 == 0:
+            page.insert_text((72, 76), f"{page_idx // 10 + 1} Section Title", fontsize=16)
+        page.insert_text(
+            (72, 120),
+            f"Paragraph on page {page_idx + 1} describing experimental observations.",
+            fontsize=11,
+        )
+    doc.save(pdf)
+    doc.close()
+
+    store = InMemorySourceDocumentStore()
+    manager = IngestManager(
+        source_store=store, config=SourceStoreConfig(), data_dir=tmp_path / "data"
+    )
+    sharded = await manager._extract_artifact(pdf, "doc-long")
+    single = await extraction_pool.run_in_subprocess(extract_artifact, pdf, "doc-long")
+    assert sharded == single
+
+
+def test_short_pdf_skips_sharding(tmp_path: Path) -> None:
+    """低于页数阈值的短 PDF 一步返回完整制品，不拆成 _PdfShardPlan（P38 I4）。"""
+    from kacore.managers.ingest_manager import (
+        SHARD_MIN_PAGES,
+        _extract_or_plan_artifact,
+        _PdfShardPlan,
+    )
+    from kacore.managers.markdown_extractor import MarkdownArtifact
+
+    short_pdf = _pdf(tmp_path / "short.pdf")
+    short_result = _extract_or_plan_artifact(short_pdf, "doc-short", SHARD_MIN_PAGES)
+    assert isinstance(short_result, MarkdownArtifact)
+
+    long_pdf = tmp_path / "long.pdf"
+    doc = fitz.open()
+    for i in range(SHARD_MIN_PAGES):
+        page = doc.new_page()
+        page.insert_text((72, 72), f"Page {i + 1} content.", fontsize=11)
+    doc.save(long_pdf)
+    doc.close()
+
+    plan_result = _extract_or_plan_artifact(long_pdf, "doc-long", SHARD_MIN_PAGES)
+    assert isinstance(plan_result, _PdfShardPlan)
+    assert plan_result.page_count == SHARD_MIN_PAGES
