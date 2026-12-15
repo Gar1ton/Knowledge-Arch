@@ -1019,3 +1019,34 @@ async def test_gather_round_raises_when_all_subqueries_fail_without_baseline():
         await orch._gather_round(
             "col", "main q", ["q1", "q2"], None, [], {}, set(), include_baseline=None
         )
+
+
+@pytest.mark.asyncio
+async def test_verify_rounds_recorded_in_evidence_trace():
+    """Phase 0：verify 闭环的每轮草稿、判定、补检词与采用标志记入 evidence_trace。"""
+    outcome = _outcome([_chunk("c1"), _chunk("c2")])
+    # 1 轮通过
+    orch1 = _make_verify(outcome, [PLAN_1ITEM, SEA_SUFFICIENT, "答案A [1]", VERIFY_OK])
+    res1 = await orch1.run("papers", "综述", answer_language="zh")
+    assert len(res1.evidence_trace["verify_rounds"]) == 1
+    vr1 = res1.evidence_trace["verify_rounds"][0]
+    assert vr1["round"] == 1
+    assert vr1["draft_head"] == "答案A [1]"
+    assert vr1["supported"] is True and vr1["complete"] is True and vr1["qualified"] is True
+    assert vr1["kept"] is True and vr1["recheck_queries"] == []
+
+    # 2 轮重写：第二稿多一条硬缺失 → kept=False（沿用第一稿）
+    orch2 = _make_verify(
+        outcome, [PLAN_1ITEM, SEA_SUFFICIENT, "草稿1 [1]", VERIFY_BAD, "草稿2 [1]", VERIFY_ONE_HARD]
+    )
+    res2 = await orch2.run("papers", "综述", answer_language="zh")
+    rounds = res2.evidence_trace["verify_rounds"]
+    assert len(rounds) == 2
+    assert rounds[0]["kept"] is True and rounds[0]["recheck_queries"] == ["缺X"]
+    assert rounds[1]["kept"] is False and rounds[1]["hard_missing"] == ["断言A无证据"]
+
+    # verify_enabled=False 时不输出 verify_rounds
+    orch_off = _make(outcome, [PLAN_1ITEM, SEA_SUFFICIENT])
+    res_off = await orch_off.run("papers", "综述")
+    assert "verify_rounds" not in res_off.evidence_trace
+    assert res_off.evidence_trace["rerank_fallbacks"] == 0
