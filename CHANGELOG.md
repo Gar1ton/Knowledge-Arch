@@ -6,6 +6,12 @@
 
 ### 变更 (Changed)
 
+- **并发上传的嵌入计算不再串行排队（P38 I3）。** `kacore/api.py` 的 `_index_uploaded_document` 以前全程持 `_processing_lock`
+  去调嵌入接口，多篇并发上传仍被迫串行等待；现改为先在锁外经 `_embed_chunks_with_retry` 计算向量，再持锁通过
+  `_commit_uploaded_document_vectors` 核对文档未删除且分块未变更后写入 Milvus 与更新状态（共用重试收口至 `_run_milvus_op_with_retry`）。
+  同时 `kacore/repository/embedding/cached.py` 的 `CachedEmbeddingProvider.embed_documents()` 改用 `_inflight` 按 hash 单飞协调，
+  仅初始化、认领未命中 hash 与落盘缓存持 `_batch_lock`，不同论文的外部嵌入请求可在锁外并行发出、相同文本冷启动仍只填一次缓存。
+  测试：`tests/backend/test_extraction_pool.py` 新增 2 项、`tests/backend/test_embedding.py` 新增 1 项；全量 pytest 1755 passed / 19 skipped、ruff、mypy 通过。
 - **PDF 解析放进子进程、多篇并发导入（P38 I2，用户 12-15：导入太卡太慢）。** 以前单篇解析跑在工作线程里抢 GIL 且全程持全局处理锁，
   多篇上传只能串行排队、界面事件循环也被拖慢。现在把找图 + `pymupdf4llm` 抽取放进 `kacore/managers/extraction_pool.py` 的 spawn 进程池
   （最多 3 个进程且留 1 核，`max_tasks_per_child=1`，单进程崩溃时只失败当前文档并作废旧池换新）；`kacore/managers/ingest_manager.py`
