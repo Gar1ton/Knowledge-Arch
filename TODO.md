@@ -1053,5 +1053,5 @@
   - [x] Phase 1 · 修复 `RemoteReranker` 超时/异常伪分数污染缓存，放宽超时并加一次瞬时重试，对齐 `max_candidates=32`。
   - [x] Phase 2 · 修复 `deep_thinking` 多轮证据 FIFO 饥饿、跨池噪声放大与 SEA 支撑块/`requested_reads` 流失，并在纠偏轮优先新查询。
   - [x] Phase 3 · 重排器与提示词注入文档标题及 `section_path`（不改 canonical 分块，零重建索引）。
-  - [ ] 🚧 Phase 4 · 放宽 `sea_evidence_clip`（700 → 1600）与 `verify_evidence_clip`（1500 → 2400）。
-  - [ ] 小规模双边对照验证（FRAMES 60 题 + s01 adversarial / null_query 各 20 题）与文档闭环。
+  - [x] Phase 4 · 放宽 `sea_evidence_clip`（700 → 1600）与 `verify_evidence_clip`（1500 → 2400）。
+  - [ ] 🚧 小规模双边对照验证（FRAMES 60 题 + s01 adversarial / null_query 各 20 题）与文档闭环。
