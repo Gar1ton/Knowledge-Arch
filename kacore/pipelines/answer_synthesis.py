@@ -182,8 +182,8 @@ ANSWER_MARKER = "===ANSWER==="
 
 _ANALYSIS_SCRATCHPAD_RULE: dict[PromptLang, str] = {
     "en": (
-        f"Before writing the final answer, output a line containing exactly {ANALYSIS_MARKER} "
-        "followed by a concise, structured scratchpad where you: "
+        f"Start your response with a line containing exactly {ANALYSIS_MARKER} (before any "
+        "answer text) followed by a concise, structured scratchpad where you: "
         "(1) decompose the question's conditions, time bounds, entities and exact metric/unit "
         "requested; "
         "(2) check each premise against the context; "
@@ -194,7 +194,8 @@ _ANALYSIS_SCRATCHPAD_RULE: dict[PromptLang, str] = {
         "complete final answer after it (do not mention the scratchpad in the final answer). "
     ),
     "zh": (
-        f"撰写最终答案前，先另起一行只输出 {ANALYSIS_MARKER}，并在其下写一段简明的结构化分析草稿："
+        f"回复开头第一行先只输出 {ANALYSIS_MARKER}（在任何正文之前），在其下写一段简明的"
+        "结构化分析草稿："
         "（1）拆解问题条件、时间范围、实体及所求指标或单位；"
         "（2）逐项拿所给资料核对问题前提；"
         "（3）从带 [n] 编号的证据中逐字摘录关键事实、日期、数字与公式；"
@@ -353,12 +354,26 @@ def rerank_passage_text(chunk: DocumentChunk, doc_label: str = "") -> str:
     return f"[{' | '.join(parts)}]\n{chunk.text}"
 
 
+def _strip_analysis_segment(text: str) -> tuple[str, str]:
+    """剥离未配对的 ``===ANALYSIS===`` 段落，返回 ``(analysis, clean_text)``。"""
+    ana_at = text.find(ANALYSIS_MARKER)
+    if ana_at == -1:
+        return "", text
+    before = text[:ana_at].strip()
+    after = text[ana_at + len(ANALYSIS_MARKER) :].strip()
+    if before:
+        return after, before
+    return "", after
+
+
 def split_analysis_answer(raw: str) -> tuple[str, str]:
     """剥离 ``===ANALYSIS=== ... ===ANSWER===`` 内部分析草稿，返回 ``(analysis, answer)``。
 
-    契约：未输出 ``===ANSWER===`` 时 fail-open 返回 ``("", stripped_raw)``，保证不丢失正常回答；
-    当明确输出 ``===ANSWER===`` 时，返回其前方的分析段（去掉前导 ``===ANALYSIS===``）
-    与后方的最终答案。
+    契约：
+    - 存在 ``===ANSWER===`` 时，取其前方分析段（剥离 ``===ANALYSIS===``）与后方正文，
+      若正文末尾又意外附带 ``===ANALYSIS===`` 也一并剥离；
+    - 缺失 ``===ANSWER===`` 但存在 ``===ANALYSIS===`` 时，若标记前已有非空正文则将其作为
+      最终答案并剥离后方分析段，否则 fail-open 保留内容同时去掉裸 ``===ANALYSIS===`` 标记。
     """
     text = raw.strip()
     if text.startswith("```"):
@@ -367,12 +382,14 @@ def split_analysis_answer(raw: str) -> tuple[str, str]:
         text = re.sub(r"\s*```$", "", text)
     ans_at = text.rfind(ANSWER_MARKER)
     if ans_at == -1:
-        return "", text
+        return _strip_analysis_segment(text)
     prefix = text[:ans_at].strip()
     if prefix.startswith(ANALYSIS_MARKER):
         prefix = prefix[len(ANALYSIS_MARKER) :].strip()
-    answer = text[ans_at + len(ANSWER_MARKER) :].strip()
-    return prefix, answer
+    tail = text[ans_at + len(ANSWER_MARKER) :].strip()
+    extra_analysis, clean_answer = _strip_analysis_segment(tail)
+    combined = f"{prefix}\n{extra_analysis}".strip() if extra_analysis else prefix
+    return combined, clean_answer
 
 
 async def synthesize_answer(
