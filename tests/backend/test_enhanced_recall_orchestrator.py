@@ -147,10 +147,32 @@ def test_parse_synth_check_empty_body_raises():
         parse_synth_check("   ")
     with pytest.raises(JsonContractError):
         parse_synth_check('===VERDICT===\n{"sufficient":true}')
+    with pytest.raises(JsonContractError):
+        parse_synth_check(
+            '===ANALYSIS===\nstep 1\n===ANSWER===\n\n===VERDICT===\n{"sufficient":true}'
+        )
+
+
+def test_parse_synth_check_strips_analysis_scratchpad():
+    raw = (
+        "===ANALYSIS===\n(1) Check numbers [1]\n(2) 2+3=5\n"
+        "===ANSWER===\nThe total is 5 [1].\n"
+        '===VERDICT===\n{"sufficient":true,"insufficiency_reasons":[],"corrective_queries":[]}'
+    )
+    res = parse_synth_check(raw)
+    assert res.answer == "The total is 5 [1]."
+    assert "2+3=5" in res.analysis
+    assert res.sufficient is True
+    # 无 verdict 时也剥离草稿本并保持 fail-open。
+    no_verdict = parse_synth_check("===ANALYSIS===\nstep\n===ANSWER===\nclean [1]")
+    assert no_verdict.answer == "clean [1]"
+    assert no_verdict.analysis == "step"
+    assert no_verdict.sufficient is False
 
 
 def test_synth_check_system_embeds_verdict_contract():
     system = build_synth_check_system("zh", max_corrective_queries=3, lang="en")
+    assert "===ANALYSIS===" in system and "===ANSWER===" in system
     assert "===VERDICT===" in system
     assert '"sufficient"' in system
     assert "at most 3" in system

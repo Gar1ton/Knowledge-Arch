@@ -15,10 +15,14 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from kacore.pipelines.answer_synthesis import (
+    _ANALYSIS_SCRATCHPAD_RULE,
     _SYNTH_SYSTEM_ENHANCED,
+    ANALYSIS_MARKER,
+    ANSWER_MARKER,
     context_prompt,
     lang_instruction,
     source_context_tag,
+    split_analysis_answer,
 )
 from kacore.pipelines.deep_thinking_prompts import JsonContractError, extract_json_object
 from kacore.pipelines.evidence_actions import ACTION_GUIDANCE, parse_actions
@@ -34,12 +38,13 @@ VERDICT_MARKER = "===VERDICT==="
 # SYNTH+CHECK 正文为空时的重试提示（覆盖 llm_json_call 默认的纯 JSON 后缀）。
 SYNTH_CHECK_RETRY_SUFFIX: dict[PromptLang, str] = {
     "zh": (
-        "\n\n注意：回答正文不能为空。先输出 markdown 正文，"
-        f"再另起一行输出 {VERDICT_MARKER} 与充分性 JSON 对象。"
+        f"\n\n注意：回答正文不能为空。先按需输出 {ANALYSIS_MARKER} 草稿与 "
+        f"{ANSWER_MARKER} 最终正文，再另起一行输出 {VERDICT_MARKER} 与充分性 JSON 对象。"
     ),
     "en": (
-        "\n\nNote: the answer body must not be empty. Output the markdown body first, then on "
-        f"a new line output {VERDICT_MARKER} and the sufficiency JSON object."
+        f"\n\nNote: the answer body must not be empty. Output {ANALYSIS_MARKER} (optional), "
+        f"{ANSWER_MARKER} and the final answer body first, then on a new line output "
+        f"{VERDICT_MARKER} and the sufficiency JSON object."
     ),
 }
 
@@ -119,6 +124,7 @@ class SynthCheckResult:
     insufficiency_reasons: list[str] = field(default_factory=list)
     corrective_queries: list[str] = field(default_factory=list)
     actions: list[dict[str, str]] = field(default_factory=list)
+    analysis: str = ""
 
 
 _VERDICT_RULE: dict[PromptLang, str] = {
@@ -148,10 +154,11 @@ _VERDICT_RULE: dict[PromptLang, str] = {
 def build_synth_check_system(
     answer_language: str, max_corrective_queries: int, *, lang: PromptLang
 ) -> str:
-    """以 enhanced 合成模板为基底，追加 verdict 契约（CRAG 式自检内嵌于合成调用）。"""
+    """以 enhanced 合成模板为基底，叠加分析草稿与 verdict 契约（CRAG 式自检内嵌于合成调用）。"""
     return (
         _SYNTH_SYSTEM_ENHANCED[lang]
         + lang_instruction(answer_language, lang)
+        + _ANALYSIS_SCRATCHPAD_RULE[lang]
         + _VERDICT_RULE[lang].replace("{max_queries}", str(max_corrective_queries))
         + ACTION_GUIDANCE[lang]
     )
@@ -187,10 +194,10 @@ def _str_items(value: object) -> list[str]:
 
 
 def parse_synth_check(raw: str) -> SynthCheckResult:
-    """按尾部 VERDICT_MARKER 切分正文与充分性 JSON。
+    """按尾部 VERDICT_MARKER 切分正文与充分性 JSON，并剥离内部分析草稿。
 
-    契约：正文为空（含只有 verdict 无正文）→ JsonContractError（触发重试）；
-    标记缺失或 verdict JSON 无法解析 → fail-open：整段视为答案、sufficient=False
+    契约：正文为空（含只有 verdict 无正文，或只有 ===ANSWER=== 而其后为空）→ JsonContractError
+    （触发重试）；标记缺失或 verdict JSON 无法解析 → fail-open：整段视为答案、sufficient=False
     （永不劣于 default 模式的单次合成）。
     """
     text = raw.strip()
@@ -201,22 +208,27 @@ def parse_synth_check(raw: str) -> SynthCheckResult:
     if not text:
         raise JsonContractError("empty synth output")
     marker_at = text.rfind(VERDICT_MARKER)
-    if marker_at == -1:
-        return SynthCheckResult(answer=text)
-    answer = text[:marker_at].strip()
-    if not answer:
+    has_verdict = marker_at != -1
+    body = text if not has_verdict else text[:marker_at].strip()
+    if not body:
         raise JsonContractError("empty answer body before verdict")
+    analysis, answer = split_analysis_answer(body)
+    if not answer:
+        raise JsonContractError("empty answer body after answer marker")
+    if not has_verdict:
+        return SynthCheckResult(answer=answer, analysis=analysis)
     tail = text[marker_at + len(VERDICT_MARKER) :].strip()
     try:
         obj = extract_json_object(tail)
     except JsonContractError:
-        return SynthCheckResult(answer=answer)
+        return SynthCheckResult(answer=answer, analysis=analysis)
     return SynthCheckResult(
         answer=answer,
         sufficient=obj.get("sufficient") is True,
         insufficiency_reasons=_str_items(obj.get("insufficiency_reasons")),
         corrective_queries=_str_items(obj.get("corrective_queries")),
         actions=parse_actions(obj.get("actions")),
+        analysis=analysis,
     )
 
 

@@ -863,14 +863,20 @@ def test_verify_prompt_respects_clip_param():
 async def test_synthesize_answer_deep_style_selects_deep_system():
     from kacore.pipelines.answer_synthesis import synthesize_answer
 
-    llm = ScriptedLLM(["ans"])
-    await synthesize_answer(llm, "q", [_chunk("c1")], "en", style="deep")
+    llm = ScriptedLLM(["===ANALYSIS===\ncheck 1+1=2\n===ANSWER===\nDeep final [1]."])
+    res = await synthesize_answer(llm, "q", [_chunk("c1")], "en", style="deep")
+    assert res.text == "Deep final [1]."
+    assert "===ANALYSIS===" in llm.system_prompts[0]
+    assert "===ANSWER===" in llm.system_prompts[0]
     assert "mechanism" in llm.system_prompts[0].lower()
     assert "Begin with a concise, direct answer" in llm.system_prompts[0]
     assert "or begin with an inventory" in llm.system_prompts[0]
     assert "do not repeat the same citation" in llm.system_prompts[0]
-    llm2 = ScriptedLLM(["ans"])
-    await synthesize_answer(llm2, "q", [_chunk("c1")], "en")
+    # 无 ===ANSWER=== 标记时 fail-open 保留原文；default style 不剥离也不注入草稿契约。
+    llm2 = ScriptedLLM(["===ANALYSIS===\nkept in default\n===ANSWER===\nans"])
+    res2 = await synthesize_answer(llm2, "q", [_chunk("c1")], "en")
+    assert "===ANALYSIS===" not in llm2.system_prompts[0]
+    assert "kept in default" in res2.text
     assert "mechanism" not in llm2.system_prompts[0].lower()
 
 
