@@ -1120,3 +1120,10 @@
   - 验证：新增 1 项测试（旧代码下失败）；全量 pytest 1822 passed、ruff、mypy；138 份真实 PDF 与清理前逐字相同（文字、分块数、图数）。
   - 待办（流程部分，等另一会话收尾）：文内检索命中记录已成死代码、`_gather_corpus` 与 `retrieve_many` 重复、
     search_in_doc 说明在同一提示里重复、`verify_rounds` 记录三处重复、标签缓存与选择流程三处重复。
+- [x] P51 · `/api/ask` 返回多带 `answer_raw`。KA_Benchmark 接 ScholarQABench（QASA / Multi）要逐句核对 `[n]` 指向的证据块，
+  Harvard 改写后同一篇同一页的多个块变成同一串文字，对不回具体块（KA_Benchmark 计划 `docs/plans/scholarqabench.md` D1，用户 12-15 批准）。
+  - [x] ① `api_answer._finalize`：返回加 `answer_raw` = 合成模型写出的正文（改写前的 `draft.answer`，`[n]` 与 `sources[*].n` 同序），
+    不带参考文献表、不前置 `answer_notice`；`answer` / `references` / `sources` 与存库聊天记录不变。所有档位都走这一处。
+  - [x] ② 测试：答案含 `[1]`、`[2]` 时 `answer_raw` 保留原标记、`answer` 是 Harvard 改写版；不可引用时两者相同。
+  - 验证：新增 2 项测试、深度思考与全文测试各加一条断言；问答基准快照 34 个场景（各档位含图谱）只多出 `answer_raw` 一键，
+    其余逐字不变（`KA_UPDATE_GOLDEN=1` 重录）；`web/server.py` 原样透传结果，无白名单。全量 pytest 1824 passed、ruff、mypy。

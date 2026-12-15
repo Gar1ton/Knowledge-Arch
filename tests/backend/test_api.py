@@ -2027,6 +2027,8 @@ async def test_deep_thinking_returns_trace_and_synthesizes() -> None:
     # v0.30.0：告警不再拼在正文开头，改为结构化 answer_notice 字段（正文保持连贯）。
     assert result["answer"].startswith("deep answer (Anon., n.d.)")
     assert result["answer_notice"].startswith("**提示：以下回答尚未完成证据校验。**")
+    # answer_raw 保留 [n]，也不前置提示。
+    assert result["answer_raw"].startswith("deep answer [1]")
     assert len(result["sources"]) == 1
     trace = result["thinking_trace"]
     assert trace is not None
@@ -2858,6 +2860,55 @@ async def test_ask_without_llm_keeps_excerpt_headers_unrewritten() -> None:
     assert result["sources"][0]["harvard_in_text"] == "Anon., n.d."
 
 
+class _TwoCitationLLM:
+    async def generate_result(self, prompt: str, system_prompt: str = "", **_kw):
+        from kacore.domain.llm_generation import GenerationResult
+
+        return GenerationResult(text="甲成立 [1]。乙也成立 [2]。")
+
+
+async def test_ask_answer_raw_keeps_markers_aligned_with_sources() -> None:
+    """P51：评测逐句核对 [n] 指向的证据块；同一篇同一页的两个块在 Harvard 版里是同一串文字。"""
+    store = InMemorySourceDocumentStore()
+    await store.add_document(
+        _local_doc_with_meta("d1", "kb1", {"title": "T", "creators": ["Li, Ming"], "year": "2020"})
+    )
+    kb = StaticRetriever(
+        {
+            "kb1": [
+                DocumentChunk("c0", "d1", 0, "relevant text one", "h0", metadata={"pages": [2]}),
+                DocumentChunk("c1", "d1", 1, "relevant text two", "h1", metadata={"pages": [2]}),
+            ]
+        }
+    )
+    api = KnowledgeRepositoryApi(
+        source_store=store, retrieval_orchestrator=kb, llm_adapter=_TwoCitationLLM()  # type: ignore[arg-type]
+    )
+
+    result = await api.ask(question="relevant", collection="kb1")
+
+    assert result["answer_raw"] == "甲成立 [1]。乙也成立 [2]。"
+    assert [s["n"] for s in result["sources"]] == [1, 2]
+    assert result["answer"].count("(Li, 2020, p. 2)") == 2
+    assert "[1]" not in result["answer"] and "[2]" not in result["answer"]
+    assert len(result["references"]) == 1
+    # 存库记录仍是 Harvard 版，不带原标记。
+    history = await store.get_chat_messages(result["conversation_id"])
+    stored = [m for m in history if m["role"] == "assistant"][-1]["content"]
+    assert "[1]" not in stored and "(Li, 2020, p. 2)" in stored
+
+
+async def test_ask_answer_raw_equals_answer_when_not_citable() -> None:
+    store = InMemorySourceDocumentStore()
+    await store.add_document(_doc("d1", "kb1"))
+    kb = StaticRetriever({"kb1": [DocumentChunk("c0", "d1", 0, "relevant text", "h0")]})
+    api = KnowledgeRepositoryApi(source_store=store, retrieval_orchestrator=kb)
+
+    result = await api.ask(question="relevant", collection="kb1")
+
+    assert result["answer_raw"] == result["answer"]
+
+
 async def test_agent_evidence_carries_harvard_strings() -> None:
     """codex skill 出口：agent 自己写正文，需要成品 Harvard 串而非原始 creators。"""
 
@@ -3067,6 +3118,7 @@ async def test_ask_fulltext_renders_harvard_reference_for_whole_document(
     assert "(Li, 2025)" in result["answer"]
     assert "[1]" not in result["answer"]
     assert len(result["references"]) == 1
+    assert result["answer_raw"] == "结论如此 [1]"
 
 
 async def test_ask_fulltext_source_text_is_clipped_not_whole_document(

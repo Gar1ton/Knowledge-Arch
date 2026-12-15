@@ -3,6 +3,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows [2].\n\n**References**\n\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "**Note: The answer below has not completed evidence verification.** Treat the rest as a limited answer based on the current evidence.",
    "references": [
     "Mischel, W. (1995) Situations."
@@ -306,6 +307,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Gao, 2025).\n\n**References**\n\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "**Note: The answer below has not completed evidence verification.** Treat the rest as a limited answer based on the current evidence.",
    "references": [
     "Gao, L. (2025) Persona Drift. doi: 10.1234/drift.",
@@ -726,6 +728,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Deep answer (Mischel, 1995, p. 3).\n\n**References**\n\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Deep answer [1].",
    "answer_notice": "",
    "references": [
     "Mischel, W. (1995) Situations."
@@ -1022,6 +1025,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Gao, 2025).\n\n**References**\n\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Gao, L. (2025) Persona Drift. doi: 10.1234/drift.",
@@ -1442,6 +1446,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -1731,6 +1736,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -2137,6 +2143,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows [2].\n\n**References**\n\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Mischel, W. (1995) Situations."
@@ -2412,6 +2419,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Gao, 2025).\n\n**References**\n\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Gao, L. (2025) Persona Drift. doi: 10.1234/drift.",
@@ -2804,6 +2812,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -3093,6 +3102,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -3499,6 +3509,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**参考文献**\n\n- Fleeson (2001) Traits.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -3788,6 +3799,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**参考文献**\n\n- Fleeson (2001) Traits.\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -4194,6 +4206,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "⚠️ The LLM is unavailable, so no answer could be written. Here are 2 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations",
+   "answer_raw": "⚠️ The LLM is unavailable, so no answer could be written. Here are 2 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations",
    "answer_notice": "",
    "references": [],
    "sources": [
@@ -4480,6 +4493,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "⚠️ The LLM is unavailable, so no answer could be written. Here are 3 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations\n\n**[3] Persona Drift**\nDrift grows over long dialogue.",
+   "answer_raw": "⚠️ The LLM is unavailable, so no answer could be written. Here are 3 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations\n\n**[3] Persona Drift**\nDrift grows over long dialogue.",
    "answer_notice": "",
    "references": [],
    "sources": [
@@ -4882,6 +4896,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Nothing related to this question was found in the knowledge base. Try other keywords or upload related documents.",
+   "answer_raw": "Nothing related to this question was found in the knowledge base. Try other keywords or upload related documents.",
    "answer_notice": "",
    "references": [],
    "sources": [],
@@ -5061,6 +5076,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Gao, 2025). Drift grows [2].\n\n**References**\n\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
@@ -5367,6 +5383,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "⚠️ The LLM is unavailable, so no answer could be written. Here are 2 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations",
+   "answer_raw": "⚠️ The LLM is unavailable, so no answer could be written. Here are 2 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations",
    "answer_notice": "",
    "references": [],
    "sources": [
@@ -5646,6 +5663,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "⚠️ The LLM is unavailable, so no answer could be written. Here are 3 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations\n\n**[3] Persona Drift**\nDrift grows over long dialogue.",
+   "answer_raw": "⚠️ The LLM is unavailable, so no answer could be written. Here are 3 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations\n\n**[3] Persona Drift**\nDrift grows over long dialogue.",
    "answer_notice": "",
    "references": [],
    "sources": [
@@ -6041,6 +6059,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -6334,6 +6353,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -6744,6 +6764,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**参考文献**\n\n- Fleeson (2001) Traits.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -7038,6 +7059,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**参考文献**\n\n- Fleeson (2001) Traits.\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -7449,6 +7471,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows [2].\n\n**References**\n\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "**Note: The answer below has not completed evidence verification.** Treat the rest as a limited answer based on the current evidence.",
    "references": [
     "Mischel, W. (1995) Situations."
@@ -7752,6 +7775,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Gao, 2025).\n\n**References**\n\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "**Note: The answer below has not completed evidence verification.** Treat the rest as a limited answer based on the current evidence.",
    "references": [
     "Gao, L. (2025) Persona Drift. doi: 10.1234/drift.",
@@ -8172,6 +8196,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995). Drift grows [2].\n\n**References**\n\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Mischel, W. (1995) Situations."
@@ -8399,6 +8424,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995). Drift grows [2].\n\n**References**\n\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Mischel, W. (1995) Situations."
@@ -8634,6 +8660,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "⚠️ The LLM is unavailable, so the full text could not be answered. Check the LLM settings and try again.",
+   "answer_raw": "⚠️ The LLM is unavailable, so the full text could not be answered. Check the LLM settings and try again.",
    "answer_notice": "",
    "references": [],
    "sources": [
@@ -8852,6 +8879,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "⚠️ The LLM is unavailable, so the full text could not be answered. Check the LLM settings and try again.",
+   "answer_raw": "⚠️ The LLM is unavailable, so the full text could not be answered. Check the LLM settings and try again.",
    "answer_notice": "",
    "references": [],
    "sources": [
@@ -9078,6 +9106,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -9387,6 +9416,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -9813,6 +9843,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Graph answer about situations.",
+   "answer_raw": "Graph answer about situations.",
    "answer_notice": "",
    "references": [],
    "sources": [],
@@ -9981,6 +10012,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Graph answer about situations.",
+   "answer_raw": "Graph answer about situations.",
    "answer_notice": "",
    "references": [],
    "sources": [],
@@ -10157,6 +10189,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "graph context: situations relate to traits",
+   "answer_raw": "graph context: situations relate to traits",
    "answer_notice": "",
    "references": [],
    "sources": [],
@@ -10319,6 +10352,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "graph context: situations relate to traits",
+   "answer_raw": "graph context: situations relate to traits",
    "answer_notice": "",
    "references": [],
    "sources": [],
