@@ -6,6 +6,12 @@
 
 ### 变更 (Changed)
 
+- **导入期间打开文章不再卡住（P38 I1，用户 12-15：导入太卡太慢）。** 正文、分页、分块列表、脚注、引用上下文、全文问答这 6 个只读
+  操作以前都要等全局处理锁，而一次导入（解析 + 嵌入 + 写入）全程持锁，导入期间点开任何文章都要等队列清空。去掉它们的
+  `@serialized_processing` 与「读时重切旧分块」（`kacore/api.py`；旧分块由启动时入队的重建重切）；正文 / 分页 / meta 制品改为
+  先写临时文件再整体替换（`kacore/managers/ingest_manager.py` 的 `_write_text_atomic`），读不到写了一半的文件。
+  测试：`tests/backend/test_api.py` 用一项「持锁期间三个读操作立即返回、不重切」替换两项读时重切测试，
+  `test_processing_recovery.py` 删掉读时重切唤醒重建的一项。
 - **向量检索的 ef 终于生效（P37，用户 12-15：修，少一个机制，测完直接改）。** Milvus Lite 3.1.1 不把检索参数交给索引，
   HNSW 每次都新建不带 efSearch 的 `faiss.SearchParametersHNSW`，faiss 用默认 16——`hnsw_ef_search` 从 P30 起没生效过，
   带过滤（按集合 / 文档限定范围）的检索尤其找不全。`kacore/repository/vector_store/milvus_lite_compat.py` 把
