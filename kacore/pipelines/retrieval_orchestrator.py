@@ -576,16 +576,10 @@ class RetrievalOrchestrator:
         - 无 scope：按 collection 的 tag 过滤；collection 为空 = 全局，不按集合过滤。
           两者都没有 doc 白名单，命中后剔除非 ACTIVE 文档（与词法通道同口径）。
         """
-        if self._config.get_vector_db_config().backend != "milvus":
-            return [], None
-        if not self._vector_store or not self._embedding_provider:
-            return [], "milvus_unavailable"
-        if not (
-            self._index_compatibility
-            and self._embedding_fingerprint
-            and self._index_compatibility.is_milvus_compatible(self._embedding_fingerprint)
-        ):
-            return [], "milvus_index_incompatible"
+        unavailable = self._dense_unavailable_reason()
+        if unavailable is not None:
+            return [], unavailable or None
+        assert self._vector_store is not None and self._embedding_provider is not None
         engines.append("milvus")
         try:
             session = current_evidence_session.get()
@@ -596,8 +590,13 @@ class RetrievalOrchestrator:
                     EmbeddingCacheKey(query, self._embedding_fingerprint or ""),
                     lambda: self._embedding_provider.embed_query(query),
                 )
+            # 集合覆盖整个库时按集合过滤不排除任何行，却让 Milvus Lite 逐行求过滤式
+            # （FRAMES 9 万块：335 ms 对 76 ms），这时不带过滤。
+            tag = "" if allowed_doc_ids is not None else collection
+            if tag and not await self._library_has_other_collections(tag):
+                tag = ""
             vec_results = await self._vector_store.search(
-                collection="" if allowed_doc_ids is not None else collection,
+                collection=tag,
                 query_vector=query_vector,
                 top_k=pool_k,
                 **({"exclude_chunk_ids": exclude_chunk_ids} if exclude_chunk_ids else {}),
@@ -614,6 +613,30 @@ class RetrievalOrchestrator:
             logger.error("Milvus dense search failed: %s", exc)
             return [], f"milvus_error: {exc}"
         return chunks, None if chunks else "milvus_no_hits"
+
+    def _dense_unavailable_reason(self) -> str | None:
+        """向量通道能否用：None = 能用；"" = 后端不是 Milvus；否则是回退原因。"""
+        if self._config.get_vector_db_config().backend != "milvus":
+            return ""
+        if not self._vector_store or not self._embedding_provider:
+            return "milvus_unavailable"
+        if not (
+            self._index_compatibility
+            and self._embedding_fingerprint
+            and self._index_compatibility.is_milvus_compatible(self._embedding_fingerprint)
+        ):
+            return "milvus_index_incompatible"
+        return None
+
+    async def _library_has_other_collections(self, collection: str) -> bool:
+        """库里是否有不属于该集合的文档（决定向量检索要不要按集合过滤）。"""
+        db_conn = getattr(self._source_store, "_db", None)
+        if db_conn is None:
+            return True
+        async with db_conn.execute(  # type: ignore[attr-defined]
+            "SELECT 1 FROM documents WHERE collection IS NOT ? LIMIT 1", (collection,)
+        ) as cursor:
+            return await cursor.fetchone() is not None
 
     async def _keep_active_chunks(self, chunks: list[DocumentChunk]) -> list[DocumentChunk]:
         """只保留所属文档为 ACTIVE 的分块（detached 文档的向量仍在库里，检索时排除）。"""
