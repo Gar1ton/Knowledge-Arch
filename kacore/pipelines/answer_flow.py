@@ -188,6 +188,12 @@ def deep_warning_prefix(outcome: Any, answer_language: str, question: str) -> st
                 f"共 {len(missing)} 项缺失或未被支撑，详见下方「思考过程」。"
                 "请将后文视为基于当前证据的有限回答。\n\n"
             )
+        if notes:
+            return (
+                "**提示：当前检索到的证据不够完整。** "
+                f"仍有 {len(notes)} 项信息缺口，详见下方「思考过程」。"
+                "请将后文视为基于现有证据的有限回答。\n\n"
+            )
         return (
             "**提示：以下回答尚未完成证据校验。** "
             "请将后文视为基于当前证据的有限回答。\n\n"
@@ -196,6 +202,12 @@ def deep_warning_prefix(outcome: Any, answer_language: str, question: str) -> st
         return (
             "**Note: The answer below did not fully pass evidence verification.** "
             f"{len(missing)} point(s) are missing or unsupported; see “Thinking process” below. "
+            "Treat the rest as a limited answer based on the current evidence.\n\n"
+        )
+    if notes:
+        return (
+            "**Note: The retrieved evidence is incomplete.** "
+            f"{len(notes)} information gap(s) remain; see “Thinking process” below. "
             "Treat the rest as a limited answer based on the current evidence.\n\n"
         )
     return (
