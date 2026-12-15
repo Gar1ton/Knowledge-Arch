@@ -1,6 +1,6 @@
 "use client";
 /** 上传文档对话框：拖放或选择 PDF / Markdown / 文本，选目标本地集合，逐个上传。 */
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Z } from "@/lib/zLayers";
 import { IconButton } from "@/components/ds/IconButton";
@@ -9,6 +9,7 @@ import { Select } from "@/components/ds/Select";
 import { formatBytes } from "@/components/flow/SyncActions";
 import { notifyDocumentsChanged } from "@/lib/documentEvents";
 import { uploadDocument } from "@/lib/api";
+import { getSettingsSchema } from "@/lib/settingsApi";
 import { setUploadBatch } from "@/lib/uploadBatch";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/lib/i18n";
@@ -29,8 +30,8 @@ function isUploadable(file: File): boolean {
   return UPLOAD_EXTENSIONS.some((ext) => name.endsWith(ext));
 }
 
-// 与后端解析进程数上限一致（kacore/managers/extraction_pool.py 的 MAX_WORKERS）。
-const UPLOAD_CONCURRENCY = 3;
+// 与后端默认解析进程数一致（打开对话框后同步读取 flow.import.max_concurrency）。
+const DEFAULT_UPLOAD_CONCURRENCY = 3;
 
 export function UploadDocumentDialog({ defaultCollection, localCollections, onClose }: UploadDocumentDialogProps) {
   const { t } = useI18n();
@@ -41,7 +42,20 @@ export function UploadDocumentDialog({ defaultCollection, localCollections, onCl
   const collection = chosenCollection || defaultCollection || localCollections[0] || "";
   const [uploading, setUploading] = useState(false);
   const [done, setDone] = useState(0);
+  const [concurrency, setConcurrency] = useState(DEFAULT_UPLOAD_CONCURRENCY);
   const [dragOver, setDragOver] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getSettingsSchema("flow.import").then((schema) => {
+      if (cancelled) return;
+      const item = schema.items.find((entry) => entry.key === "flow.import.max_concurrency");
+      if (item && typeof item.value === "number" && item.value >= 1) {
+        setConcurrency(Math.floor(item.value));
+      }
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   // 追加文件（按「名称 + 大小」去重），不支持的格式提示后忽略。
@@ -58,7 +72,7 @@ export function UploadDocumentDialog({ defaultCollection, localCollections, onCl
     });
   }
 
-  // 同时上传 UPLOAD_CONCURRENCY 份（后端每个请求一份文件，解析在子进程里并行，见 P38）；
+  // 同时上传与导入节点设置一致的份数（解析在子进程里并行，见 P38）；
   // 失败的留在列表里，全部成功才关闭。
   async function handleUpload() {
     if (!files.length) { toast(t("file_upload_no_file"), "error"); return; }
@@ -85,7 +99,7 @@ export function UploadDocumentDialog({ defaultCollection, localCollections, onCl
     }
     setUploadBatch({ current: 1, total: files.length });
     await Promise.all(
-      Array.from({ length: Math.min(UPLOAD_CONCURRENCY, files.length) }, worker),
+      Array.from({ length: Math.min(concurrency, files.length) }, worker),
     );
     setUploadBatch(null);
     setUploading(false);

@@ -164,6 +164,10 @@ SPECS: tuple[SettingSpec, ...] = (
         "flow.import.ocr_enabled", "bool", SourceStoreConfig.ocr_enabled, "flow.import",
         consequence=_R, target=_t("source_store", "ocr_enabled"),
     ),
+    SettingSpec(
+        "flow.import.max_concurrency", "int", SourceStoreConfig.import_concurrency,
+        "flow.import", bounds=(1, 16), target=_t("source_store", "import_concurrency"),
+    ),
     # 识图：开关在 Upload/Chunk 节点，模型在「模型分配」的 vision 角色。
     SettingSpec(
         "flow.import.vision.enabled", "bool", VisionConfig.enabled, "flow.import",

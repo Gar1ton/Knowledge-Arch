@@ -6,6 +6,13 @@
 
 ### 变更 (Changed)
 
+- **数据流「本地导入」节点新增可调导入并行数（P38 I5）。** 在 `kacore/config.py`（`SourceStoreConfig.import_concurrency = 3`）与
+  `kacore/settings/schema.py`（`flow.import.max_concurrency`，范围 1–16，默认 3）新增配置，同步更新
+  `.agents/skills/operate-knowledge-arch/scripts/knowledge_arch_client.py`（`CONFIG_POLICIES`）与 `web/frontend/lib/i18nDesktop.ts`；
+  `kacore/managers/extraction_pool.py` 与 `kacore/managers/ingest_manager.py`（`set_import_concurrency`）配合 `kacore/api_settings.py`
+  实现保存后无需重启立即热生效，同时联动长 PDF 分片数与前端 `web/frontend/components/panels/UploadDocumentDialog.tsx` 的并发上传数量
+  （仍受本机 `CPU 核数 - 1` 安全上限约束）。测试：`tests/backend/test_extraction_pool.py` 新增 2 项；全量 pytest 1759 passed / 19 skipped、
+  ruff、mypy、前端 lint / tsc / build 通过。
 - **长 PDF 按页切段并行解析（P38 I4）。** 以前单篇长论文只能占 1 个解析子进程，单独上传 0 加速、批量导入也会被最长那篇拖成木桶。
   现在 `kacore/managers/figure_detection.py`（`collect_logo_digests()` 与 `detect_figures()` / `detect_figures_in_file()` 的
   `pages` / `logos` 参数）和 `kacore/managers/markdown_extractor.py`（`probe_pdf_headers()`、`extract_pdf_raw_pages()`、

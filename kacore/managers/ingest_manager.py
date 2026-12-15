@@ -263,6 +263,10 @@ class IngestManager(BaseIngestManager):
         self._library_dir = self._data_dir / "library"
         self._library_dir.mkdir(parents=True, exist_ok=True)
 
+    def set_import_concurrency(self, value: int) -> None:
+        """设置页热更新解析并行数（不重启立即生效）。"""
+        self._config.import_concurrency = max(1, int(value))
+
     # ── 公开入口：本地上传 ────────────────────────────────────────
 
     async def ingest(
@@ -834,9 +838,12 @@ class IngestManager(BaseIngestManager):
                 UserWarning,
                 stacklevel=2,
             )
-        workers = worker_count()
+        configured = getattr(self._config, "import_concurrency", None)
+        workers = worker_count(configured)
         min_pages = SHARD_MIN_PAGES if workers > 1 else 0
-        first = await run_in_subprocess(_extract_or_plan_artifact, path, doc_id, min_pages)
+        first = await run_in_subprocess(
+            _extract_or_plan_artifact, path, doc_id, min_pages, max_workers=workers
+        )
         if isinstance(first, MarkdownArtifact):
             return first
 
@@ -846,7 +853,15 @@ class IngestManager(BaseIngestManager):
             for i in range(n_shards)
         ]
         results = await asyncio.gather(*(
-            run_in_subprocess(_extract_pdf_shard, path, doc_id, shard, first.logos, first.hdr_info)
+            run_in_subprocess(
+                _extract_pdf_shard,
+                path,
+                doc_id,
+                shard,
+                first.logos,
+                first.hdr_info,
+                max_workers=workers,
+            )
             for shard in shards
         ))
         page_numbers: list[int] = []

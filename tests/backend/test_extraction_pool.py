@@ -43,9 +43,13 @@ async def test_a_crashed_worker_fails_one_call_and_the_next_gets_a_new_pool() ->
     assert await extraction_pool.run_in_subprocess(os.getpid) != os.getpid()
 
 
-def test_worker_count_leaves_a_core_and_caps_at_three(monkeypatch) -> None:
+def test_worker_count_leaves_a_core_and_respects_configured_limit(monkeypatch) -> None:
     monkeypatch.setattr(os, "cpu_count", lambda: 20)
     assert extraction_pool.worker_count() == 3
+    assert extraction_pool.worker_count(6) == 6
+    assert extraction_pool.worker_count(1) == 1
+    monkeypatch.setattr(os, "cpu_count", lambda: 4)
+    assert extraction_pool.worker_count(6) == 3
     monkeypatch.setattr(os, "cpu_count", lambda: 2)
     assert extraction_pool.worker_count() == 1
     monkeypatch.setattr(os, "cpu_count", lambda: None)
@@ -255,3 +259,46 @@ def test_short_pdf_skips_sharding(tmp_path: Path) -> None:
     plan_result = _extract_or_plan_artifact(long_pdf, "doc-long", SHARD_MIN_PAGES)
     assert isinstance(plan_result, _PdfShardPlan)
     assert plan_result.page_count == SHARD_MIN_PAGES
+
+
+async def test_subprocess_pool_rebuilds_when_max_workers_changes() -> None:
+    """调整并发上限后，进程池自动切换为新进程数且不影响子进程执行（P38 I5）。"""
+    pid_a = await extraction_pool.run_in_subprocess(os.getpid, max_workers=2)
+    assert pid_a != os.getpid()
+    assert extraction_pool._pool_workers == extraction_pool.worker_count(2)
+    pid_b = await extraction_pool.run_in_subprocess(os.getpid, max_workers=3)
+    assert pid_b != os.getpid()
+    assert extraction_pool._pool_workers == extraction_pool.worker_count(3)
+
+
+async def test_import_concurrency_setting_updates_manager_live(tmp_path: Path) -> None:
+    """修改 flow.import.max_concurrency 无需重启，热更新 IngestManager（P38 I5）。"""
+    from kacore.api import KnowledgeRepositoryApi
+    from kacore.config import Config
+    from kacore.providers.registry import ProviderRegistry
+    from kacore.settings.store import SettingsStore
+
+    settings = SettingsStore.in_memory()
+    config = Config(settings.to_config_raw())
+    assert config.get_source_store_config().import_concurrency == 3
+
+    store = InMemorySourceDocumentStore()
+    manager = IngestManager(
+        source_store=store,
+        config=config.get_source_store_config(),
+        data_dir=tmp_path / "data",
+    )
+    api = KnowledgeRepositoryApi(
+        source_store=store,
+        ingest_manager=manager,
+        config=config,
+        settings_store=settings,
+        provider_registry=ProviderRegistry(settings),
+    )
+
+    result = await api.update_setting("flow.import.max_concurrency", 6)
+    assert result["consequence"] == "none"
+    assert not result["restart_required"]
+    assert result["value"] == 6
+    assert config.get_source_store_config().import_concurrency == 6
+    assert manager._config.import_concurrency == 6

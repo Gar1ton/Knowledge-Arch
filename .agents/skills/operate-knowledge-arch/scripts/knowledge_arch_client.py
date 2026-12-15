@@ -125,6 +125,7 @@ CONFIG_POLICIES: dict[str, dict[str, str]] = {
     },
     "source_store": {
         "default_collection": "restart",
+        "import_concurrency": "none",
         "ocr_enabled": "restart",
     },
     "vector_db": {
