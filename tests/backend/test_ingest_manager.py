@@ -62,7 +62,7 @@ def temp_pdf(tmp_path: Path) -> Path:
 
 def _manager(store: InMemorySourceDocumentStore, data_dir: Path) -> IngestManager:
     config = SourceStoreConfig(
-        db_filename="test.db", default_collection="papers", ocr_enabled=False
+        db_filename="test.db", default_collection="papers"
     )
     config.chunk_size = 1000  # type: ignore[attr-defined]
     return IngestManager(source_store=store, config=config, data_dir=data_dir)

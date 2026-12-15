@@ -317,7 +317,6 @@ def detect_pipeline(config: Config) -> list[dict[str, Any]]:
     这是前端 `/api/capabilities` 的唯一数据来源，取代旧的「前端字符串匹配诊断」做法。
     纯函数式读取 config，无副作用；单测可只构造 Config 即可断言各环节状态。
     """
-    source_cfg = config.get_source_store_config()
     zotero_cfg = config.get_zotero_sync_config()
     embedding_cfg = config.get_embedding_config()
     vdb_cfg = config.get_vector_db_config()
@@ -373,7 +372,6 @@ def detect_pipeline(config: Config) -> list[dict[str, Any]]:
         "required_deps": [],
         "configured": has_pdf,
         "detail": {
-            "ocr_enabled": source_cfg.ocr_enabled,
             "pdf_converter": "pymupdf",
             "pdf_converter_ready": has_pdf,
             "dependency_source": "requirements.txt",

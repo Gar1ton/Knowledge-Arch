@@ -19,7 +19,6 @@ import logging
 import os
 import secrets
 import shutil
-import warnings
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -832,12 +831,6 @@ class IngestManager(BaseIngestManager):
 
         见 `extraction_pool`：不抢事件循环的 GIL，多篇与单篇长文档都可并行解析。
         """
-        if self._config.ocr_enabled:
-            warnings.warn(
-                "OCR/LLM extraction is enabled which may incur substantial computation/API costs.",
-                UserWarning,
-                stacklevel=2,
-            )
         configured = getattr(self._config, "import_concurrency", None)
         workers = worker_count(configured)
         min_pages = SHARD_MIN_PAGES if workers > 1 else 0

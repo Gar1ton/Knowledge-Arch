@@ -219,7 +219,7 @@ async def test_deleting_a_document_drops_its_figures(store) -> None:
 
 
 def _manager(store, data_dir: Path) -> IngestManager:
-    config = SourceStoreConfig(db_filename="t.db", default_collection="papers", ocr_enabled=False)
+    config = SourceStoreConfig(db_filename="t.db", default_collection="papers")
     return IngestManager(source_store=store, config=config, data_dir=data_dir)
 
 
