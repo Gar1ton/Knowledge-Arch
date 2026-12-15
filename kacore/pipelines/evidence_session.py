@@ -177,7 +177,11 @@ class EvidenceSession:
                 TokenBudgetConfig().rerank_pair_limit - default_tokenizer().count(pair_query) - 32,
             )
             windows = [replace(c, text=prefix_within_budget(c.text, allowance)) for c in missing]
-            for scored in await reranker.rerank(pair_query, windows):
+            scored_list = await reranker.rerank(pair_query, windows)
+            if not scored_list or any(item.fallback for item in scored_list):
+                self.rerank_fallbacks += 1
+                return
+            for scored in scored_list:
                 original = self.chunks[scored.chunk.chunk_id]
                 key = (query, original.content_hash or original.chunk_id, id(reranker))
                 self.raw_scores[key] = scored.score

@@ -167,3 +167,40 @@ async def test_padding_ignores_stopwords():
     await session.select(NoopReranker(), limit=4, weight=0)
     assert session.padding["what is the limitation"] == []          # "the/what/is" 不再命中 x
     assert session.padding["seen"] == []
+
+
+@pytest.mark.asyncio
+async def test_fallback_rerank_does_not_poison_raw_scores_and_retries():
+    from kacore.repository.reranker.base import ScoredChunk
+
+    class _FlakyReranker:
+        is_passthrough = False
+
+        def __init__(self) -> None:
+            self.attempt = 0
+
+        async def rerank(self, query, candidates):
+            self.attempt += 1
+            if self.attempt == 1:
+                return [
+                    ScoredChunk(chunk=c, score=1.0 / (i + 1), fallback=True)
+                    for i, c in enumerate(candidates)
+                ]
+            return [
+                ScoredChunk(chunk=c, score=float(i + 1), fallback=False)
+                for i, c in enumerate(candidates)
+            ]
+
+    session = EvidenceSession()
+    session.absorb([("q1", _outcome(chunk("c1", "d"), chunk("c2", "d")))])
+    reranker = _FlakyReranker()
+
+    first = await session.select(reranker, limit=2, weight=0.5)
+    assert [c.chunk_id for c in first] == ["c1", "c2"]  # 退回 RRF 顺序
+    assert session.raw_scores == {}
+    assert session.rerank_fallbacks == 1
+
+    second = await session.select(reranker, limit=2, weight=0.8)
+    assert reranker.attempt == 2
+    assert len(session.raw_scores) == 2
+    assert [c.chunk_id for c in second] == ["c2", "c1"]  # 第 2 次重排生效

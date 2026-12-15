@@ -35,7 +35,7 @@ class NoopReranker(Reranker):
     ) -> list[ScoredChunk]:
         limit = len(candidates) if top_n is None else min(top_n, len(candidates))
         return [
-            ScoredChunk(chunk=chunk, score=1.0 / (rank + 1))
+            ScoredChunk(chunk=chunk, score=1.0 / (rank + 1), fallback=True)
             for rank, chunk in enumerate(candidates[:limit])
         ]
 
