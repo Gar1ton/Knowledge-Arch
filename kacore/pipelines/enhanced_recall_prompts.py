@@ -132,27 +132,20 @@ _VERDICT_RULE: dict[PromptLang, str] = {
         f" After you finish the answer, output a line containing exactly {VERDICT_MARKER} "
         "followed by ONE JSON object on the lines after it: "
         '{"sufficient":true|false,"insufficiency_reasons":["what evidence is missing"],'
-        '"corrective_queries":["directly searchable follow-up query"],'
-        '"actions":[{"kind":"search_in_doc","source_id":"chunk_id",'
-        '"query":"in-doc keywords","reason":"missing detail"}]}. '
+        '"corrective_queries":["directly searchable follow-up query"]}. '
         "Set sufficient=true only when the evidence adequately covers every aspect of the "
         "question; when false, corrective_queries must contain at most "
         "{max_queries} focused queries naming papers, methods, datasets, models, "
-        "tables, figures or sections (never vague phrases), and use actions (search_in_doc "
-        "with chunk_id from above) when a shown document needs targeted in-doc lookup; "
-        "when true or no action is needed, use empty arrays. "
+        "tables, figures or sections (never vague phrases); when true, use empty arrays. "
         "The verdict JSON must be the last thing in your output."
     ),
     "zh": (
         f"写完答案后，另起一行只输出 {VERDICT_MARKER}，并在其后的行里输出一个 JSON 对象："
         '{"sufficient":true|false,"insufficiency_reasons":["缺少哪些证据"],'
-        '"corrective_queries":["可直接检索的补检 query"],'
-        '"actions":[{"kind":"search_in_doc","source_id":"chunk_id",'
-        '"query":"文内关键词","reason":"缺少的细节"}]}。'
+        '"corrective_queries":["可直接检索的补检 query"]}。'
         "只有当证据充分覆盖问题的每个方面时才把 sufficient 设为 true；为 false 时，"
         "corrective_queries 最多给 {max_queries} 个聚焦的 query，点名论文、方法、数据集、模型、"
-        "表格、图或章节（不要用含糊短语），当已展示文档缺少具体细节时在 actions 填 "
-        "search_in_doc（source_id 填上方证据 chunk_id）；为 true 或无需文内查找时用空数组。"
+        "表格、图或章节（不要用含糊的短语）；为 true 时给空数组。"
         "verdict JSON 必须是输出的最后内容。"
     ),
 }
