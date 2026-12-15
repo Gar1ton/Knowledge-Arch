@@ -31,6 +31,7 @@ from kacore.domain.figures import (
     DocumentFigure,
     figure_id_for,
 )
+from kacore.managers.pdf_dict_extractor import format_table_rows
 
 FIGURE_CAPTION_RE = re.compile(r"^\s*(?P<label>(?:Figure|Fig\.?|图)\s*(?:S?\d+[A-Za-z]?))", re.I)
 TABLE_CAPTION_RE = re.compile(r"^\s*(?:Table|Tab\.?|表)\s*S?\d+", re.I)
@@ -80,6 +81,8 @@ class FigureScan:
     scanned_pages: list[int] = field(default_factory=list)
     masked_lines: dict[int, list[BBox]] = field(default_factory=dict)
     failed_pages: list[int] = field(default_factory=list)
+    tables: dict[int, list[tuple[BBox, str]]] = field(default_factory=dict)
+    table_checked_pages: set[int] = field(default_factory=set)
     seconds: float = 0.0
 
     def regions_by_page(self) -> dict[int, list[BBox]]:
@@ -257,30 +260,40 @@ def _cut_table(cand: _Candidate, table: Any, rect_cls: Any) -> _Candidate | None
     return _Candidate(best, cand.kind)
 
 
-def _real_tables(page: Any, table_captions: list[Any], rect_cls: Any) -> list[Any]:
-    """带表标题、且单元格大多有字的线框表。
+def _real_tables(
+    page: Any, table_captions: list[Any], rect_cls: Any
+) -> tuple[list[Any], list[tuple[BBox, str]]]:
+    """带表标题、且单元格大多有字的线框表；顺带返回 Markdown 文本供正文抽取复用。
 
     图表的网格线也会被 find_tables 认成表格（ResNet 图 4），但那些「单元格」几乎是空的。
     """
     if not table_captions:
-        return []
+        return [], []
     try:
         tables = page.find_tables(strategy="lines_strict").tables
     except Exception:  # find_tables 对个别畸形页会抛错：当作没有表格，不影响找图
-        return []
+        return [], []
     real: list[Any] = []
+    markdown_tables: list[tuple[BBox, str]] = []
     for table in tables:
         rect = rect_cls(table.bbox)
         if min(_gap(rect, c) for c in table_captions) > _CAPTION_MAX_GAP:
             continue
         try:
-            cells = [cell for row in table.extract() for cell in row]
+            rows = table.extract()
         except Exception:
             continue
+        cells = [cell for row in rows for cell in row]
         filled = sum(1 for cell in cells if cell and str(cell).strip())
         if cells and filled / len(cells) >= _TABLE_MIN_FILLED_RATIO:
             real.append(rect)
-    return real
+            if table.row_count >= 2 and table.col_count >= 2:
+                md = format_table_rows(rows)
+                if md:
+                    markdown_tables.append(
+                        ((float(rect.x0), float(rect.y0), float(rect.x1), float(rect.y1)), md)
+                    )
+    return real, markdown_tables
 
 
 def _grow_with_labels(
@@ -324,18 +337,19 @@ def _grow_with_labels(
 
 def _page_figures(
     page: Any, page_no: int, doc_id: str, logos: set[bytes], rect_cls: Any
-) -> tuple[list[DocumentFigure], list[BBox]]:
-    """本页的图，以及并入图内文字的文字行位置。"""
+) -> tuple[list[DocumentFigure], list[BBox], list[tuple[BBox, str]], bool]:
+    """本页的图、图内文字行位置，以及已抽好的真表格与是否检查过表格。"""
     page_area = _area(page.rect)
     candidates = _candidates(page, page_area, logos, rect_cls)
     if not candidates:
-        return [], []
+        return [], [], [], False
     lines, blocks = _page_lines(page, rect_cls)
     body = _body_blocks(lines, rect_cls)
     candidates = [c for c in (_split_by_body(c, body, rect_cls) for c in candidates) if c]
     fig_caps = [(r, t) for r, t in blocks if FIGURE_CAPTION_RE.match(t)]
     tab_caps = [r for r, t in blocks if TABLE_CAPTION_RE.match(t)]
-    tables = _real_tables(page, tab_caps, rect_cls)
+    checked_tables = bool(tab_caps)
+    tables, md_tables = _real_tables(page, tab_caps, rect_cls)
     if tables:
         cut: list[_Candidate] = []
         for cand in candidates:
@@ -420,7 +434,7 @@ def _page_figures(
             caption=re.sub(r"\s+", " ", caption).strip(),
             inner_text="\n".join(line.text for line in taken),
         ))
-    return figures, masked
+    return figures, masked, md_tables, checked_tables
 
 
 def collect_logo_digests(doc: Any) -> set[bytes]:
@@ -451,7 +465,7 @@ def detect_figures(
             scan.scanned_pages.append(page_no)
             continue
         try:
-            figures, masked = _page_figures(
+            figures, masked, md_tables, checked_tables = _page_figures(
                 page, page_no, doc_id, resolved_logos, pymupdf.Rect
             )
         except Exception:  # 个别畸形页不能拖垮整篇：这一页不找图，正文照常
@@ -460,6 +474,10 @@ def detect_figures(
         scan.figures.extend(figures)
         if masked:
             scan.masked_lines[page_no] = masked
+        if checked_tables:
+            scan.table_checked_pages.add(page_no)
+        if md_tables:
+            scan.tables[page_no] = md_tables
     scan.seconds = time.perf_counter() - started
     return scan
 

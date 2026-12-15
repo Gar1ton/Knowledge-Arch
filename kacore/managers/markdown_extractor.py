@@ -1,14 +1,13 @@
-"""PDF → 干净 Markdown 清洗内核（managers 层，pinned PyMuPDF4LLM）。
+"""PDF → 干净 Markdown 清洗内核（managers 层，PyMuPDF C 层原生抽取）。
 
-为什么存在：替代旧的 fitz `page.get_text` 手写抽取。PyMuPDF4LLM 产出结构更干净的 Markdown，
-更利于下游分块与图谱实体边界。本模块把「PDF → clean.md + 页面字符偏移」收口为一处，保证：
+本模块把「PDF → clean.md + 页面字符偏移」收口为一处（P39 由 `pdf_dict_extractor` 接替
+pymupdf4llm 抽原始页，再统一走 `clean_raw_pages` 跨页去噪、分段与脚注分离），保证：
 
-  - clean.md **无可见页码/页分隔符**（page_separators=False），页码只进 pages.json/DB。
+  - clean.md **无可见页码/页分隔符**，页码只进 pages.json/DB。
   - 偏移不变量（见 PageSpan 契约）：pages.json 的字符偏移是**写盘归一化（统一 LF）后**
     clean.md 的 Python str 偏移，可被下游 chunker 直接切片，杜绝 CRLF/局部偏移回推错误。
 
-依赖方向：仅依赖 stdlib + pinned `pymupdf4llm`（懒加载，缺失时抛带安装指引的错误）。
-版本治理：PYMUPDF4LLM_PINNED_VERSION 与 requirements.txt 对齐；升级只改 pin。
+依赖方向：仅依赖 stdlib + `PyMuPDF`（懒加载，缺失时抛带安装指引的错误）。
 """
 from __future__ import annotations
 
@@ -29,16 +28,13 @@ from kacore.managers.marginal_noise import (
     publication_footer_indices,
     remove_inline_access_stamps,
 )
+from kacore.managers.pdf_dict_extractor import compute_pdf_header_map, extract_pages_from_doc
 from kacore.managers.structural_protection import protected_line_mask
 
 if TYPE_CHECKING:
     from kacore.managers.figure_detection import FigureScan
 
-# 与 requirements.txt 的 `pymupdf4llm>=0.0.17,<0.1.0` 对齐的内置参考版本。
-# 不 vendor 源码（规避 AGPL 分发义务），仅记录所依赖的精确版本号。
-PYMUPDF4LLM_PINNED_VERSION = "0.0.27"
-
-CONVERTER_NAME = "pymupdf4llm"
+CONVERTER_NAME = "pymupdf"
 
 # 页间拼接符：clean.md 中相邻页之间插入一个空行（属于「页区间」，保证字符全覆盖）。
 _PAGE_JOINER = "\n\n"
@@ -73,7 +69,7 @@ class MarkdownArtifact:
     page_spans: list[PageSpan]
     pdf_metadata: dict[str, Any] = field(default_factory=dict)
     converter: str = CONVERTER_NAME
-    converter_version: str = PYMUPDF4LLM_PINNED_VERSION
+    converter_version: str = ""
     raw_pages: list[str] = field(default_factory=list)
     footnotes: list[FootnoteBlock] = field(default_factory=list)
     # 找图结果（仅 PDF）：图空位与没有文字层的扫描页页码。
@@ -81,12 +77,17 @@ class MarkdownArtifact:
     scanned_pages: list[int] = field(default_factory=list)
 
 
-def installed_pymupdf4llm_version() -> str:
-    """返回实际安装的 pymupdf4llm 版本；查不到时回退内置 pin。"""
+def installed_pymupdf_version() -> str:
+    """返回实际安装的 PyMuPDF 版本。"""
     try:
-        return importlib.metadata.version("pymupdf4llm")
+        return importlib.metadata.version("PyMuPDF")
     except Exception:
-        return PYMUPDF4LLM_PINNED_VERSION
+        try:
+            import pymupdf
+
+            return str(getattr(pymupdf, "__version__", ""))
+        except Exception:
+            return ""
 
 
 def _normalize_newlines(text: str) -> str:
@@ -294,24 +295,19 @@ def clean_raw_pages(
     return clean_markdown, spans, footnotes
 
 
-def _import_pymupdf_pair() -> tuple[Any, Any]:
+def _import_pymupdf() -> Any:
     try:
         import pymupdf
-        import pymupdf4llm
-    except ImportError as exc:  # 缺 pinned 依赖：给出安装指引（沿用可选依赖懒加载范式）。
+    except ImportError as exc:  # 缺依赖：给出安装指引（沿用可选依赖懒加载范式）。
         raise RuntimeError(
-            "PDF cleaning needs PyMuPDF4LLM; install it with: pip install "
-            "'pymupdf4llm>=0.0.17,<0.1.0' 'PyMuPDF>=1.24,<2.0'"
+            "PDF cleaning needs PyMuPDF; install it with: pip install 'PyMuPDF>=1.24,<2.0'"
         ) from exc
-    return pymupdf, pymupdf4llm
+    return pymupdf
 
 
-def probe_pdf_headers(doc: Any) -> Any:
-    """扫描全篇字号分布生成标题级别表（供长文档分片并行共享，不复制上游代码）。"""
-    _import_pymupdf_pair()
-    from pymupdf4llm.helpers.pymupdf_rag import IdentifyHeaders
-
-    return IdentifyHeaders(doc)
+def probe_pdf_headers(doc: Any) -> dict[int, str]:
+    """扫描全篇字号分布生成标题级别表（供长文档分片并行共享）。"""
+    return compute_pdf_header_map(doc)
 
 
 def extract_pdf_raw_pages(
@@ -319,41 +315,27 @@ def extract_pdf_raw_pages(
     *,
     figure_scan: FigureScan | None = None,
     pages: Sequence[int] | None = None,
-    hdr_info: Any = None,
+    hdr_info: dict[int, str] | None = None,
 ) -> tuple[list[int], list[str], dict[str, Any]]:
     """抽取整篇或指定页码子集的原始页 Markdown、页码列表与 PDF 元数据。"""
-    pymupdf, pymupdf4llm = _import_pymupdf_pair()
-    page_list = list(pages) if pages is not None else None
+    pymupdf = _import_pymupdf()
     with pymupdf.open(str(pdf_path)) as doc:
         if figure_scan is not None and (figure_scan.figures or figure_scan.masked_lines):
             mask_figure_text(doc, figure_scan)
-        page_dicts = pymupdf4llm.to_markdown(
+        page_numbers, raw_page_texts, pdf_metadata = extract_pages_from_doc(
             doc,
-            pages=page_list,
+            pages=pages,
             hdr_info=hdr_info,
-            page_chunks=True,
-            page_separators=False,
-            ignore_alpha=True,
+            precomputed_tables=figure_scan.tables if figure_scan is not None else None,
+            table_checked_pages=(
+                figure_scan.table_checked_pages if figure_scan is not None else None
+            ),
         )
-
-    pdf_metadata: dict[str, Any] = {}
-    page_numbers: list[int] = []
-    raw_page_texts: list[str] = []
-    includes_first_page = page_list is None or (bool(page_list) and page_list[0] == 0)
-
-    for idx, page in enumerate(page_dicts):
-        meta = page.get("metadata", {}) if isinstance(page, dict) else {}
-        if includes_first_page and idx == 0 and isinstance(meta, dict):
-            # 取首页携带的 PDF 文档级元数据（title/author/page_count 等），剔除逐页字段。
-            pdf_metadata = {
-                k: v for k, v in meta.items() if k not in ("page", "file_path")
-            }
-        default_page = (page_list[idx] + 1) if page_list is not None else (idx + 1)
-        page_no = int(meta.get("page", default_page)) if isinstance(meta, dict) else default_page
-        raw_text = page.get("text", "") if isinstance(page, dict) else ""
-        page_numbers.append(page_no)
-        raw_page_texts.append(_normalize_newlines(raw_text))
-    return page_numbers, raw_page_texts, pdf_metadata
+    return (
+        page_numbers,
+        [_normalize_newlines(text) for text in raw_page_texts],
+        pdf_metadata,
+    )
 
 
 def build_pdf_artifact(
@@ -371,7 +353,7 @@ def build_pdf_artifact(
         page_spans=spans,
         pdf_metadata=pdf_metadata,
         converter=CONVERTER_NAME,
-        converter_version=installed_pymupdf4llm_version(),
+        converter_version=installed_pymupdf_version(),
         raw_pages=raw_page_texts,
         footnotes=footnotes,
         figures=list(figures) if figures is not None else [],
@@ -410,11 +392,10 @@ def build_single_page_artifact(text: str) -> MarkdownArtifact:
 
 
 __all__ = [
-    "PYMUPDF4LLM_PINNED_VERSION",
     "CONVERTER_NAME",
     "PageSpan",
     "MarkdownArtifact",
-    "installed_pymupdf4llm_version",
+    "installed_pymupdf_version",
     "post_clean_markdown_pages",
     "join_cleaned_markdown_pages",
     "clean_raw_pages",

@@ -3,8 +3,7 @@
 # 由应用内「偏好设置 › 组件」按需安装到数据目录的 extras/（P3）。
 
 aiosqlite                  # SQLite 事实源与分块仓储
-PyMuPDF>=1.24,<2.0         # PDF 原件处理；pymupdf4llm 的运行时依赖
-pymupdf4llm>=0.0.17,<0.1.0 # PDF → 干净 Markdown 清洗内核（pinned）
+PyMuPDF>=1.24,<2.0         # PDF 原件处理与 C 层文本/版面抽取内核
 aiohttp                    # 本地 HTTP 服务、外部 Embedding / LLM HTTP 客户端
 cryptography>=42           # 加密机密库（EncryptedSecretStore）
 platformdirs>=4,<5         # 三平台标准数据/日志目录

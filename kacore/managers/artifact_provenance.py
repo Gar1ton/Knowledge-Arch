@@ -13,8 +13,8 @@ if TYPE_CHECKING:
     from kacore.managers.markdown_extractor import MarkdownArtifact
 
 PROVENANCE_FILE = "provenance.json"
-# v5：升级分块切分机制（触发全量 re-chunking 与向量重建）。
-PROCESSING_VERSION = "cleaning-v5"
+# v6：升级为 PyMuPDF C 层原生抽取内核（触发旧文档重抽与向量重建，P39）。
+PROCESSING_VERSION = "cleaning-v6"
 
 
 def save_provenance(directory: Path, artifact: MarkdownArtifact) -> None:

@@ -22,7 +22,7 @@ interface UploadDocumentDialogProps {
   onClose: () => void;
 }
 
-// 与后端 IngestManager 的解析分支一致：PDF 走 pymupdf4llm，md / markdown / txt 按纯文本单页。
+// 与后端 IngestManager 的解析分支一致：PDF 走 PyMuPDF 原生抽取，md / markdown / txt 按纯文本单页。
 const UPLOAD_EXTENSIONS = [".pdf", ".md", ".markdown", ".txt"];
 
 function isUploadable(file: File): boolean {
