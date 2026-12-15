@@ -204,3 +204,52 @@ async def test_fallback_rerank_does_not_poison_raw_scores_and_retries():
     assert reranker.attempt == 2
     assert len(session.raw_scores) == 2
     assert [c.chunk_id for c in second] == ["c2", "c1"]  # 第 2 次重排生效
+
+
+@pytest.mark.asyncio
+async def test_global_rerank_normalization_prevents_noise_pool_from_stealing_slot():
+    from kacore.repository.reranker.base import ScoredChunk
+
+    class _MapReranker:
+        is_passthrough = False
+
+        def __init__(self, scores: dict[tuple[str, str], float]) -> None:
+            self._scores = scores
+
+        async def rerank(self, query, candidates):
+            return sorted(
+                [
+                    ScoredChunk(chunk=c, score=self._scores[(query, c.chunk_id)], fallback=False)
+                    for c in candidates
+                ],
+                key=lambda s: s.score,
+                reverse=True,
+            )
+
+    session = EvidenceSession()
+    session.absorb([
+        ("good", _outcome(chunk("g1", "d1"), chunk("g2", "d1"))),
+        ("noise", _outcome(chunk("n1", "d2"))),
+    ])
+    reranker = _MapReranker({
+        ("good", "g1"): 0.90,
+        ("good", "g2"): 0.85,
+        ("noise", "n1"): 0.05,
+    })
+    # 即使 rerank_weight=0.2，低相关 noise 池也不得靠池内拉满 1.0 抢走 g2 的槽位。
+    selected = await session.select(reranker, limit=2, weight=0.2)
+    assert [c.chunk_id for c in selected] == ["g1", "g2"]
+
+
+@pytest.mark.asyncio
+async def test_prioritize_recent_keeps_primary_and_newest_queries_first():
+    session = EvidenceSession()
+    session.absorb([
+        ("q0", _outcome(chunk("c0", "d0"))),
+        ("q1", _outcome(chunk("c1", "d1"))),
+        ("q2", _outcome(chunk("c2", "d2"))),
+    ])
+    selected = await session.select(
+        NoopReranker(), limit=2, weight=0, prioritize_recent=True
+    )
+    assert [c.chunk_id for c in selected] == ["c0", "c2"]

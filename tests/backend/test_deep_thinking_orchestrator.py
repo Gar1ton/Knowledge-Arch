@@ -1050,3 +1050,100 @@ async def test_verify_rounds_recorded_in_evidence_trace():
     res_off = await orch_off.run("papers", "综述")
     assert "verify_rounds" not in res_off.evidence_trace
     assert res_off.evidence_trace["rerank_fallbacks"] == 0
+
+
+@pytest.mark.asyncio
+async def test_late_round_and_verify_recheck_not_starved_past_12_queries():
+    """Phase 2：历史 query 数超过 deep_keep(12) 时，第 4 轮与校验补检的新块仍能进入 evidence。"""
+    plan_4 = (
+        '{"checklist":[{"id":"c1","text":"A","critical":false}],'
+        '"sub_queries":["r1q1","r1q2","r1q3","r1q4"]}'
+    )
+
+    def _sea(queries: list[str], *, suff: bool = False) -> str:
+        qs = ",".join(f'{{"query":"{q}","type":"keyword"}}' for q in queries)
+        return (
+            f'{{"satisfied_ids":[],"gaps":["gap"],"conflicting_chunk_ids":[],'
+            f'"sufficient":{str(suff).lower()},"next_sub_queries":[{qs}]}}'
+        )
+
+    class _PerQueryRetrieval:
+        def __init__(self) -> None:
+            self.idx = 0
+
+        async def prefetch_query_embeddings(self, queries):
+            return None
+
+        async def retrieve_with_outcome(self, collection, query, top_k, scope=None):
+            if query == "verify_hit_q":
+                return _outcome([_doc_chunk("late_verify_hit", "doc_late")])
+            if query == "r4q4":
+                return _outcome([_doc_chunk("late_r4_hit", "doc_r4")])
+            self.idx += 1
+            return _outcome([_doc_chunk(f"c{self.idx}", f"d{self.idx}")])
+
+        async def document_labels(self, doc_ids):
+            return {d: d for d in doc_ids if d}
+
+    responses = [
+        plan_4,
+        _sea(["r2q1", "r2q2", "r2q3", "r2q4"]),
+        _sea(["r3q1", "r3q2", "r3q3", "r3q4"]),
+        _sea(["r4q1", "r4q2", "r4q3", "r4q4"]),
+        _sea([], suff=True),
+        "draft1 [1]",
+        '{"supported":false,"complete":false,"info_gaps":["verify_hit_q"]}',
+        "draft2 [1]",
+        VERIFY_OK,
+    ]
+    orch = DeepThinkingOrchestrator(
+        retrieval_orchestrator=_PerQueryRetrieval(),
+        reranker=NoopReranker(),
+        llm_adapter=ScriptedLLM(responses),
+        dt_config=DeepThinkingConfig(
+            max_rounds=4,
+            max_sub_queries=4,
+            wide_top_k=5,
+            deep_keep=4,
+            max_final_evidence=4,
+            verify_enabled=True,
+            max_verify_rounds=1,
+            json_max_retries=1,
+        ),
+    )
+    result = await orch.run("papers", "q0")
+    final_ids = {c.chunk_id for c in result.evidence}
+    assert "late_verify_hit" in final_ids
+    assert "late_r4_hit" in result.evidence_trace["seen_chunk_ids"]
+
+
+@pytest.mark.asyncio
+async def test_sea_supported_and_requested_reads_prioritized_in_final():
+    """Phase 2：SEA 确认 supported 的支撑块与 requested_reads 在收尾阶段优先保留。"""
+    chunks = [_doc_chunk(f"c{i}", f"d{i}") for i in range(6)]
+    retrieval = SequenceRetrieval([
+        _outcome([chunks[0]]),
+        _outcome([chunks[1], chunks[2], chunks[3], chunks[4], chunks[5]]),
+    ])
+    sea_with_support_and_action = (
+        '{"coverage":[{"checklist_id":"c1","status":"supported",'
+        '"supporting_chunk_ids":["c5"]}],"satisfied_ids":["c1"],"gaps":[],'
+        '"conflicting_chunk_ids":[],"sufficient":true,'
+        '"actions":[{"kind":"expand_after","source_id":"c4","reason":"need tail"}]}'
+    )
+    orch = DeepThinkingOrchestrator(
+        retrieval_orchestrator=retrieval,
+        reranker=NoopReranker(),
+        llm_adapter=ScriptedLLM([PLAN_1ITEM, sea_with_support_and_action]),
+        dt_config=DeepThinkingConfig(
+            max_rounds=1,
+            max_sub_queries=2,
+            wide_top_k=10,
+            deep_keep=10,
+            max_final_evidence=2,
+            verify_enabled=False,
+        ),
+    )
+    result = await orch.run("papers", "q0")
+    final_ids = {c.chunk_id for c in result.evidence}
+    assert final_ids == {"c4", "c5"}

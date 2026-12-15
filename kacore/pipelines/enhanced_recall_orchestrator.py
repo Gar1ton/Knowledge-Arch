@@ -220,7 +220,7 @@ class EnhancedRecallOrchestrator:
         # 否则返回的答案与证据错位。v1.1.0 起 [n] 会被改写成含作者姓名的 Harvard 短引，
         # 错位不再只是「点错来源卡片」，而是正文明文把 A 的结论归给 B。
         first_round_evidence, first_round_kept_ids = evidence, kept_ids
-        evidence, kept_ids = await self._rank_pool(query_outcomes)
+        evidence, kept_ids = await self._rank_pool(query_outcomes, prioritize_recent=True)
         _progress("enhanced_resynthesize", 88, live_detail("finalize", checklist, trace))
         answer = synth.answer
         # 默认沿用首轮已知的充分性判定；只有纠偏轮成功产出新 verdict 才覆盖——绝不能把
@@ -295,7 +295,10 @@ class EnhancedRecallOrchestrator:
         )
 
     async def _rank_pool(
-        self, query_outcomes: list[tuple[str, RetrievalOutcome]]
+        self,
+        query_outcomes: list[tuple[str, RetrievalOutcome]],
+        *,
+        prioritize_recent: bool = False,
     ) -> tuple[list[DocumentChunk], list[str]]:
         """合并各 query 候选池：anchor pinned 前置无条件保留，非 pinned 经
         rank_candidates（rrf×cross-encoder 混合）+ adaptive_cutoff，总量截 max_final_evidence。
@@ -308,6 +311,7 @@ class EnhancedRecallOrchestrator:
                 self._reranker, limit=self._cfg.max_final_evidence,
                 weight=self._cfg.rerank_weight,
                 pinned=set(session.requested_reads),
+                prioritize_recent=prioritize_recent,
             )
             store = getattr(self._retrieval, "_source_store", None)
             if store is not None:

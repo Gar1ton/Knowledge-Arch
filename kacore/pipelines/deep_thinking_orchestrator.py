@@ -271,8 +271,13 @@ class DeepThinkingOrchestrator:
 
         # 阶段3：循环后一次性过滤非 pinned 的 conflicting；只有无证据才硬降级。
         _progress("deep_finalize", 90, live_detail("finalize", checklist, trace))
+        supported_ids = self._supported_chunk_ids(checklist)
         final = await self._select_final(
-            evidence, pinned_ids, conflicting_ids, self._cfg.max_final_evidence
+            evidence,
+            pinned_ids,
+            conflicting_ids,
+            self._cfg.max_final_evidence,
+            supported_ids=supported_ids,
         )
         if not final:
             return self._degraded(
@@ -312,6 +317,7 @@ class DeepThinkingOrchestrator:
                     conflicting_ids,
                     est_tokens,
                     labels_cache,
+                    supported_ids=supported_ids,
                 )
                 verify_missing = self._merge_missing(hard_notes, v_hard)
                 verify_notes = self._merge_missing(soft_gaps, v_soft)
@@ -378,6 +384,15 @@ class DeepThinkingOrchestrator:
             if item and item not in merged:
                 merged.append(item)
         return merged
+
+    @staticmethod
+    def _supported_chunk_ids(checklist: Checklist) -> set[str]:
+        return {
+            cid
+            for item in checklist.items
+            if item.status == "supported"
+            for cid in item.supporting_chunk_ids
+        }
 
     @staticmethod
     def _has_unmet_critical(checklist: Checklist) -> bool:
@@ -532,9 +547,14 @@ class DeepThinkingOrchestrator:
                         evidence.setdefault(
                             chunk.chunk_id, EvidenceItem(chunk, "structural_anchor")
                         )
+            # 仅从本轮新增查询池选出新增候选并入 evidence，避免后续轮次被前几轮的 12+ 个旧查询饿死。
+            round_queries = [q for q, _ in query_outcomes]
             selected = await session.select(
-                self._reranker, limit=self._cfg.deep_keep,
-                weight=self._cfg.rerank_weight, pinned=pinned_ids,
+                self._reranker,
+                limit=self._cfg.deep_keep,
+                weight=self._cfg.rerank_weight,
+                pinned=pinned_ids,
+                queries=round_queries,
             )
             store = getattr(self._retrieval, "_source_store", None)
             if store is not None:
@@ -569,15 +589,27 @@ class DeepThinkingOrchestrator:
         return list(anchor_ids) + [sc.chunk.chunk_id for sc in kept]
 
     async def _select_final(
-        self, evidence: dict[str, EvidenceItem], pinned: set[str],
-        conflicting: set[str], limit: int,
+        self,
+        evidence: dict[str, EvidenceItem],
+        pinned: set[str],
+        conflicting: set[str],
+        limit: int,
+        supported_ids: set[str] | None = None,
     ) -> list[DocumentChunk]:
         session = current_evidence_session.get()
         if session is None:
             return select_final_evidence(evidence, pinned, conflicting, limit)
+        effective_pinned = set(pinned) | set(session.requested_reads)
+        eligible = set(evidence) - (conflicting - effective_pinned)
+        preferred = (supported_ids or set()) & eligible
         selected = await session.select(
-            self._reranker, limit=limit, weight=self._cfg.rerank_weight,
-            eligible=set(evidence) - (conflicting - pinned), pinned=pinned,
+            self._reranker,
+            limit=limit,
+            weight=self._cfg.rerank_weight,
+            eligible=eligible,
+            pinned=effective_pinned,
+            preferred=preferred,
+            prioritize_recent=True,
         )
         store = getattr(self._retrieval, "_source_store", None)
         return await session.expand(selected, store, limit=limit) if store else selected
@@ -595,6 +627,7 @@ class DeepThinkingOrchestrator:
         conflicting_ids: set[str],
         est_tokens: int,
         labels_cache: dict[str, str] | None = None,
+        supported_ids: set[str] | None = None,
     ) -> tuple[str | None, str, bool, list[str], list[str], list[DocumentChunk], int]:
         """合成 draft → 校验 → 不合格则用软项当 gap 补检再合成，受 max_verify_rounds 限。
 
@@ -725,7 +758,11 @@ class DeepThinkingOrchestrator:
                 include_baseline=None,
             )
             final = await self._select_final(
-                evidence, pinned_ids, conflicting_ids, self._cfg.max_final_evidence
+                evidence,
+                pinned_ids,
+                conflicting_ids,
+                self._cfg.max_final_evidence,
+                supported_ids=supported_ids,
             )
         if best is not None:
             return (*best, est_tokens)
