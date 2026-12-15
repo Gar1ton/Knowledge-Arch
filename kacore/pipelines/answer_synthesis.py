@@ -266,6 +266,58 @@ def source_tag(doc_id: str, source_labels: dict[str, str] | None, lang: PromptLa
     return f"（来源：{label}）" if lang == "zh" else f" (Source: {label})"
 
 
+def chunk_section_label(chunk: DocumentChunk, doc_label: str = "") -> str:
+    """提取 chunk 的非冗余章节路径（跳过 front_matter 与与文档标题重复的首节）。"""
+    raw_path = chunk.metadata.get("section_path")
+    if not isinstance(raw_path, (list, tuple)):
+        return ""
+    doc_title = doc_label.split(" (", 1)[0].strip().casefold() if doc_label else ""
+    parts: list[str] = []
+    for entry in raw_path:
+        text = str(entry).strip()
+        if not text:
+            continue
+        low = text.casefold()
+        if low == "front_matter" or (doc_title and low == doc_title):
+            continue
+        if text not in parts:
+            parts.append(text)
+    return " > ".join(parts)
+
+
+def source_context_tag(
+    chunk: DocumentChunk, source_labels: dict[str, str] | None, lang: PromptLang
+) -> str:
+    """拼装证据来源与章节路径前缀；无章节路径时与 `source_tag` 完全同形。"""
+    label = source_labels.get(chunk.doc_id, "") if source_labels else ""
+    section = chunk_section_label(chunk, label)
+    if not section:
+        return source_tag(chunk.doc_id, source_labels, lang)
+    if label:
+        return (
+            f"（来源：{label}｜节：{section}）"
+            if lang == "zh"
+            else f" (Source: {label} | Section: {section})"
+        )
+    return f"（节：{section}）" if lang == "zh" else f" (Section: {section})"
+
+
+def rerank_passage_text(chunk: DocumentChunk, doc_label: str = "") -> str:
+    """为重排器构造带文档标题与章节路径的临时文本视图（不修改 canonical chunk.text）。"""
+    section = chunk_section_label(chunk, doc_label)
+    parts: list[str] = []
+    if doc_label:
+        doc_title = doc_label.split(" (", 1)[0].strip()
+        head = chunk.text[:120].casefold()
+        if not doc_title or doc_title.casefold() not in head:
+            parts.append(doc_label)
+    if section:
+        parts.append(section)
+    if not parts:
+        return chunk.text
+    return f"[{' | '.join(parts)}]\n{chunk.text}"
+
+
 async def synthesize_answer(
     llm: LLMAdapter,
     question: str,
@@ -289,7 +341,7 @@ async def synthesize_answer(
     base = _SYNTH_SYSTEM_DEEP if style == "deep" else _SYNTH_SYSTEM_BASE
     system = base[lang] + lang_instruction(answer_language, lang)
     context = "\n\n---\n\n".join(
-        f"[{i + 1}]{source_tag(chunk.doc_id, source_labels, lang)} {evidence_text(chunk)}"
+        f"[{i + 1}]{source_context_tag(chunk, source_labels, lang)} {evidence_text(chunk)}"
         for i, chunk in enumerate(evidence)
     )
     user = context_prompt(lang, context, question)
@@ -330,9 +382,12 @@ async def synthesize_from_document(
 
 
 __all__ = [
+    "chunk_section_label",
     "context_prompt",
     "lang_instruction",
     "rag_rules",
+    "rerank_passage_text",
+    "source_context_tag",
     "source_tag",
     "synthesize_answer",
     "synthesize_from_document",

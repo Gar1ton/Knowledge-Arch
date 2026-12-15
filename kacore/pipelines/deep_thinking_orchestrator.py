@@ -190,6 +190,7 @@ class DeepThinkingOrchestrator:
                 evidence,
                 pinned_ids,
                 include_baseline=baseline_outcome if rnd == 1 else None,
+                labels_cache=labels_cache,
             )
 
             # 2f SEA。每条证据标注来源文档，防跨文档知识串线。
@@ -278,6 +279,7 @@ class DeepThinkingOrchestrator:
             conflicting_ids,
             self._cfg.max_final_evidence,
             supported_ids=supported_ids,
+            labels_cache=labels_cache,
         )
         if not final:
             return self._degraded(
@@ -499,6 +501,7 @@ class DeepThinkingOrchestrator:
         pinned_ids: set[str],
         *,
         include_baseline: RetrievalOutcome | None,
+        labels_cache: dict[str, str] | None = None,
     ) -> list[str]:
         """一轮检索：sub_queries 检索 → pinned 结构保护 → per-aspect 排序+cutoff → 累积进 evidence。
 
@@ -549,12 +552,15 @@ class DeepThinkingOrchestrator:
                         )
             # 仅从本轮新增查询池选出新增候选并入 evidence，避免后续轮次被前几轮的 12+ 个旧查询饿死。
             round_queries = [q for q, _ in query_outcomes]
+            cache = labels_cache if labels_cache is not None else {}
+            doc_labels = await self._labels((c.doc_id for c in session.chunks.values()), cache)
             selected = await session.select(
                 self._reranker,
                 limit=self._cfg.deep_keep,
                 weight=self._cfg.rerank_weight,
                 pinned=pinned_ids,
                 queries=round_queries,
+                doc_labels=doc_labels,
             )
             store = getattr(self._retrieval, "_source_store", None)
             if store is not None:
@@ -595,6 +601,7 @@ class DeepThinkingOrchestrator:
         conflicting: set[str],
         limit: int,
         supported_ids: set[str] | None = None,
+        labels_cache: dict[str, str] | None = None,
     ) -> list[DocumentChunk]:
         session = current_evidence_session.get()
         if session is None:
@@ -602,6 +609,8 @@ class DeepThinkingOrchestrator:
         effective_pinned = set(pinned) | set(session.requested_reads)
         eligible = set(evidence) - (conflicting - effective_pinned)
         preferred = (supported_ids or set()) & eligible
+        cache = labels_cache if labels_cache is not None else {}
+        doc_labels = await self._labels((c.doc_id for c in session.chunks.values()), cache)
         selected = await session.select(
             self._reranker,
             limit=limit,
@@ -610,6 +619,7 @@ class DeepThinkingOrchestrator:
             pinned=effective_pinned,
             preferred=preferred,
             prioritize_recent=True,
+            doc_labels=doc_labels,
         )
         store = getattr(self._retrieval, "_source_store", None)
         return await session.expand(selected, store, limit=limit) if store else selected
@@ -756,6 +766,7 @@ class DeepThinkingOrchestrator:
                 evidence,
                 pinned_ids,
                 include_baseline=None,
+                labels_cache=cache,
             )
             final = await self._select_final(
                 evidence,
@@ -763,6 +774,7 @@ class DeepThinkingOrchestrator:
                 conflicting_ids,
                 self._cfg.max_final_evidence,
                 supported_ids=supported_ids,
+                labels_cache=cache,
             )
         if best is not None:
             return (*best, est_tokens)

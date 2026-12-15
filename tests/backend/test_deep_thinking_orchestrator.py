@@ -1147,3 +1147,26 @@ async def test_sea_supported_and_requested_reads_prioritized_in_final():
     result = await orch.run("papers", "q0")
     final_ids = {c.chunk_id for c in result.evidence}
     assert final_ids == {"c4", "c5"}
+
+
+@pytest.mark.asyncio
+async def test_section_path_included_in_sea_and_verify_prompts():
+    """Phase 3：chunk 含 section_path 时，SEA 与 VERIFY 提示词均携带节路径而不改原文。"""
+    chunk_sec = DocumentChunk(
+        "c1", "doc1", 2, "Some body text.", "h1",
+        {"section_path": ["doc1", "Methods", "Ablation"]},
+    )
+    llm = ScriptedLLM([PLAN_1ITEM, SEA_SUFFICIENT, "answer [1]", VERIFY_OK])
+    orch = DeepThinkingOrchestrator(
+        retrieval_orchestrator=MockRetrieval(_outcome([chunk_sec])),
+        reranker=NoopReranker(),
+        llm_adapter=llm,
+        dt_config=DeepThinkingConfig(
+            max_rounds=1, max_sub_queries=2, wide_top_k=5, json_max_retries=1, verify_enabled=True
+        ),
+    )
+    await orch.run("papers", "Question", answer_language="en")
+    sea_prompt = llm.prompts[1]
+    verify_prompt = llm.prompts[3]
+    assert "Section: Methods > Ablation" in sea_prompt
+    assert "Section: Methods > Ablation" in verify_prompt

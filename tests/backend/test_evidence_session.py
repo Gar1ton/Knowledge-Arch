@@ -253,3 +253,35 @@ async def test_prioritize_recent_keeps_primary_and_newest_queries_first():
         NoopReranker(), limit=2, weight=0, prioritize_recent=True
     )
     assert [c.chunk_id for c in selected] == ["c0", "c2"]
+
+
+@pytest.mark.asyncio
+async def test_rerank_receives_doc_label_and_section_path_without_mutating_chunk():
+    from kacore.repository.reranker.base import ScoredChunk
+
+    seen_texts: list[str] = []
+
+    class _InspectReranker:
+        is_passthrough = False
+
+        async def rerank(self, query, candidates):
+            seen_texts.extend(c.text for c in candidates)
+            return [ScoredChunk(chunk=c, score=1.0, fallback=False) for c in candidates]
+
+    c = DocumentChunk(
+        "c1", "d1", 2, "Endowment was £559.8 million.", "orig-hash",
+        {"revision_id": "r1", "section_path": ["University of Edinburgh", "Finances"]},
+    )
+    session = EvidenceSession()
+    session.absorb([("endowment", _outcome(c))])
+    selected = await session.select(
+        _InspectReranker(),
+        limit=1,
+        weight=0.5,
+        doc_labels={"d1": "University of Edinburgh (Wikipedia, 2024)"},
+    )
+    assert seen_texts == [
+        "[University of Edinburgh (Wikipedia, 2024) | Finances]\nEndowment was £559.8 million."
+    ]
+    assert selected[0].text == "Endowment was £559.8 million."
+    assert selected[0].content_hash == "orig-hash"
