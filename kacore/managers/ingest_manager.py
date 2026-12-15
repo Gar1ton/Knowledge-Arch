@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import secrets
 import shutil
 import warnings
@@ -105,6 +106,13 @@ def _is_pdf_file(path: Path) -> bool:
             return _PDF_MAGIC in fh.read(_PDF_MAGIC_WINDOW)
     except OSError:
         return False
+
+
+def _write_text_atomic(path: Path, text: str) -> None:
+    """先写临时文件再整体替换：读操作不取处理锁（P38），不能让它读到写了一半的制品。"""
+    temporary = path.with_name(f"{path.name}.tmp")
+    temporary.write_text(text, encoding="utf-8")
+    os.replace(temporary, path)
 
 
 def _artifact_meta(artifact: MarkdownArtifact) -> dict[str, Any]:
@@ -292,13 +300,14 @@ class IngestManager(BaseIngestManager):
 
             # 2) 落盘 clean.md / pages.json / meta.json
             await complete_thread_call(save_provenance, bundle_dir, artifact)
-            (bundle_dir / _ARTIFACT_MD).write_text(artifact.clean_markdown, encoding="utf-8")
+            _write_text_atomic(bundle_dir / _ARTIFACT_MD, artifact.clean_markdown)
             pages_payload = [
                 {"page": s.page, "markdown_start_char": s.start, "markdown_end_char": s.end}
                 for s in artifact.page_spans
             ]
-            (bundle_dir / _ARTIFACT_PAGES).write_text(
-                json.dumps(pages_payload, ensure_ascii=False, indent=2), encoding="utf-8"
+            _write_text_atomic(
+                bundle_dir / _ARTIFACT_PAGES,
+                json.dumps(pages_payload, ensure_ascii=False, indent=2),
             )
             meta_payload = {
                 "document_id": document_id,
@@ -314,8 +323,8 @@ class IngestManager(BaseIngestManager):
             }
             if meta_extra:
                 meta_payload.update(meta_extra)
-            (bundle_dir / _ARTIFACT_META).write_text(
-                json.dumps(meta_payload, ensure_ascii=False, indent=2), encoding="utf-8"
+            _write_text_atomic(
+                bundle_dir / _ARTIFACT_META, json.dumps(meta_payload, ensure_ascii=False, indent=2)
             )
 
             # 3) clean.md 上的字符区间分块（offset 不变量）+ 图块
@@ -417,15 +426,14 @@ class IngestManager(BaseIngestManager):
         doc.needs_reindex = True
         doc.local_meta = {**doc.local_meta, "processing_pending": True}
         await self._source_store.update_document(doc)
-        clean_path.write_text(artifact.clean_markdown, encoding="utf-8")
+        _write_text_atomic(clean_path, artifact.clean_markdown)
         if pages_path is not None:
             pages_payload = [
                 {"page": s.page, "markdown_start_char": s.start, "markdown_end_char": s.end}
                 for s in artifact.page_spans
             ]
-            pages_path.write_text(
-                json.dumps(pages_payload, ensure_ascii=False, indent=2),
-                encoding="utf-8",
+            _write_text_atomic(
+                pages_path, json.dumps(pages_payload, ensure_ascii=False, indent=2)
             )
 
         chunks = await asyncio.to_thread(
@@ -490,13 +498,13 @@ class IngestManager(BaseIngestManager):
         bundle_dir = self._library_dir / doc_id
         bundle_dir.mkdir(parents=True, exist_ok=True)
         await complete_thread_call(save_provenance, bundle_dir, artifact)
-        (bundle_dir / _ARTIFACT_MD).write_text(artifact.clean_markdown, encoding="utf-8")
+        _write_text_atomic(bundle_dir / _ARTIFACT_MD, artifact.clean_markdown)
         pages_payload = [
             {"page": s.page, "markdown_start_char": s.start, "markdown_end_char": s.end}
             for s in artifact.page_spans
         ]
-        (bundle_dir / _ARTIFACT_PAGES).write_text(
-            json.dumps(pages_payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        _write_text_atomic(
+            bundle_dir / _ARTIFACT_PAGES, json.dumps(pages_payload, ensure_ascii=False, indent=2)
         )
 
         # 重新分块并替换 SQLite 中的 chunks（含图块）。

@@ -977,13 +977,14 @@ class KnowledgeRepositoryApi(
         """取单个文档；不存在返回 None。"""
         return await self._source_store.get_document(doc_id)
 
-    @serialized_processing
     async def list_document_chunks(self, doc_id: str) -> list[DocumentChunk]:
-        """列出单个文档的本地文本分块，供管理端展示摘要统计。"""
-        chunks = await self._source_store.list_chunks(doc_id)
-        return await self._ensure_document_chunks_current(doc_id, chunks)
+        """列出单个文档的本地文本分块，供管理端展示摘要统计。
 
-    @serialized_processing
+        只读、不取处理锁（P38）：导入或重建持锁期间照常可读。旧分块不在读时重切——
+        启动时 `mark_stale_processing_documents_needs_reindex` 已把它们排进重建，重建时重切。
+        """
+        return await self._source_store.list_chunks(doc_id)
+
     async def get_document_markdown_content(self, doc_id: str) -> str | None:
         """读取文档制品包中的 clean.md；文档不存在返回 None。"""
         doc = await self._source_store.get_document(doc_id)
@@ -997,7 +998,6 @@ class KnowledgeRepositoryApi(
             raise FileNotFoundError(f"Markdown artifact not found for {doc_id}: {rel_path}")
         return await asyncio.to_thread(artifact_path.read_text, encoding="utf-8")
 
-    @serialized_processing
     async def get_document_footnotes(self, doc_id: str) -> list[dict[str, Any]] | None:
         """显式读取所有脚注（含无正文页面）；不触发重建，找不到文档返回 None。"""
         from dataclasses import asdict
@@ -1015,7 +1015,6 @@ class KnowledgeRepositoryApi(
         _, notes = await asyncio.to_thread(load_provenance, path.parent)
         return [asdict(note) for note in notes]
 
-    @serialized_processing
     async def _load_fulltext_document(self, doc_id: str) -> tuple[SourceDocument, str]:
         """读出文档实体与整篇 clean.md；任一环节缺失统一转成可分类的领域异常。
 
@@ -1066,7 +1065,6 @@ class KnowledgeRepositoryApi(
             estimated_tokens=_est_context_tokens(content[:requested_chars]),
         )
 
-    @serialized_processing
     async def get_document_markdown_page(
         self,
         doc_id: str,
@@ -1377,8 +1375,7 @@ class KnowledgeRepositoryApi(
     async def count_document_chunks(self, doc_id: str) -> int:
         """文档当前落盘的分块数；只读、不取处理锁、不触发旧分块重切（供文档列表）。
 
-        列表若走 `list_document_chunks`（持 `serialized_processing`），向量重建或同步摄入持锁期间
-        整个列表请求会排队到前端超时；旧分块的重切留到打开文档或重建清洗时再做。
+        旧分块的重切只在重建清洗时做（读操作一律不取处理锁，见 P38）。
         """
         return len(await self._source_store.list_chunks(doc_id))
 
@@ -1860,17 +1857,14 @@ class KnowledgeRepositoryApi(
             "full_text_used": False,
         }
 
-    @serialized_processing
     async def get_chunk_context(
         self, doc_id: str, chunk_id: str, window: int = 2
     ) -> dict:
         """返回指定 chunk 及其前后 window 个相邻 chunk（按 ordinal 排序）。
 
-        与 `list_document_chunks()` 保持一致：读到旧 schema 的 chunk 时自动重切一次并
-        持久化（`chunk_needs_rebuild` 判据 + `replace_chunks` 落盘），此后同一文档的
-        chunks 已是新 schema，后续调用不会重复重切。
+        与 `list_document_chunks()` 一致：只读、不取处理锁、不在读时重切旧分块（P38）。
         """
-        all_chunks = await self._ensure_document_chunks_current(doc_id)
+        all_chunks = await self._source_store.list_chunks(doc_id)
         all_chunks.sort(key=lambda c: c.ordinal)
         matched_idx = next(
             (i for i, c in enumerate(all_chunks) if c.chunk_id == chunk_id), None

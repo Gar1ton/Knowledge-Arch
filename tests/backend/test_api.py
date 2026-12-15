@@ -66,128 +66,52 @@ async def test_get_document() -> None:
     assert await api.get_document("missing") is None
 
 
-async def test_list_document_chunks_rebuilds_legacy_preview_chunks() -> None:
+async def test_reads_neither_wait_for_the_processing_lock_nor_rechunk(tmp_path) -> None:
+    """P38：导入 / 重建持处理锁期间，读正文、分块、引用上下文照常立即返回，也不在读时重切旧分块
+    （旧分块由启动时 `mark_stale_processing_documents_needs_reindex` 排进重建）。"""
     store = InMemorySourceDocumentStore()
+    bundle = tmp_path / "doc-preview"
+    bundle.mkdir()
+    (bundle / "clean.md").write_text("legacy text", encoding="utf-8")
     doc = _doc("doc-preview", "papers")
+    doc.file_path = str(bundle / "original.pdf")
+    doc.markdown_rel_path = "clean.md"
     await store.add_document(doc)
-    await store.replace_chunks(
-        "doc-preview",
-        [DocumentChunk("doc-preview-0001", "doc-preview", 0, "legacy text", "old")],
-    )
+    legacy = [DocumentChunk("doc-preview-0001", "doc-preview", 0, "legacy text", "old")]
+    await store.replace_chunks("doc-preview", legacy)
 
-    class FakeIngestManager:
-        calls = 0
-
+    class NoRechunk:
         @staticmethod
-        def chunk_needs_rebuild(
-            document_id: str,
-            chunks: list[DocumentChunk],
-            local_meta: dict | None = None,
-        ) -> bool:
-            del document_id, local_meta
-            return any(
-                chunk.metadata.get("chunk_schema") != "clean_md_structural_v3"
-                for chunk in chunks
-            )
+        def chunk_needs_rebuild(*_args, **_kwargs) -> bool:
+            return True
 
         async def rebuild_document_chunks_from_artifact(self, document_id: str) -> int:
-            self.calls += 1
-            rebuilt = [
-                DocumentChunk(
-                    f"{document_id}_c0000",
-                    document_id,
-                    0,
-                    "current structural chunk",
-                    "new",
-                    metadata={
-                        "chunk_schema": "clean_md_structural_v3",
-                        "start_char": 0,
-                        "end_char": 24,
-                    },
-                )
-            ]
-            await store.replace_chunks(document_id, rebuilt)
-            current = await store.get_document(document_id)
-            assert current is not None
-            current.needs_reindex = True
-            await store.update_document(current)
-            return len(rebuilt)
+            raise AssertionError("reads must not rechunk")
 
-    ingest = FakeIngestManager()
-    api = KnowledgeRepositoryApi(
-        source_store=store,
-        ingest_manager=ingest,  # type: ignore[arg-type]
-    )
+    api = KnowledgeRepositoryApi(source_store=store, ingest_manager=NoRechunk())  # type: ignore[arg-type]
+    api._library_dir = tmp_path
+    holder_ready = asyncio.Event()
+    release = asyncio.Event()
 
-    chunks = await api.list_document_chunks("doc-preview")
-    context = await api.get_chunk_context("doc-preview", "doc-preview_c0000")
-    rebuilt_doc = await store.get_document("doc-preview")
+    async def hold_lock() -> None:
+        async with api._processing_lock:
+            holder_ready.set()
+            await release.wait()
 
-    assert ingest.calls == 1
-    assert [chunk.chunk_id for chunk in chunks] == ["doc-preview_c0000"]
-    assert chunks[0].metadata["chunk_schema"] == "clean_md_structural_v3"
-    assert context["matched_chunk_id"] == "doc-preview_c0000"
-    assert rebuilt_doc is not None and rebuilt_doc.needs_reindex is True
-
-
-async def test_get_chunk_context_alone_rebuilds_legacy_chunks_once() -> None:
-    """get_chunk_context 必须和 list_document_chunks 一样自动重切旧 schema 的 chunk
-    （两个读入口行为保持一致），且只重切一次——不是每次进入都重切一遍。"""
-    store = InMemorySourceDocumentStore()
-    doc = _doc("doc-preview", "papers")
-    await store.add_document(doc)
-    await store.replace_chunks(
-        "doc-preview",
-        [DocumentChunk("doc-preview-0001", "doc-preview", 0, "legacy text", "old")],
-    )
-
-    class FakeIngestManager:
-        calls = 0
-
-        @staticmethod
-        def chunk_needs_rebuild(
-            document_id: str,
-            chunks: list[DocumentChunk],
-            local_meta: dict | None = None,
-        ) -> bool:
-            del document_id, local_meta
-            return any(
-                chunk.metadata.get("chunk_schema") != "clean_md_structural_v3"
-                for chunk in chunks
-            )
-
-        async def rebuild_document_chunks_from_artifact(self, document_id: str) -> int:
-            self.calls += 1
-            rebuilt = [
-                DocumentChunk(
-                    f"{document_id}_c0000",
-                    document_id,
-                    0,
-                    "current structural chunk",
-                    "new",
-                    metadata={
-                        "chunk_schema": "clean_md_structural_v3",
-                        "start_char": 0,
-                        "end_char": 24,
-                    },
-                )
-            ]
-            await store.replace_chunks(document_id, rebuilt)
-            return len(rebuilt)
-
-    ingest = FakeIngestManager()
-    api = KnowledgeRepositoryApi(
-        source_store=store,
-        ingest_manager=ingest,  # type: ignore[arg-type]
-    )
-
-    # 直接调 get_chunk_context（不先调 list_document_chunks），它自己就必须触发重切。
-    first = await api.get_chunk_context("doc-preview", "doc-preview_c0000")
-    second = await api.get_chunk_context("doc-preview", "doc-preview_c0000")
-
-    assert ingest.calls == 1  # 第二次调用命中已重切且已落盘的 chunk，不再重切
-    assert first["matched_chunk_id"] == "doc-preview_c0000"
-    assert second["matched_chunk_id"] == "doc-preview_c0000"
+    holder = asyncio.create_task(hold_lock())
+    await holder_ready.wait()
+    try:
+        chunks = await asyncio.wait_for(api.list_document_chunks("doc-preview"), 1)
+        context = await asyncio.wait_for(
+            api.get_chunk_context("doc-preview", "doc-preview-0001"), 1
+        )
+        text = await asyncio.wait_for(api.get_document_markdown_content("doc-preview"), 1)
+    finally:
+        release.set()
+        await holder
+    assert [c.chunk_id for c in chunks] == ["doc-preview-0001"]
+    assert context["matched_chunk_id"] == "doc-preview-0001"
+    assert text == "legacy text"
 
 
 async def test_document_and_collection_notes_are_zotero_shaped() -> None:
