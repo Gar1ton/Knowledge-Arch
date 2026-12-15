@@ -321,14 +321,15 @@ class EnhancedRecallOrchestrator:
             session.absorb(query_outcomes[len(session.outcomes):])
             cache = labels_cache if labels_cache is not None else {}
             doc_labels = await self._labels((c.doc_id for c in session.chunks.values()), cache)
+            store = getattr(self._retrieval, "_source_store", None)
             final = await session.select(
                 self._reranker, limit=self._cfg.max_final_evidence,
                 weight=self._cfg.rerank_weight,
                 pinned=set(session.requested_reads),
                 prioritize_recent=prioritize_recent,
                 doc_labels=doc_labels,
+                source_store=store,
             )
-            store = getattr(self._retrieval, "_source_store", None)
             if store is not None:
                 final = await session.expand(final, store, limit=self._cfg.max_final_evidence)
             return final, [c.chunk_id for c in final]

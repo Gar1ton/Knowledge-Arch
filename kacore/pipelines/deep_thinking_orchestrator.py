@@ -582,6 +582,7 @@ class DeepThinkingOrchestrator:
             round_queries = [q for q, _ in query_outcomes]
             cache = labels_cache if labels_cache is not None else {}
             doc_labels = await self._labels((c.doc_id for c in session.chunks.values()), cache)
+            store = getattr(self._retrieval, "_source_store", None)
             selected = await session.select(
                 self._reranker,
                 limit=self._cfg.deep_keep,
@@ -589,8 +590,8 @@ class DeepThinkingOrchestrator:
                 pinned=pinned_ids,
                 queries=round_queries,
                 doc_labels=doc_labels,
+                source_store=store,
             )
-            store = getattr(self._retrieval, "_source_store", None)
             if store is not None:
                 selected = await session.expand(selected, store, limit=self._cfg.deep_keep)
             for chunk in selected:
@@ -639,6 +640,7 @@ class DeepThinkingOrchestrator:
         preferred = (supported_ids or set()) & eligible
         cache = labels_cache if labels_cache is not None else {}
         doc_labels = await self._labels((c.doc_id for c in session.chunks.values()), cache)
+        store = getattr(self._retrieval, "_source_store", None)
         selected = await session.select(
             self._reranker,
             limit=limit,
@@ -648,8 +650,8 @@ class DeepThinkingOrchestrator:
             preferred=preferred,
             prioritize_recent=True,
             doc_labels=doc_labels,
+            source_store=store,
         )
-        store = getattr(self._retrieval, "_source_store", None)
         return await session.expand(selected, store, limit=limit) if store else selected
 
     async def _run_verification(
