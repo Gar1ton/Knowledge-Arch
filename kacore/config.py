@@ -339,8 +339,8 @@ class DeepThinkingConfig:
     max_verify_rounds: int = 1  # verification 不合格后最多再补检的轮数。
     # 证据注入 prompt 的截断长度：SEA 求广度用中等 clip，VERIFY 审 final 求深度用大 clip。
     # 历史 bug：写死 320 而合成用全文，导致 VERIFY 对第 320 字后的断言系统性误判为「证据外」。
-    sea_evidence_clip: int = 700
-    verify_evidence_clip: int = 1500
+    sea_evidence_clip: int = 1600
+    verify_evidence_clip: int = 2400
     # per-aspect 排序：以每个 sub_query 的 rrf_score 为主信号，rerank 仅作可调加成；
     # 默认 0 = 纯 rrf（契合「未引入 rerank 模型」，无模型时不退化为候选插入顺序）。
     rerank_weight: float = 0.2
