@@ -22,7 +22,11 @@ from kacore.pipelines.evidence_selection import (
     EvidenceCandidate,
     select_evidence,
 )
-from kacore.pipelines.evidence_views import build_evidence_views, prefix_within_budget
+from kacore.pipelines.evidence_views import (
+    build_evidence_views,
+    prefix_within_budget,
+    with_table_header,
+)
 from kacore.utils.search_text import query_terms
 
 if TYPE_CHECKING:
@@ -91,6 +95,7 @@ class EvidenceSession:
         queries: Iterable[str] | None = None,
         prioritize_recent: bool = False,
         doc_labels: dict[str, str] | None = None,
+        source_store: SourceDocumentStore | None = None,
     ) -> list[DocumentChunk]:
         """每个查询内部校准融合，跨查询池用全局重排范围压制低相关噪声。"""
         allowed_queries = set(queries) if queries is not None else None
@@ -125,7 +130,13 @@ class EvidenceSession:
                 # 各池互相独立：先收集缺分的候选，再并发重排（以前在锁内逐池串行等待）。
                 await asyncio.gather(
                     *(
-                        self._rerank_missing(reranker, query, pool, doc_labels=doc_labels)
+                        self._rerank_missing(
+                            reranker,
+                            query,
+                            pool,
+                            doc_labels=doc_labels,
+                            source_store=source_store,
+                        )
                         for query, pool in pools.items()
                     )
                 )
@@ -217,6 +228,7 @@ class EvidenceSession:
         pool: dict[str, float],
         *,
         doc_labels: dict[str, str] | None = None,
+        source_store: SourceDocumentStore | None = None,
     ) -> None:
         """给池里还没有原始重排分的候选打分并缓存；失败不缓存，当前保留 RRF 基线。"""
         missing = [
@@ -234,15 +246,21 @@ class EvidenceSession:
                 TokenBudgetConfig().rerank_pair_limit - default_tokenizer().count(pair_query) - 32,
             )
             labels = doc_labels or {}
-            windows = [
-                replace(
-                    c,
-                    text=prefix_within_budget(
-                        rerank_passage_text(c, labels.get(c.doc_id, "")), allowance
-                    ),
+            windows: list[DocumentChunk] = []
+            for c in missing:
+                passage = c
+                if source_store is not None:
+                    enriched = await with_table_header(c, source_store, self.documents)
+                    if enriched != c.text:
+                        passage = replace(c, text=enriched)
+                windows.append(
+                    replace(
+                        c,
+                        text=prefix_within_budget(
+                            rerank_passage_text(passage, labels.get(c.doc_id, "")), allowance
+                        ),
+                    )
                 )
-                for c in missing
-            ]
             scored_list = await reranker.rerank(pair_query, windows)
             if not scored_list or any(item.fallback for item in scored_list):
                 self.rerank_fallbacks += 1

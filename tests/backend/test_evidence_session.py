@@ -285,3 +285,80 @@ async def test_rerank_receives_doc_label_and_section_path_without_mutating_chunk
     ]
     assert selected[0].text == "Endowment was £559.8 million."
     assert selected[0].content_hash == "orig-hash"
+
+
+class _FakeStore:
+    def __init__(self, chunks_by_doc: dict[str, list[DocumentChunk]]) -> None:
+        self._docs = chunks_by_doc
+
+    async def list_chunks(self, doc_id: str) -> list[DocumentChunk]:
+        return list(self._docs.get(doc_id, []))
+
+
+@pytest.mark.asyncio
+async def test_table_header_completion_in_views_and_reranker():
+    """P45 Phase 2：拆分表格块在阅读视图与重排窗口自动补全表头，不改原块，且不跨章节误拼。"""
+    from kacore.pipelines.evidence_views import (
+        build_evidence_views,
+        evidence_text,
+        find_table_header,
+    )
+    from kacore.repository.reranker.base import ScoredChunk
+
+    hdr_chunk = DocumentChunk(
+        "c0", "d1", 0,
+        "| Year | Rate |\n| --- | --- |\n| 2019 | 1.50 |",
+        "h0",
+        {"revision_id": "r1", "section_path": ["Stats", "Rates"]},
+    )
+    row_chunk = DocumentChunk(
+        "c1", "d1", 1,
+        "| 2020 | 1.85 |\n| 2021 | 2.10 |",
+        "h1",
+        {"revision_id": "r1", "section_path": ["Stats", "Rates"]},
+    )
+    diff_sec_chunk = DocumentChunk(
+        "c2", "d1", 2,
+        "| 2022 | 9.99 |",
+        "h2",
+        {"revision_id": "r1", "section_path": ["Stats", "Other"]},
+    )
+    full_tbl_chunk = DocumentChunk(
+        "c3", "d1", 3,
+        "| A | B |\n| --- | --- |\n| 1 | 2 |",
+        "h3",
+        {"revision_id": "r1", "section_path": ["Stats", "Rates"]},
+    )
+
+    docs = [hdr_chunk, row_chunk, diff_sec_chunk, full_tbl_chunk]
+    # 1) 不同 section_path 不串表头；已含分隔线保持原样
+    assert find_table_header(diff_sec_chunk, docs) == ""
+    assert find_table_header(full_tbl_chunk, docs) == ""
+
+    # 2) 阅读视图补全表头但不改 canonical row_chunk.text
+    edges: list[dict] = []
+    store = _FakeStore({"d1": docs})
+    views = await build_evidence_views(
+        [row_chunk], store, {}, edges, token_budget=500, max_depth=1
+    )
+    assert row_chunk.text == "| 2020 | 1.85 |\n| 2021 | 2.10 |"
+    view_txt = evidence_text(views[0])
+    assert view_txt.startswith("| Year | Rate |\n| --- | --- |\n| 2020 | 1.85 |")
+    assert any(e.get("kind") == "table_header_prepend" for e in edges)
+
+    # 3) 重排窗口同样获得补全表头，不改 session.chunks 原文
+    seen_texts: list[str] = []
+
+    class _InspectReranker:
+        is_passthrough = False
+
+        async def rerank(self, query, candidates):
+            seen_texts.extend(c.text for c in candidates)
+            return [ScoredChunk(chunk=c, score=1.0, fallback=False) for c in candidates]
+
+    session = EvidenceSession()
+    session.absorb([("rate 2020", _outcome(row_chunk))])
+    await session.select(_InspectReranker(), limit=1, weight=0.5, source_store=store)
+    assert "| Year | Rate |" in seen_texts[0]
+    assert "| 2020 | 1.85 |" in seen_texts[0]
+    assert session.chunks["c1"].text == "| 2020 | 1.85 |\n| 2021 | 2.10 |"

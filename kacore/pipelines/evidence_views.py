@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -11,6 +12,80 @@ from kacore.managers.token_budget import default_tokenizer
 if TYPE_CHECKING:
     from kacore.domain.models import DocumentChunk
     from kacore.repository.source_store.base import SourceDocumentStore
+
+
+_TABLE_SEP_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$")
+
+
+def _has_table_rows(text: str) -> bool:
+    """文本是否包含 Markdown 表格行（以 ``|`` 开头且至少两列分隔符）。"""
+    return any(ln.lstrip().startswith("|") and ln.count("|") >= 2 for ln in text.splitlines())
+
+
+def _has_table_separator(text: str) -> bool:
+    """文本是否已自带 Markdown 表格分隔行（``| --- | --- |``）。"""
+    return any(_TABLE_SEP_RE.match(ln.strip()) for ln in text.splitlines())
+
+
+def _extract_last_table_header(text: str) -> str:
+    """从前置分块中提取最后一组「表头行 + 分隔行」；未命中返回空串。"""
+    lines = text.splitlines()
+    header = ""
+    for i in range(1, len(lines)):
+        sep = lines[i].strip()
+        head = lines[i - 1].strip()
+        if _TABLE_SEP_RE.match(sep) and head.count("|") >= 2:
+            header = f"{head}\n{sep}"
+    return header
+
+
+def find_table_header(
+    chunk: DocumentChunk, doc_chunks: list[DocumentChunk], *, max_lookback: int = 5
+) -> str:
+    """为缺失表头分隔线的 Markdown 表格块向前回溯同文档/同节表头（不改原块）。"""
+    if not _has_table_rows(chunk.text) or _has_table_separator(chunk.text):
+        return ""
+    rev = chunk.metadata.get("revision_id")
+    sec = chunk.metadata.get("section_path")
+    preceding = sorted(
+        (
+            c
+            for c in doc_chunks
+            if c.ordinal < chunk.ordinal
+            and c.metadata.get("chunk_kind", "body") == "body"
+            and (not rev or c.metadata.get("revision_id") == rev)
+        ),
+        key=lambda c: c.ordinal,
+        reverse=True,
+    )
+    for prev in preceding[:max_lookback]:
+        prev_sec = prev.metadata.get("section_path")
+        if (
+            isinstance(sec, list)
+            and sec
+            and isinstance(prev_sec, list)
+            and prev_sec
+            and prev_sec != sec
+        ):
+            break
+        header = _extract_last_table_header(prev.text)
+        if header:
+            return header
+    return ""
+
+
+async def with_table_header(
+    chunk: DocumentChunk,
+    store: SourceDocumentStore | None,
+    documents: dict[str, list[DocumentChunk]],
+) -> str:
+    """运行期按需为重排窗口补齐缺失的表头行（纯瞬时文本，不改写 canonical chunk）。"""
+    if store is None or not _has_table_rows(chunk.text) or _has_table_separator(chunk.text):
+        return chunk.text
+    if chunk.doc_id not in documents:
+        documents[chunk.doc_id] = await store.list_chunks(chunk.doc_id)
+    header = find_table_header(chunk, documents[chunk.doc_id])
+    return f"{header}\n{chunk.text}" if header else chunk.text
 
 
 def evidence_text(chunk: DocumentChunk) -> str:
@@ -92,6 +167,16 @@ async def build_evidence_views(
             }
         ]
         truncated = len(text) < len(root.text)
+        if _has_table_rows(text) and not _has_table_separator(text):
+            if root.doc_id not in documents:
+                documents[root.doc_id] = await store.list_chunks(root.doc_id)
+            header = find_table_header(root, documents[root.doc_id])
+            if header:
+                header_cost = counter.count(header) + 1
+                if header_cost <= context_budget:
+                    parts.insert(0, header)
+                    context_budget -= header_cost
+                    edges.append({"source": root.chunk_id, "kind": "table_header_prepend"})
         source = root
         requests = (requested_reads or {}).get(root.chunk_id, set())
         direction = -1 if "expand_before" in requests else 1
