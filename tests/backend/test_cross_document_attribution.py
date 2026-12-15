@@ -112,6 +112,33 @@ async def test_document_labels_resolves_titles_and_falls_back() -> None:
     assert labels["Missing"] == "Missing"  # 文档不存在回退 doc_id
 
 
+@pytest.mark.asyncio
+async def test_document_labels_carry_author_year_and_venue() -> None:
+    """P40：标签带上书目，模型才分得清证据出自谁、哪年、哪里（同名或无意义文件名时尤其）。"""
+    store = InMemorySourceDocumentStore()
+    doc = _doc("N1", "Google Maps adds features")
+    doc.local_meta = {"creators": ["Doe, Jane"], "year": "2023-10-28", "venue": "The Verge",
+                      "processing_version": "cleaning-v6"}
+    await store.add_document(doc)
+    orch = RetrievalOrchestrator(
+        source_store=store, config=Config({"vector_db": {"backend": "lexical"}})
+    )
+    labels = await orch.document_labels(["N1"])
+    assert labels["N1"] == "Google Maps adds features (Doe, 2023-10-28; The Verge)"
+
+
+def test_source_label_formats() -> None:
+    from kacore.domain.citation import source_label
+
+    many = {"creators": ["A, a", "B, b", "C, c", "D, d"], "year": "2017"}
+    assert source_label("Attention", many) == "Attention (A et al., 2017)"
+    assert source_label("T", {"creators": ["Wikipedia contributors"], "venue": "Wikipedia"}) == (
+        "T (Wikipedia contributors; Wikipedia)"
+    )
+    assert source_label("T", {}) == "T"  # 书目全空：不写 Anon. / n.d.
+    assert source_label("", {"year": "2020"}) == "2020"
+
+
 # ── 向后兼容 ────────────────────────────────────────────────
 def test_source_tag_empty_without_labels() -> None:
     assert source_tag("Lean4Agent", None, "zh") == ""

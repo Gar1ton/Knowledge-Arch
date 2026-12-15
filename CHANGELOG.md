@@ -6,6 +6,12 @@
 
 ### 变更 (Changed)
 
+- **证据来源标签带上书目（P40）。** 合成提示里每条证据的来源从只有标题，改为 `标题 (作者, 年份; 出处)`
+  （`kacore/domain/citation.py` 的 `source_label`；`kacore/pipelines/retrieval_orchestrator.py`、`kacore/api_answer_modes.py`），
+  enhanced、deep 与 deep 回退合成同一写法。书目读取挪到 `kacore/managers/document_biblio.py`。
+- **修：改书目会抹掉文档的处理状态（P40）。** `update_document_meta` 以前用书目整个替换 `local_meta`，处理版本、图数量等丢失，
+  下次启动该文档被当成旧版本重处理；现在只换书目字段（`kacore/api.py`）。测试：`test_api.py`、
+  `test_cross_document_attribution.py` 新增 3 项；`tests/backend/golden/ask_modes.json` 重录（只差来源标签）。
 - **PyMuPDF C 层原生 PDF 抽取内核上线，版本升至 `cleaning-v6`（P39）。** 正式用自研轻量抽取模块
   `kacore/managers/pdf_dict_extractor.py` 替换 `pymupdf4llm`（`requirements.txt` 与 `kacore/capabilities.py` 去掉 `pymupdf4llm`
   依赖，`CONVERTER_NAME` 改为 `"pymupdf"`，`kacore/managers/artifact_provenance.py` 的 `PROCESSING_VERSION` 升至 `"cleaning-v6"`，

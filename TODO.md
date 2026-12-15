@@ -1031,3 +1031,13 @@
     补齐同级多行标题合并、同行续接与独立粗体小节换行，统一 `TEXT_MEDIABOX_CLIP` 标志。
   - [x] ⑤ 测试：新增 `tests/backend/test_pdf_dict_extractor.py`（10 项），适配 `test_capabilities.py` / `test_ingest_manager.py` /
     `test_markdown_extractor.py` / `test_zotero_sync.py`；全量 pytest 1769 passed / 19 skipped、ruff、mypy 全部通过。
+- [x] P40 · 证据来源标签带书目 + 改书目不丢处理状态。用户 12-14 / 12-15 批准（「先修标签」，按顺序开始）。
+  起因：KA_Benchmark 发现 s01 文献以哈希文件名导入，enhanced / deep 的证据标签只有标题，模型分不清证据出自哪篇、哪家、哪天
+  （MultiHop-RAG 答错的 temporal / comparison 题多为此）；deep 的回退合成则只标「作者 年份」、丢了标题。
+  - [x] ① `kacore/domain/citation.py` 的 `source_label`：`标题 (作者, 年份; 出处)`，作者沿用 in-text 写法，书目全空只给标题；
+    enhanced / deep（`RetrievalOrchestrator.document_labels`）与 deep 回退合成（`api_answer_modes`）同一写法。
+  - [x] ② 书目读取挪到 `kacore/managers/document_biblio.py`（`document_biblio` / `zotero_item_meta`），api 与检索编排共用。
+  - [x] ③ 修 bug：`update_document_meta` 以前把 `local_meta` 整个替换成书目，处理版本、图数量等被抹掉，改过书目的文档
+    下次启动会被当成旧版本重处理；改为只换书目字段。
+  - 验证：新增 3 项测试（旧代码下均失败）；`tests/backend/golden/ask_modes.json` 重录，差别只在证据来源标签；
+    全量 pytest 1787 passed / 4 skipped、ruff、mypy。

@@ -9,7 +9,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from kacore.domain.citation import source_label
 from kacore.domain.models import DocumentChunk, DocumentLifecycle
+from kacore.managers.document_biblio import document_biblio
 from kacore.pipelines.evidence_cache import EmbeddingCacheKey, RetrievalCacheKey
 from kacore.pipelines.evidence_session import current_evidence_session
 from kacore.utils.search_text import fts_match_expression, query_terms
@@ -116,16 +118,18 @@ class RetrievalOrchestrator:
         return (await self.retrieve_with_outcome(collection, query, top_k, scope)).chunks
 
     async def document_labels(self, doc_ids: Iterable[str]) -> dict[str, str]:
-        """批量把 doc_id 解析为来源标签（文档标题），title 为空时回退 doc_id。
+        """批量把 doc_id 解析为来源标签：`标题 (作者, 年份; 出处)`，什么都没有时回退 doc_id。
 
-        供 deep thinking 合成/审计给每条证据标注来源文档、防跨文档知识串线。
-        DocumentChunk 只带 doc_id，故在调用点经 source_store 解析标题构造映射。
+        供 enhanced / deep thinking 合成与审计给每条证据标注来源文档、防跨文档知识串线：
+        只有标题时，同名或无意义文件名的文档分不清，模型也看不出证据出自谁、哪年、哪里（P40）。
+        DocumentChunk 只带 doc_id，故在调用点经 source_store 解析。
         """
         labels: dict[str, str] = {}
         for doc_id in {d for d in doc_ids if d}:
             doc = await self._source_store.get_document(doc_id)
-            title = (doc.title or "").strip() if doc else ""
-            labels[doc_id] = title or doc_id
+            title = (doc.title or "") if doc else ""
+            biblio = await document_biblio(self._source_store, doc) if doc else {}
+            labels[doc_id] = source_label(title, biblio) or doc_id
         return labels
 
     async def resolve_scope(self, scope: RetrievalScope | None) -> set[str] | None:
