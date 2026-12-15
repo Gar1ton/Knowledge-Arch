@@ -1176,3 +1176,101 @@ async def test_section_path_included_in_sea_and_verify_prompts():
     verify_prompt = llm.prompts[3]
     assert "Section: Methods > Ablation" in sea_prompt
     assert "Section: Methods > Ablation" in verify_prompt
+
+
+@pytest.mark.asyncio
+async def test_verify_refusal_does_not_overwrite_non_contradicted_draft1():
+    """P44：同为不合格时，空洞拒答（Draft 2）不得覆写无矛盾的正面作答（Draft 1）。"""
+    responses = [
+        PLAN_1ITEM,
+        SEA_SUFFICIENT,
+        "The combined total is 42 [1].",
+        '{"supported":false,"complete":true,"is_refusal":false,'
+        '"unsupported_claims":["inferred link"],"info_gaps":["missing bridge"]}',
+        "The context does not contain enough information to answer [1].",
+        '{"supported":true,"complete":false,"is_refusal":true,"info_gaps":[]}',
+    ]
+    orch = _make(
+        _outcome([_chunk("c1")]),
+        responses,
+        verify_enabled=True,
+        max_verify_rounds=1,
+        max_rounds=1,
+    )
+    result = await orch.run("papers", "Question", answer_language="en")
+    assert result.answer == "The combined total is 42 [1]."
+    rounds = result.evidence_trace["verify_rounds"]
+    assert len(rounds) == 2
+    assert rounds[0]["is_refusal"] is False and rounds[0]["kept"] is True
+    assert rounds[1]["is_refusal"] is True and rounds[1]["kept"] is False
+
+
+@pytest.mark.asyncio
+async def test_verify_allows_corrected_math_and_contradicted_premise_refusal():
+    """P44：Draft 1 存在算术/自相矛盾时允许 Draft 2 替换；反驳前提的合格拒答也允许替换。"""
+    math_fix = [
+        PLAN_1ITEM,
+        SEA_SUFFICIENT,
+        "The sum is 5 [1].",
+        '{"supported":false,"complete":true,"is_refusal":false,'
+        '"contradictions":["2+2 equals 4, not 5"],"info_gaps":["check arithmetic"]}',
+        "The sum is 4 [1].",
+        '{"supported":true,"complete":true,"is_refusal":false}',
+    ]
+    orch1 = _make(
+        _outcome([_chunk("c1")]),
+        math_fix,
+        verify_enabled=True,
+        max_verify_rounds=1,
+        max_rounds=1,
+    )
+    res1 = await orch1.run("papers", "What is 2+2?", answer_language="en")
+    assert res1.answer == "The sum is 4 [1]."
+    assert res1.verified is True
+
+    premise_refusal = [
+        PLAN_1ITEM,
+        SEA_SUFFICIENT,
+        "Partial draft [1].",
+        '{"supported":false,"complete":false,"is_refusal":false,"info_gaps":["check year"]}',
+        "The evidence directly contradicts the premise: it happened in 2020 [1].",
+        '{"supported":true,"complete":true,"is_refusal":true}',
+    ]
+    orch2 = _make(
+        _outcome([_chunk("c1")]),
+        premise_refusal,
+        verify_enabled=True,
+        max_verify_rounds=1,
+        max_rounds=1,
+    )
+    res2 = await orch2.run("papers", "Why did it happen in 2018?", answer_language="en")
+    assert "contradicts the premise" in res2.answer
+    assert res2.verified is True
+
+
+@pytest.mark.asyncio
+async def test_verify_empty_recheck_short_circuits_refusal():
+    """P44：补检未引入任何新入围证据且上一稿为无硬违规的拒答时，直接短路结束，不再重合成。"""
+    llm = ScriptedLLM([
+        PLAN_1ITEM,
+        SEA_SUFFICIENT,
+        "Insufficient evidence to answer [1].",
+        '{"supported":true,"complete":false,"is_refusal":true,"info_gaps":["missing fact"]}',
+    ])
+    orch = DeepThinkingOrchestrator(
+        retrieval_orchestrator=MockRetrieval(_outcome([_chunk("c1")])),
+        reranker=NoopReranker(),
+        llm_adapter=llm,
+        dt_config=DeepThinkingConfig(
+            max_rounds=1,
+            max_sub_queries=2,
+            wide_top_k=5,
+            json_max_retries=1,
+            verify_enabled=True,
+            max_verify_rounds=1,
+        ),
+    )
+    result = await orch.run("papers", "Question", answer_language="en")
+    assert result.answer == "Insufficient evidence to answer [1]."
+    assert llm.calls == 4
+    assert len(result.evidence_trace["verify_rounds"]) == 1

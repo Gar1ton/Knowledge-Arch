@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypeVar
 
 from kacore.domain.deep_thinking import (
@@ -58,19 +59,46 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("DeepThinking")
 
-# 校验闭环里的一稿：
-# (answer, generation_status, qualified, hard_missing, soft_notes, final_evidence)。
-_Draft = tuple[str, str, bool, list[str], list[str], "list[DocumentChunk]"]
+@dataclass(frozen=True)
+class _Draft:
+    """校验闭环里的一稿及其校验特征。"""
+
+    answer: str
+    status: str
+    qualified: bool
+    hard_missing: list[str]
+    soft_notes: list[str]
+    evidence: list[DocumentChunk]
+    is_refusal: bool = False
+    has_contradiction: bool = False
+
+    def to_return(
+        self,
+    ) -> tuple[str, str, bool, list[str], list[str], list[DocumentChunk]]:
+        """拆出 `_run_verification` 对外返回的前 6 项（与 `[n]` 编号绑定）。"""
+        return (
+            self.answer,
+            self.status,
+            self.qualified,
+            self.hard_missing,
+            self.soft_notes,
+            self.evidence,
+        )
 
 
 def _worse_draft(new: _Draft, old: _Draft) -> bool:
-    """new 是否明显比 old 差：old 合格而 new 不合格，或合格性相同但 new 的硬缺失更多。
+    """new 是否明显比 old 差：
 
-    打平算不差（补检后的一稿用了更多证据）。
+    1. 合格性不同：old 合格而 new 不合格 → 差；
+    2. 同不合格时：非矛盾的正面作答（old）不应被空洞拒答（new）覆写（P44）；
+    3. 其余按硬缺失数比较，打平算不差（补检后的一稿用了更多证据）。
     """
-    if old[2] != new[2]:
-        return old[2]
-    return len(new[3]) > len(old[3])
+    if old.qualified != new.qualified:
+        return old.qualified
+    if not old.qualified and not new.qualified:
+        if new.is_refusal and not old.is_refusal and not old.has_contradiction:
+            return True
+    return len(new.hard_missing) > len(old.hard_missing)
 
 T = TypeVar("T")
 
@@ -673,12 +701,12 @@ class DeepThinkingOrchestrator:
                 # 否则让 api.ask 兜底合成。
                 logger.warning("deep_thinking synth-for-verify unavailable: %s", exc)
                 if best is not None:
-                    return (*best, est_tokens)
+                    return (*best.to_return(), est_tokens)
                 return None, "", False, hard, soft, final, est_tokens
             status = draft.status
             if not draft.text:
                 if best is not None:
-                    return (*best, est_tokens)
+                    return (*best.to_return(), est_tokens)
                 return None, status, False, hard, soft, final, est_tokens
             answer = draft.text
             est_tokens += _est_tokens(answer_question, answer, *(chunk.text for chunk in final))
@@ -709,7 +737,7 @@ class DeepThinkingOrchestrator:
                         "verify_error": str(exc),
                     })
                 if best is not None:
-                    return (*best, est_tokens)
+                    return (*best.to_return(), est_tokens)
                 return answer, status, False, [], [], final, est_tokens
             except Exception as exc:  # 校验 LLM 不可用 → 有已校验的上一稿就用它，
                 # 否则用 draft、标记未校验。
@@ -724,13 +752,22 @@ class DeepThinkingOrchestrator:
                         "verify_error": str(exc),
                     })
                 if best is not None:
-                    return (*best, est_tokens)
+                    return (*best.to_return(), est_tokens)
                 return answer, status, False, [], [], final, est_tokens
             hard = verify_result.hard_missing
             soft = verify_result.soft_notes
             qualified = verify_result.supported and verify_result.complete and not hard
-            current: _Draft = (answer, status, qualified, hard, soft, final)
-            # 补检后的一稿只在不比上一稿差时替换它（P32 P4：以前第二稿总是替换第一稿）。
+            current = _Draft(
+                answer=answer,
+                status=status,
+                qualified=qualified,
+                hard_missing=hard,
+                soft_notes=soft,
+                evidence=final,
+                is_refusal=verify_result.is_refusal,
+                has_contradiction=bool(verify_result.contradictions),
+            )
+            # 补检后的一稿只在不比上一稿差时替换它（P32 P4 / P44 防空洞拒答覆写）。
             kept_current = best is None or not _worse_draft(current, best)
             if kept_current:
                 best = current
@@ -745,6 +782,7 @@ class DeepThinkingOrchestrator:
                     "evidence_ids": [c.chunk_id for c in final],
                     "supported": verify_result.supported,
                     "complete": verify_result.complete,
+                    "is_refusal": verify_result.is_refusal,
                     "qualified": qualified,
                     "hard_missing": list(hard),
                     "info_gaps": list(verify_result.info_gaps),
@@ -755,7 +793,7 @@ class DeepThinkingOrchestrator:
                     ),
                 })
             if qualified or vround == self._cfg.max_verify_rounds or not recheck_gaps:
-                return (*best, est_tokens)
+                return (*best.to_return(), est_tokens)
             # 不合格且有轮次 + 有补充方向：软/硬项当 gap 再检索补证据，重算 final。
             await self._gather_round(
                 collection,
@@ -768,7 +806,7 @@ class DeepThinkingOrchestrator:
                 include_baseline=None,
                 labels_cache=cache,
             )
-            final = await self._select_final(
+            new_final = await self._select_final(
                 evidence,
                 pinned_ids,
                 conflicting_ids,
@@ -776,8 +814,18 @@ class DeepThinkingOrchestrator:
                 supported_ids=supported_ids,
                 labels_cache=cache,
             )
+            # 补检后最终入围证据与上一轮完全一致时，说明未捞到有效新证据：
+            # 若上一轮已是无硬违规的资料不足拒答，直接返回 best，避免冗余再合成/再校验。
+            if (
+                {c.chunk_id for c in new_final} == {c.chunk_id for c in final}
+                and verify_result.is_refusal
+                and verify_result.supported
+                and not hard
+            ):
+                return (*best.to_return(), est_tokens)
+            final = new_final
         if best is not None:
-            return (*best, est_tokens)
+            return (*best.to_return(), est_tokens)
         return answer, status, False, hard, soft, final, est_tokens
 
     async def _llm_json(

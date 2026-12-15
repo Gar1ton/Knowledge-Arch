@@ -1060,5 +1060,5 @@
 - [ ] P44 · 合成前置分析草稿与校验防拒答偏置（🚧）。起因：P43 `verify_rounds` 与 s02 剖析证实无思考直答导致 ~13% 自相矛盾与心算错、P5c 前提规则自相矛盾、以及 VERIFY 闭环偏爱拒答覆写有效作答。
   - [x] Phase 1 · 前置不可见分析草稿区（`===ANALYSIS=== ... ===ANSWER===`），在不开启模型 thinking、零额外调用下完成条件拆解、逐条摘录与算术/计数验算，输出前剥离。
   - [x] Phase 2 · 精简 `_DEEP_INTRO` 冲突前提规则，区分「直接反驳/确实缺失」与「跨来源原子事实合法综合」。
-  - [ ] 🚧 Phase 3 · 修复 VERIFY 闭环拒答偏置（允许基于引用事实的跨段关联与正确计算、将算术/自相矛盾入 `contradictions`、新增 `is_refusal` 防止空洞拒答覆写非矛盾作答、空补检短路）。
-  - [ ] 小规模双边对照验证（FRAMES 60 题 + s01 adversarial / null_query 各 20 题）与文档闭环。
+  - [x] Phase 3 · 修复 VERIFY 闭环拒答偏置（允许基于引用事实的跨段关联与正确计算、将算术/自相矛盾入 `contradictions`、新增 `is_refusal` 防止空洞拒答覆写非矛盾作答、空补检短路）。
+  - [ ] 🚧 小规模双边对照验证（FRAMES 60 题 + s01 adversarial / null_query 各 20 题）与文档闭环。
