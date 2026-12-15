@@ -16,10 +16,15 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class ScoredChunk:
-    """重排打分后的候选：chunk 配其相关度分（score 越大越相关）。"""
+    """重排打分后的候选：chunk 配其相关度分（score 越大越相关）。
+
+    fallback=True 表示本次未能获得真实语义重排分（如远端超时/异常或 noop 退化，
+    按入参顺序占位），调用方不得将其当作真实重排分写入会话缓存。
+    """
 
     chunk: DocumentChunk
     score: float
+    fallback: bool = False
 
 
 class Reranker(ABC):

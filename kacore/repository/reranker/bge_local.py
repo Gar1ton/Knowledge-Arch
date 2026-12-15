@@ -30,7 +30,10 @@ logger = logging.getLogger("Reranker")
 def _passthrough(pool: list[DocumentChunk], top_n: int | None) -> list[ScoredChunk]:
     """回退：按入参顺序打分（名次倒数），语义同 NoopReranker。"""
     limit = len(pool) if top_n is None else min(top_n, len(pool))
-    return [ScoredChunk(chunk=chunk, score=1.0 / (i + 1)) for i, chunk in enumerate(pool[:limit])]
+    return [
+        ScoredChunk(chunk=chunk, score=1.0 / (i + 1), fallback=True)
+        for i, chunk in enumerate(pool[:limit])
+    ]
 
 
 class CrossEncoderReranker(Reranker):

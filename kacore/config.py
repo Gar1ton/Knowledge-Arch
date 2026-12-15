@@ -316,7 +316,7 @@ class RerankConfig:
     model: str = DEFAULT_RERANK_MODEL
     device: str = "auto"
     batch_size: int = 32
-    max_candidates: int = 30
+    max_candidates: int = 32
     keep: int = 8
     # 仅 remote：来自「模型供应商」连接（由设置桥注入，密钥不写进任何文件）。
     base_url: str = ""
