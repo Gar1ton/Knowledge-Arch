@@ -1067,7 +1067,7 @@
   - [x] Phase 2 · 运行期 Markdown 表头补全（不改落盘分块，同步供给阅读视图与重排窗口）。
   - [x] Phase 3 · 新增有界文内定向检索动作 `search_in_doc`（复用 `SCOPE_DOCUMENT`，接入 SEA、`enhanced` 纠偏与 VERIFY 缺口补检，不限制综述跨文广度）。
   - [ ] 🚧 Phase 4 · 小规模四方对照（FRAMES 60 题 + s01 40 题 + `researchqa` 综述广度回归保护 10 题）与文档闭环。
-- [x] P46 · 四份真实文献的抽取 / 分块修复（`cleaning-v7`）。用户 12-15：上线版里 OneDrive `test` 文件夹四篇 PDF 分块出错，
+- [x] P46 · 四份真实文献的抽取 / 分块修复（归入 `cleaning-v6`）。用户 12-15：上线版里 OneDrive `test` 文件夹四篇 PDF 分块出错，
   加入测试看新机制是否还有问题、有问题就优化；并确认 OCR 是否可用。
   - 实测（真实「抽取 → 清洗 → 分块」流程，正文词保留率）：v3.0.0-preview.3（pymupdf4llm）Crossley 0%（全是 U+FFFD）、
     Malaby 0%、Nagel 3%、Sobchack 0%；P39 新内核 Crossley 0%、Malaby 97%、Nagel 59%、Sobchack 44%。
@@ -1091,7 +1091,7 @@
   只打印成本警告、不做 OCR（2.1.0 遗留项）。删 `SourceStoreConfig.ocr_enabled`、设置项、capabilities 字段、ingest 警告、
   前端文案与外部 skill 的 `CONFIG_POLICIES`；旧 `settings.json` 里残留的键被忽略，旧插件配置翻译时列入 dropped。
   README 改正 PDF 清洗为 PyMuPDF，并写明带 OCR 文字层的扫描件按正文导入、KA 本身不做 OCR。
-- [x] P48 · 合成叠画在字母上的独立重音（`cleaning-v8`）。用户 12-15：「修重音分离」。起因：P46 普查本地 556 份 PDF，
+- [x] P48 · 合成叠画在字母上的独立重音（归入 `cleaning-v6`）。用户 12-15：「修重音分离」。起因：P46 普查本地 556 份 PDF，
   128 份有「M¨uller」「Doll´ar」「Gonc¸alves」这类词内分离重音（LaTeX 把重音画成独立字形叠在字母上），多在参考文献作者名，
   按作者名检索搜不到。（Crossley 的连字错读另案：字体里字形名是 `C162` 这类编号，不含 fi / fl 信息，加 fontTools 也修不了，
   556 份里只此一份，不修。）
@@ -1102,3 +1102,7 @@
   - 验证：556 份词内分离重音 1571 处（128 份）→ 366 处（39 份），残留前 15 种全是数学记号（`DˆT`、`pˆq`，无预组字符，保持原样）；
     138 份回归 0 出错、88 份逐字相同，改动抽查为人名合成与数学上横线（`y¯` → `ȳ`），`ĥW` 按坐标核对为原文的 \hat{h}；
     处理耗时不变（138 份 242 → 228 s）。新增 1 项测试（旧代码下失败）；全量 pytest 1821 passed。
+- [x] P49 · 处理版本号统一回 `cleaning-v6`。用户 12-15：「这次更新了很多 chunking 又没推 main，统一到 v6 还是 v7，不要一直推版本号」。
+  已发布版是 v5，P39 / P46 / P48 都未发布，一次发布只需一次升级。查本机各库：桌面库与 researchqa / multihop 为 v5（照常重抽一次）；
+  FRAMES 主库与 probe 库为 v6、P45 临时 A/B 库为 v7，三者都是 Markdown，不走 PDF 抽取，内容不受这批改动影响——取 v6 则 FRAMES 主库
+  （3340 篇）不必重算向量，只有 P45 临时库重抽一次。`c2d38ec` / `6a59710` 提交说明里的 v7 / v8 以此为准作废。
