@@ -6,6 +6,11 @@
 
 ### 变更 (Changed)
 
+- **合成叠画在字母上的独立重音（P48，`cleaning-v8`）。** LaTeX 排版的 PDF 把重音画成独立字形，抽出来是「M¨uller」「Doll´ar」「Gonc¸alves」，
+  按作者名检索搜不到。现在页内出现这类字形时按逐字坐标合成（重音压在相邻字母上、且能合成单个预组字符才合成，当撇号用的「´」不动）
+  （`kacore/managers/pdf_dict_extractor.py`）；前端 PDF 原文定位改为去重音比较（`web/frontend/lib/pdfLocate.ts`）。
+  本地 556 份 PDF 中词内分离重音 1571 → 366 处，残留为无预组字符的数学记号；处理耗时不变。
+
 - **扫描件、老式字体与书籍页眉的抽取修复（P46，`cleaning-v7`）。** 四份上线版分块出错的真实文献（两份带 OCR 文字层的扫描件、
   一份 Acrobat Distiller 3 老字体期刊、一份普通期刊）正文保留率由 0–3% 提到 86–97%（扫描件抽取 100%，差额为下载戳与水印）：
   - *老式字体不再全变 U+FFFD*（`kacore/managers/pdf_dict_extractor.py`）：抽字标志补 `TEXT_CID_FOR_UNKNOWN_UNICODE`（`text_flags()`）。
