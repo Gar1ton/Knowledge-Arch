@@ -249,10 +249,13 @@ class VectorDbConfig:
     # 以下为内部参数（不进设置界面）。索引默认 HNSW：Milvus Lite 的 FLAT 每次检索复制一份有效向量，
     # 52k×2048 维的库单次 +0.6G、并发即爆内存；HNSW 实测 top-10 与 FLAT 重合 99.5%
     # （KA_Benchmark，11-18）。
+    # ef 256（P37，12-15）：带过滤的检索（按集合 / 文档限定范围）要更宽的搜索才找得全——
+    # 全库副本按 1/7 文档过滤 recall@10 ef 64 为 0.91、256 为 0.985，不过滤的检索与中位耗时
+    # 不变；过滤与不过滤用同一个值。
     index_type: str = VECTOR_INDEX_HNSW
     hnsw_m: int = 16
     hnsw_ef_construction: int = 200
-    hnsw_ef_search: int = 64
+    hnsw_ef_search: int = 256
     # 同时在跑的向量检索上限（enhanced 一题会并行检索多个子查询）。
     search_concurrency: int = 4
 

@@ -6,6 +6,13 @@
 
 ### 变更 (Changed)
 
+- **向量检索的 ef 终于生效（P37，用户 12-15：修，少一个机制，测完直接改）。** Milvus Lite 3.1.1 不把检索参数交给索引，
+  HNSW 每次都新建不带 efSearch 的 `faiss.SearchParametersHNSW`，faiss 用默认 16——`hnsw_ef_search` 从 P30 起没生效过，
+  带过滤（按集合 / 文档限定范围）的检索尤其找不全。`kacore/repository/vector_store/milvus_lite_compat.py` 把
+  `milvus_lite.index.faiss_hnsw` / `faiss_hnsw_sq` 里的 `faiss` 换成转发代理，只在没带 efSearch 时填入配置值
+  （`MilvusLiteVectorStore` 开库前设置）；`hnsw_ef_search` 默认 64 → 256（`kacore/config.py`、`MilvusIndexSpec`）。
+  全库副本 recall@10：不过滤 0.987 → 0.995、按 1/7 文档过滤 0.721 → 0.985、单篇 0.955 → 0.986，耗时与内存不变。
+  **检索结果会变（变好）**：评测要用本提交之后的版本重跑。测试：`tests/backend/test_milvus_lite_compat.py`（4 项）。
 - **检索的内存与磁盘占用（P36，用户 12-14：质量完全不变的前提下降低占用）。** 实测用 KA_Benchmark s01 ResearchQA 全库副本
   （494 篇 / 52,477 片段）。
   - P1 · 开库时 Arrow 用剩的内存立即还给系统：`ka_server/allocator.py` 在进程入口（`ka_server/__init__.py`，早于 pyarrow 加载）
