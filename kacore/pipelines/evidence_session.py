@@ -59,6 +59,9 @@ class EvidenceSession:
     selections: list[dict[str, Any]] = field(default_factory=list)
     actions: set[tuple[str, str]] = field(default_factory=set)
     requested_reads: dict[str, set[str]] = field(default_factory=dict)
+    doc_search_requests: list[tuple[str, str, str]] = field(default_factory=list)
+    executed_doc_searches: set[tuple[str, str]] = field(default_factory=set)
+    doc_search_hits: set[str] = field(default_factory=set)
     documents: dict[str, list[DocumentChunk]] = field(default_factory=dict)
     raw_scores: dict[tuple[str, str, int], float] = field(default_factory=dict)
     # 每个 query 首次参与选择时补进来的已见候选（固定下来，之后各轮沿用；见 select）。
@@ -285,13 +288,49 @@ class EvidenceSession:
         changed = False
         for action in actions:
             cid, kind = action["source_id"], action["kind"]
-            if cid not in self.chunks or (cid, kind) in self.actions:
+            if cid not in self.chunks:
+                continue
+            if kind == "search_in_doc":
+                doc_id = self.chunks[cid].doc_id
+                q = (action.get("query") or action.get("reason") or "").strip()
+                if not doc_id or not q:
+                    continue
+                dedup_key = (doc_id, q.casefold())
+                if dedup_key in self.executed_doc_searches or any(
+                    d == doc_id and req_q.casefold() == dedup_key[1]
+                    for _cid, d, req_q in self.doc_search_requests
+                ):
+                    continue
+                self.doc_search_requests.append((cid, doc_id, q))
+                self.edges.append(
+                    {
+                        "source": cid,
+                        "kind": kind,
+                        "query": q,
+                        "reason": action.get("reason", ""),
+                    }
+                )
+                changed = True
+                continue
+            if (cid, kind) in self.actions:
                 continue
             self.actions.add((cid, kind))
             self.requested_reads.setdefault(cid, set()).add(kind)
-            self.edges.append({"source": cid, "kind": kind, "reason": action["reason"]})
+            self.edges.append({"source": cid, "kind": kind, "reason": action.get("reason", "")})
             changed = True
         return changed
+
+    def drain_doc_searches(self, limit: int = 4) -> list[tuple[str, str, str]]:
+        """取出至多 limit 条待执行的文内检索请求，并登记到已执行去重集合。"""
+        taken = self.doc_search_requests[:limit]
+        del self.doc_search_requests[:limit]
+        for _cid, doc_id, q in taken:
+            self.executed_doc_searches.add((doc_id, q.casefold()))
+        return taken
+
+    def mark_doc_search_hits(self, chunk_ids: Iterable[str]) -> None:
+        """记录文内定向检索命中的高优块，供收尾择优保留。"""
+        self.doc_search_hits.update(cid for cid in chunk_ids if cid)
 
     async def expand(
         self,

@@ -362,3 +362,37 @@ async def test_table_header_completion_in_views_and_reranker():
     assert "| Year | Rate |" in seen_texts[0]
     assert "| 2020 | 1.85 |" in seen_texts[0]
     assert session.chunks["c1"].text == "| 2020 | 1.85 |\n| 2021 | 2.10 |"
+
+
+def test_parse_and_queue_search_in_doc_action():
+    """P45 Phase 3：search_in_doc 解析、防越界（未见 source_id 忽略）与 (doc_id, query) 去重。"""
+    from kacore.pipelines.evidence_actions import parse_actions
+
+    parsed = parse_actions([
+        {"kind": "search_in_doc", "source_id": "c1", "query": "2020 roster", "reason": "gap"},
+        {"kind": "search_in_doc", "source_id": "c2", "reason": "only reason"},
+        {"kind": "search_in_doc", "source_id": "c3"},  # query 和 reason 皆空 -> 丢弃
+        {"kind": "unknown", "source_id": "c1", "query": "x"},
+    ])
+    assert len(parsed) == 2
+    assert parsed[0]["query"] == "2020 roster"
+    assert parsed[1]["query"] == "only reason"
+
+    session = EvidenceSession()
+    session.absorb([("q", _outcome(chunk("c1", "docA"), chunk("c2", "docA")))])
+    # 未在 session.chunks 出现的 source_id 不入队
+    assert session.request_actions([
+        {"kind": "search_in_doc", "source_id": "stranger", "query": "secret", "reason": "x"}
+    ]) is False
+    # 同 doc_id + 同 query（大小写无关）去重
+    assert session.request_actions([
+        {"kind": "search_in_doc", "source_id": "c1", "query": "2020 Roster", "reason": "gap"},
+        {"kind": "search_in_doc", "source_id": "c2", "query": "2020 roster", "reason": "dup"},
+    ]) is True
+    drained = session.drain_doc_searches(limit=4)
+    assert drained == [("c1", "docA", "2020 Roster")]
+    assert session.drain_doc_searches(limit=4) == []
+    # 已执行过的 (docA, 2020 roster) 再次请求应被跳过
+    assert session.request_actions([
+        {"kind": "search_in_doc", "source_id": "c1", "query": "2020 ROSTER", "reason": "repeat"}
+    ]) is False

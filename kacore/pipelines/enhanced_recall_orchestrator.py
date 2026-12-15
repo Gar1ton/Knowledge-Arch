@@ -21,6 +21,7 @@ verified 语义：直接取「最后一次实际执行的 SYNTH+CHECK 自检」�
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
@@ -28,6 +29,9 @@ from typing import TYPE_CHECKING, Any
 from kacore.domain.deep_thinking import Checklist, DeepThinkingOutcome, RoundTrace
 from kacore.pipelines.agent_evidence import (
     rank_pool as rank_agent_pool,
+)
+from kacore.pipelines.agent_evidence import (
+    retrieve_doc_searches,
 )
 from kacore.pipelines.agent_evidence import (
     retrieve_many as retrieve_agent_many,
@@ -215,8 +219,17 @@ class EnhancedRecallOrchestrator:
         # 阶段5：一轮纠正检索（0 次 LLM）→ 重合成（1 次 LLM，复用 SYNTH+CHECK 契约，
         # 产出纠偏后的真实充分性判定，而不是纯文本重写）。
         corrective = synth.corrective_queries[: self._cfg.max_corrective_queries]
+        doc_searches = session.drain_doc_searches(limit=3) if session is not None else []
         _progress("enhanced_corrective", 78, live_detail("round", checklist, trace))
-        query_outcomes.extend(await self._retrieve_many(collection, corrective, scope))
+        corpus_task = self._retrieve_many(collection, corrective, scope)
+        doc_task = retrieve_doc_searches(self._retrieval, collection, doc_searches, top_k=6)
+        corpus_outcomes, (doc_outcomes, top_doc_hits) = await asyncio.gather(
+            corpus_task, doc_task
+        )
+        query_outcomes.extend(corpus_outcomes)
+        query_outcomes.extend(doc_outcomes)
+        if session is not None and top_doc_hits:
+            session.mark_doc_search_hits(top_doc_hits)
         # 首轮答案的 [n] 是按**纠正前**证据池编号的；重合成失败时必须连同证据池一起回滚，
         # 否则返回的答案与证据错位。v1.1.0 起 [n] 会被改写成含作者姓名的 Harvard 短引，
         # 错位不再只是「点错来源卡片」，而是正文明文把 A 的结论归给 B。
@@ -326,6 +339,7 @@ class EnhancedRecallOrchestrator:
                 self._reranker, limit=self._cfg.max_final_evidence,
                 weight=self._cfg.rerank_weight,
                 pinned=set(session.requested_reads),
+                preferred=session.doc_search_hits or None,
                 prioritize_recent=prioritize_recent,
                 doc_labels=doc_labels,
                 source_store=store,
