@@ -18,7 +18,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 # 问答链路的异常定义在 answer_errors（P34 移出）；这里再导出，web 层与测试照旧从 kacore.api 导入。
 from kacore.answer_errors import (  # noqa: F401
@@ -121,6 +121,7 @@ logger = logging.getLogger("KnowledgeRepositoryApi")
 
 # 旧版删除集合时收容孤儿文档的系统集合；现在孤儿文档进默认集合，启动时把它并回默认集合。
 SYSTEM_COLLECTION_UNCATEGORIZED = "_uncategorized"
+_T = TypeVar("_T")
 MILVUS_INDEX_MAX_ATTEMPTS = 3
 MILVUS_INDEX_RETRY_DELAYS = (0.5, 1.5)
 ZOTERO_SERVER_KEY_SECRET = "zotero.server_api_key"
@@ -318,7 +319,7 @@ def _assert_doc_writable(doc: SourceDocument) -> None:
         )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
 
     from kacore.adapters.llm import LLMAdapter
     from kacore.ask_progress import ProgressStore
@@ -1456,9 +1457,8 @@ class KnowledgeRepositoryApi(
                 msg="Document parsed; updating the search index",
                 metadata={"doc_id": doc_id},
             )
-            # 同步写入 Milvus 向量库（仅在 auto_index_enabled=True 时执行）
-            async with self._processing_lock:
-                await self._index_uploaded_document(job, doc_id, collection, auto_index)
+            # 同步写入 Milvus 向量库（仅在 auto_index_enabled=True 时执行；嵌入计算在锁外完成）
+            await self._index_uploaded_document(job, doc_id, collection, auto_index)
             job.finish(INGEST_SUCCESS)
             self._runtime_events.finish(
                 operation_id=job.job_id,
@@ -1477,15 +1477,25 @@ class KnowledgeRepositoryApi(
     async def _index_uploaded_document(
         self, job: IngestJob, doc_id: str, collection: str, auto_index: bool
     ) -> None:
-        """上传后的建索引与标记（调用方持处理锁）。"""
+        """上传后的建索引与标记：先在锁外计算嵌入向量，再拿处理锁写向量库与更新状态（P38）。"""
         if auto_index and self._config and self._milvus_index_is_compatible():
             vdb = self._config.get_vector_db_config()
             if vdb.backend == "milvus" and self._vector_store and self._embedding_provider:
                 try:
-                    await self._index_document_chunks_with_retry(
-                        doc_id, collection, context="auto upload"
+                    chunks = await self._source_store.list_chunks(doc_id)
+                    embeddings = (
+                        await self._embed_chunks_with_retry(
+                            chunks, context=f"auto upload: doc={doc_id}"
+                        )
+                        if chunks
+                        else []
                     )
-                    await self._clear_document_needs_reindex(doc_id)
+                    async with self._processing_lock:
+                        committed = await self._commit_uploaded_document_vectors(
+                            doc_id, chunks, embeddings, collection
+                        )
+                        if committed:
+                            await self._mark_lightrag_pending(doc_id, collection)
                 except Exception as exc:
                     logger.error(
                         "Milvus indexing failed after retries for %s: %s",
@@ -1493,7 +1503,10 @@ class KnowledgeRepositoryApi(
                         exc,
                         exc_info=True,
                     )
-                    await self._mark_document_needs_reindex(doc_id)
+                    async with self._processing_lock:
+                        if await self._source_store.get_document(doc_id) is not None:
+                            await self._mark_document_needs_reindex(doc_id)
+                            await self._mark_lightrag_pending(doc_id, collection)
                     self._runtime_events.emit(
                         category="ingest",
                         operation="document_ingest",
@@ -1507,13 +1520,42 @@ class KnowledgeRepositoryApi(
                             "error": str(exc),
                         },
                     )
-        elif not auto_index or (
-            self._config
-            and self._config.get_vector_db_config().backend == "milvus"
-            and not self._milvus_index_is_compatible()
-        ):
-            await self._mark_document_needs_reindex(doc_id)
-        await self._mark_lightrag_pending(doc_id, collection)
+                return
+        async with self._processing_lock:
+            if not auto_index or (
+                self._config
+                and self._config.get_vector_db_config().backend == "milvus"
+                and not self._milvus_index_is_compatible()
+            ):
+                await self._mark_document_needs_reindex(doc_id)
+            await self._mark_lightrag_pending(doc_id, collection)
+
+    async def _commit_uploaded_document_vectors(
+        self,
+        doc_id: str,
+        chunks: list[DocumentChunk],
+        embeddings: list[list[float]],
+        collection: str,
+    ) -> bool:
+        """拿锁校验文档与分块未在计算向量期间变更后写入向量库（调用方持处理锁）。"""
+        if await self._source_store.get_document(doc_id) is None:
+            return False
+        current_chunks = await self._source_store.list_chunks(doc_id)
+        if [c.chunk_id for c in current_chunks] != [c.chunk_id for c in chunks]:
+            return True
+        if not chunks:
+            if self._vector_store is not None:
+                await self._vector_store.retain_document_chunks(doc_id, frozenset())
+        else:
+            await self._upsert_vectors_with_retry(
+                chunks, embeddings, collection=collection, context=f"auto upload: doc={doc_id}"
+            )
+            if self._vector_store is not None:
+                await self._vector_store.retain_document_chunks(
+                    doc_id, frozenset(c.chunk_id for c in chunks)
+                )
+        await self._clear_document_needs_reindex(doc_id)
+        return True
 
     @serialized_processing
     async def _register_document_without_ingest(
@@ -4475,24 +4517,13 @@ class KnowledgeRepositoryApi(
         )
         return count
 
-    async def _upsert_milvus_chunks_with_retry(
-        self, chunks: list[DocumentChunk], *, collection: str, context: str
-    ) -> int:
-        if not self._vector_store or not self._embedding_provider:
-            raise RuntimeError("VectorStore or EmbeddingProvider is not configured.")
-
-        doc_ids = sorted({chunk.doc_id for chunk in chunks})
-        if hasattr(self._vector_store, "set_doc_collection_mapping"):
-            for doc_id in doc_ids:
-                self._vector_store.set_doc_collection_mapping(doc_id, collection)
-
+    async def _run_milvus_op_with_retry(
+        self, op: Callable[[], Awaitable[_T]], *, context: str
+    ) -> _T:
         last_exc: Exception | None = None
         for attempt in range(1, MILVUS_INDEX_MAX_ATTEMPTS + 1):
             try:
-                embeddings = await self._embedding_provider.embed_documents(
-                    [chunk.text for chunk in chunks]
-                )
-                await self._vector_store.upsert_chunks(chunks, embeddings)
+                result = await op()
                 if attempt > 1:
                     logger.info(
                         "Milvus indexing retry succeeded on attempt %d/%d: %s",
@@ -4500,7 +4531,7 @@ class KnowledgeRepositoryApi(
                         MILVUS_INDEX_MAX_ATTEMPTS,
                         context,
                     )
-                return len(chunks)
+                return result
             except Exception as exc:
                 last_exc = exc
                 if attempt >= MILVUS_INDEX_MAX_ATTEMPTS:
@@ -4519,6 +4550,59 @@ class KnowledgeRepositoryApi(
                 await asyncio.sleep(delay)
 
         raise RuntimeError(f"Milvus indexing failed after retries ({context}): {last_exc}")
+
+    async def _embed_chunks_with_retry(
+        self, chunks: list[DocumentChunk], *, context: str
+    ) -> list[list[float]]:
+        if not self._embedding_provider:
+            raise RuntimeError("EmbeddingProvider is not configured.")
+        provider = self._embedding_provider
+        texts = [chunk.text for chunk in chunks]
+        return await self._run_milvus_op_with_retry(
+            lambda: provider.embed_documents(texts),
+            context=context,
+        )
+
+    async def _upsert_vectors_with_retry(
+        self,
+        chunks: list[DocumentChunk],
+        embeddings: list[list[float]],
+        *,
+        collection: str,
+        context: str,
+    ) -> int:
+        if not self._vector_store:
+            raise RuntimeError("VectorStore is not configured.")
+        store = self._vector_store
+        if hasattr(store, "set_doc_collection_mapping"):
+            for doc_id in sorted({chunk.doc_id for chunk in chunks}):
+                store.set_doc_collection_mapping(doc_id, collection)
+
+        async def _write() -> int:
+            await store.upsert_chunks(chunks, embeddings)
+            return len(chunks)
+
+        return await self._run_milvus_op_with_retry(_write, context=context)
+
+    async def _upsert_milvus_chunks_with_retry(
+        self, chunks: list[DocumentChunk], *, collection: str, context: str
+    ) -> int:
+        if not self._vector_store or not self._embedding_provider:
+            raise RuntimeError("VectorStore or EmbeddingProvider is not configured.")
+        store = self._vector_store
+        provider = self._embedding_provider
+
+        doc_ids = sorted({chunk.doc_id for chunk in chunks})
+        if hasattr(store, "set_doc_collection_mapping"):
+            for doc_id in doc_ids:
+                store.set_doc_collection_mapping(doc_id, collection)
+
+        async def _embed_and_upsert() -> int:
+            embeddings = await provider.embed_documents([chunk.text for chunk in chunks])
+            await store.upsert_chunks(chunks, embeddings)
+            return len(chunks)
+
+        return await self._run_milvus_op_with_retry(_embed_and_upsert, context=context)
 
     async def _mark_lightrag_pending(self, doc_id: str, collection: str) -> None:
         await self._source_store.set_lightrag_index_status(doc_id, collection, "pending")

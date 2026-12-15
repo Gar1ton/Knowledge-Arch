@@ -389,3 +389,38 @@ def test_local_provider_device_cpu_skips_cuda_check() -> None:
         provider._lazy_init()
 
     assert provider._model is fake_instance
+
+
+@pytest.mark.asyncio
+async def test_cached_embedding_runs_inner_calls_concurrently(cache_db_dir: str) -> None:
+    """缓存未命中的内层嵌入请求在 _batch_lock 外并发执行，互不阻塞（P38 I3）。"""
+    import asyncio
+
+    entered = 0
+    both_entered = asyncio.Event()
+
+    class ConcurrentMockProvider(MockEmbeddingProvider):
+        async def embed_documents(self, texts: list[str]) -> list[list[float]]:
+            nonlocal entered
+            self.call_count += 1
+            entered += 1
+            if entered >= 2:
+                both_entered.set()
+            await asyncio.wait_for(both_entered.wait(), timeout=2.0)
+            return [[float(len(t)), 0.0, 0.0, 0.0] for t in texts]
+
+    inner = ConcurrentMockProvider(dimension=4)
+    cached = CachedEmbeddingProvider(inner=inner, db_path=os.path.join(cache_db_dir, "cache.db"))
+
+    res_a, res_b = await asyncio.gather(
+        cached.embed_documents(["alpha"]),
+        cached.embed_documents(["beta-text"]),
+    )
+    assert res_a == [[5.0, 0.0, 0.0, 0.0]]
+    assert res_b == [[9.0, 0.0, 0.0, 0.0]]
+    assert inner.call_count == 2
+
+    # 再次查询应全部命中 SQLite 缓存，不再调用内层 provider。
+    res_both = await cached.embed_documents(["alpha", "beta-text"])
+    assert res_both == [[5.0, 0.0, 0.0, 0.0], [9.0, 0.0, 0.0, 0.0]]
+    assert inner.call_count == 2

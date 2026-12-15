@@ -90,3 +90,114 @@ async def test_upload_parses_before_taking_the_processing_lock(tmp_path: Path) -
     doc_id = await upload
     assert (await store.get_document(doc_id)) is not None
     assert await store.list_chunks(doc_id)
+
+
+async def test_upload_embeds_outside_processing_lock(tmp_path: Path) -> None:
+    """上传算向量时不持全局处理锁，写向量库与状态更新才取锁（P38 I3）。"""
+    from types import SimpleNamespace
+
+    from kacore.api import KnowledgeRepositoryApi
+    from kacore.repository.vector_store.memory import InMemoryVectorStore
+
+    store = InMemorySourceDocumentStore()
+    manager = IngestManager(
+        source_store=store, config=SourceStoreConfig(), data_dir=tmp_path / "data"
+    )
+    pdf = _pdf(tmp_path / "paper.pdf")
+    vectors = InMemoryVectorStore()
+    embed_started, release_embed = asyncio.Event(), asyncio.Event()
+    embed_saw_locked: list[bool] = []
+
+    async def embed(texts: list[str]) -> list[list[float]]:
+        embed_saw_locked.append(api._processing_lock.locked())
+        embed_started.set()
+        await release_embed.wait()
+        return [[1.0, 0.0] for _ in texts]
+
+    api = KnowledgeRepositoryApi(
+        source_store=store,
+        ingest_manager=manager,
+        config=SimpleNamespace(  # type: ignore[arg-type]
+            get_vector_db_config=lambda: SimpleNamespace(backend="milvus", auto_index_enabled=True)
+        ),
+        vector_store=vectors,
+        embedding_provider=SimpleNamespace(embed_documents=embed),  # type: ignore[arg-type]
+        index_compatibility=SimpleNamespace(is_milvus_compatible=lambda _fp: True),  # type: ignore[arg-type]
+        embedding_fingerprint="fp",
+    )
+
+    upload = asyncio.create_task(api.register_document(
+        title="paper.pdf",
+        file_path=str(pdf),
+        content_type="application/pdf",
+        size_bytes=pdf.stat().st_size,
+        content_hash="h",
+        collection="default",
+    ))
+    await asyncio.wait_for(embed_started.wait(), 10)
+    assert embed_saw_locked == [False]
+
+    # 算向量期间，其它任务可以立即拿到处理锁；且写向量库会等该锁释放后才执行。
+    async with api._processing_lock:
+        release_embed.set()
+        await asyncio.sleep(0.05)
+        assert await vectors.search("default", [1.0, 0.0], 5) == []
+
+    doc_id = await asyncio.wait_for(upload, 10)
+    doc = await store.get_document(doc_id)
+    assert doc is not None and not doc.needs_reindex
+    assert len(await vectors.search("default", [1.0, 0.0], 5)) >= 1
+
+
+async def test_upload_skips_stale_vectors_if_document_deleted_during_embedding(
+    tmp_path: Path,
+) -> None:
+    """锁外算向量期间文档若已被删除，拿锁后不写入孤儿向量与状态。"""
+    from types import SimpleNamespace
+
+    from kacore.api import KnowledgeRepositoryApi
+    from kacore.repository.vector_store.memory import InMemoryVectorStore
+
+    store = InMemorySourceDocumentStore()
+    manager = IngestManager(
+        source_store=store, config=SourceStoreConfig(), data_dir=tmp_path / "data"
+    )
+    pdf = _pdf(tmp_path / "paper.pdf")
+    vectors = InMemoryVectorStore()
+    embed_started, release_embed = asyncio.Event(), asyncio.Event()
+
+    async def embed(texts: list[str]) -> list[list[float]]:
+        embed_started.set()
+        await release_embed.wait()
+        return [[1.0, 0.0] for _ in texts]
+
+    api = KnowledgeRepositoryApi(
+        source_store=store,
+        ingest_manager=manager,
+        config=SimpleNamespace(  # type: ignore[arg-type]
+            get_vector_db_config=lambda: SimpleNamespace(backend="milvus", auto_index_enabled=True)
+        ),
+        vector_store=vectors,
+        embedding_provider=SimpleNamespace(embed_documents=embed),  # type: ignore[arg-type]
+        index_compatibility=SimpleNamespace(is_milvus_compatible=lambda _fp: True),  # type: ignore[arg-type]
+        embedding_fingerprint="fp",
+    )
+
+    upload = asyncio.create_task(api.register_document(
+        title="paper.pdf",
+        file_path=str(pdf),
+        content_type="application/pdf",
+        size_bytes=pdf.stat().st_size,
+        content_hash="h",
+        collection="default",
+    ))
+    await asyncio.wait_for(embed_started.wait(), 10)
+    docs = await store.list_documents()
+    assert len(docs) == 1
+    doc_id = docs[0].doc_id
+    await store.delete_document(doc_id)
+    release_embed.set()
+
+    await asyncio.wait_for(upload, 10)
+    assert await vectors.search("default", [1.0, 0.0], 5) == []
+    assert await store.get_lightrag_index_status(doc_id) is None

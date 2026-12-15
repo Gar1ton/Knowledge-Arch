@@ -988,3 +988,10 @@
     核实为旧单进程下 `pymupdf4llm` 模块导入副作用（`pymupdf.TOOLS.unset_quad_corrections(True)`）污染第 2 篇起找图文字行坐标所致
     （干净进程单独用旧代码导入该篇，分块摘要与新代码逐字节完全一致，新方案消除了跨文档状态污染）；全量 pytest 1752 passed / 19 skipped、
     ruff、mypy、前端 lint / tsc / build 全部通过。
+  - [x] I3 · 上传嵌入移出处理锁与缓存并发请求：`kacore/api.py` 的 `_index_uploaded_document` 改先在 `_processing_lock` 外调用
+    `_embed_chunks_with_retry` 算向量，再持锁走 `_commit_uploaded_document_vectors` 校验文档与分块未变更后写向量库与更新状态
+    （若算向量期间文档已删除/重切则跳过写入，避免孤儿向量；共用的重试逻辑收口到 `_run_milvus_op_with_retry`）；
+    `kacore/repository/embedding/cached.py` 的 `CachedEmbeddingProvider.embed_documents()` 改以 `_inflight` 按 hash 做单飞协调，
+    仅初始化、认领未命中 hash 与合并写 SQLite 缓存持 `_batch_lock`，不同文本的并发请求在锁外并行发出、同文本冷启动仍只算一次。
+    测试：`tests/backend/test_extraction_pool.py` 新增 2 项、`tests/backend/test_embedding.py` 新增 1 项；
+    全量 pytest 1755 passed / 19 skipped、ruff、mypy 全部通过。

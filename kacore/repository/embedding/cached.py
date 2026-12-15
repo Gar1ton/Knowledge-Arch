@@ -39,6 +39,7 @@ class CachedEmbeddingProvider(EmbeddingProvider):
         self._max_bytes = max(0, int(max_bytes))
         self._initialized = False
         self._batch_lock = asyncio.Lock()
+        self._inflight: dict[str, asyncio.Event] = {}
 
     async def _lazy_init_db(self) -> None:
         """异步延迟初始化缓存数据库及表。"""
@@ -95,11 +96,45 @@ class CachedEmbeddingProvider(EmbeddingProvider):
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
-        # 串行化同一装饰器的初始化/批次合并，避免冷启动和身份更新交叉写入。
-        async with self._batch_lock:
-            await self._ensure_dimension(texts[0])
-            await self._lazy_init_db()
-            return await self._embed_cached(texts)
+        # 仅在初始化、认领未命中 hash 与读写 SQLite 缓存时持锁；
+        # 不同文本的内层请求在锁外并发执行（P38）。
+        done = asyncio.Event()
+        claimed: set[str] = set()
+        while True:
+            async with self._batch_lock:
+                await self._ensure_dimension(texts[0])
+                await self._lazy_init_db()
+                namespace = self._current_namespace()
+                dimension = self._inner.get_dimension()
+                hashes = [self._hash(namespace, text) for text in texts]
+                hits = await self._read_cache(hashes, dimension)
+                missing = [index for index, key in enumerate(hashes) if key not in hits]
+                if not missing:
+                    return [hits[key] for key in hashes]
+                waiting = {
+                    self._inflight[hashes[index]]
+                    for index in missing
+                    if hashes[index] in self._inflight
+                }
+                if not waiting:
+                    claimed = {hashes[index] for index in missing}
+                    for key in claimed:
+                        self._inflight[key] = done
+                    break
+            await asyncio.gather(*(ev.wait() for ev in waiting))
+
+        try:
+            logger.info("Embedding cache miss: %d texts", len(missing))
+            calculated = await self._inner.embed_documents([texts[index] for index in missing])
+            async with self._batch_lock:
+                return await self._merge_and_write_cache(
+                    texts, hashes, hits, missing, calculated, namespace, dimension
+                )
+        finally:
+            for key in claimed:
+                if self._inflight.get(key) is done:
+                    self._inflight.pop(key, None)
+            done.set()
 
     async def _ensure_dimension(self, probe_text: str) -> None:
         """external 的映射维度未经验证；未声明维度的 provider 也先走真实探针。"""
@@ -133,17 +168,16 @@ class CachedEmbeddingProvider(EmbeddingProvider):
                             continue
         return hits
 
-    async def _embed_cached(self, texts: list[str]) -> list[list[float]]:
-        namespace = self._current_namespace()
-        dimension = self._inner.get_dimension()
-        hashes = [self._hash(namespace, text) for text in texts]
-        hits = await self._read_cache(hashes, dimension)
-        missing = [index for index, key in enumerate(hashes) if key not in hits]
-        if not missing:
-            return [hits[key] for key in hashes]
-
-        logger.info("Embedding cache miss: %d texts", len(missing))
-        calculated = await self._inner.embed_documents([texts[index] for index in missing])
+    async def _merge_and_write_cache(
+        self,
+        texts: list[str],
+        hashes: list[str],
+        hits: dict[str, list[float]],
+        missing: list[int],
+        calculated: list[list[float]],
+        namespace: str,
+        dimension: int,
+    ) -> list[list[float]]:
         current_dim = self._inner.get_dimension()
         calculated = validate_vectors(calculated, len(missing), current_dim)
         current_namespace = self._current_namespace()
