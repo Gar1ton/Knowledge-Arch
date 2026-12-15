@@ -7,6 +7,8 @@
 """
 from __future__ import annotations
 
+import re
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from kacore.domain.llm_generation import STATUS_EMPTY, GenerationResult
@@ -174,9 +176,42 @@ _DEEP_INTRO: dict[PromptLang, str] = {
         "引用，再用一句话综合它们如何对应。"
     ),
 }
+# 结构化自检草稿本标记（deep / enhanced 合成段内部分析，解析阶段剥离后再展示最终答案）。
+ANALYSIS_MARKER = "===ANALYSIS==="
+ANSWER_MARKER = "===ANSWER==="
+
+_ANALYSIS_SCRATCHPAD_RULE: dict[PromptLang, str] = {
+    "en": (
+        f"Before writing the final answer, output a line containing exactly {ANALYSIS_MARKER} "
+        "followed by a concise, structured scratchpad where you: "
+        "(1) decompose the question's conditions, time bounds, entities and exact metric/unit "
+        "requested; "
+        "(2) check each premise against the context; "
+        "(3) copy exact verbatim facts, dates, numbers and formulas from [n] chunks; and "
+        "(4) perform any multi-hop chaining, comparison, counting or arithmetic explicitly step by "
+        "step. "
+        f"Then output a line containing exactly {ANSWER_MARKER} and write ONLY the clean, "
+        "complete final answer after it (do not mention the scratchpad in the final answer). "
+    ),
+    "zh": (
+        f"撰写最终答案前，先另起一行只输出 {ANALYSIS_MARKER}，并在其下写一段简明的结构化分析草稿："
+        "（1）拆解问题条件、时间范围、实体及所求指标或单位；"
+        "（2）逐项拿所给资料核对问题前提；"
+        "（3）从带 [n] 编号的证据中逐字摘录关键事实、日期、数字与公式；"
+        "（4）显式分步完成多跳串联、对比、计数或算术验算。"
+        f"完成后另起一行只输出 {ANSWER_MARKER}，并在其后只写干净、完整的最终答案"
+        "（最终答案中不要提及分析草稿）。"
+    ),
+}
+
 _SYNTH_SYSTEM_DEEP: dict[PromptLang, str] = {
-    lang: _DEEP_INTRO[lang] + _ACADEMIC_READABILITY_RULE[lang] + _FLUENT_PROSE_RULE[lang]
-    + _SOURCE_ISOLATION_RULE[lang]
+    lang: (
+        _DEEP_INTRO[lang]
+        + _ACADEMIC_READABILITY_RULE[lang]
+        + _FLUENT_PROSE_RULE[lang]
+        + _SOURCE_ISOLATION_RULE[lang]
+        + _ANALYSIS_SCRATCHPAD_RULE[lang]
+    )
     for lang in ("en", "zh")
 }
 
@@ -318,6 +353,28 @@ def rerank_passage_text(chunk: DocumentChunk, doc_label: str = "") -> str:
     return f"[{' | '.join(parts)}]\n{chunk.text}"
 
 
+def split_analysis_answer(raw: str) -> tuple[str, str]:
+    """剥离 ``===ANALYSIS=== ... ===ANSWER===`` 内部分析草稿，返回 ``(analysis, answer)``。
+
+    契约：未输出 ``===ANSWER===`` 时 fail-open 返回 ``("", stripped_raw)``，保证不丢失正常回答；
+    当明确输出 ``===ANSWER===`` 时，返回其前方的分析段（去掉前导 ``===ANALYSIS===``）
+    与后方的最终答案。
+    """
+    text = raw.strip()
+    if text.startswith("```"):
+        # 容忍模型把整体包进外层 markdown fence，剥除后才能识别行内标记。
+        text = re.sub(r"^```(?:markdown|md)?\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    ans_at = text.rfind(ANSWER_MARKER)
+    if ans_at == -1:
+        return "", text
+    prefix = text[:ans_at].strip()
+    if prefix.startswith(ANALYSIS_MARKER):
+        prefix = prefix[len(ANALYSIS_MARKER) :].strip()
+    answer = text[ans_at + len(ANSWER_MARKER) :].strip()
+    return prefix, answer
+
+
 async def synthesize_answer(
     llm: LLMAdapter,
     question: str,
@@ -332,7 +389,7 @@ async def synthesize_answer(
     `GenerationResult(text="", status=STATUS_EMPTY)`（由调用方决定兜底）；LLM 调用异常
     向上抛（由调用方处理，禁用 mock 兜底）。返回结构化结果而非裸字符串——调用方需要按
     status（reasoning_only/length/content_filter/…）分流，而不是只看 text 是否为空。
-    style="deep" 选用机制级/分维度/带对比的 deep 合成模板，否则用通用模板。
+    style="deep" 选用机制级/分维度/带对比的 deep 合成模板，并在返回前剥离内部分析草稿。
     source_labels（doc_id→来源标签）给每条证据标注来源文档，防跨文档串线；None 时不标注。
     """
     if not evidence:
@@ -345,7 +402,12 @@ async def synthesize_answer(
         for i, chunk in enumerate(evidence)
     )
     user = context_prompt(lang, context, question)
-    return await llm.generate_result(user, system_prompt=system, allow_mock=False)
+    result = await llm.generate_result(user, system_prompt=system, allow_mock=False)
+    if style == "deep" and result.text:
+        _analysis, clean = split_analysis_answer(result.text)
+        if clean:
+            return replace(result, text=clean)
+    return result
 
 
 async def synthesize_from_document(
@@ -382,6 +444,8 @@ async def synthesize_from_document(
 
 
 __all__ = [
+    "ANALYSIS_MARKER",
+    "ANSWER_MARKER",
     "chunk_section_label",
     "context_prompt",
     "lang_instruction",
@@ -389,6 +453,7 @@ __all__ = [
     "rerank_passage_text",
     "source_context_tag",
     "source_tag",
+    "split_analysis_answer",
     "synthesize_answer",
     "synthesize_from_document",
     "with_user_system_prompt",
