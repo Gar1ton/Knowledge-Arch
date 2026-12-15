@@ -18,7 +18,7 @@ from kacore.pipelines.answer_synthesis import (
     _SYNTH_SYSTEM_ENHANCED,
     context_prompt,
     lang_instruction,
-    source_tag,
+    source_context_tag,
 )
 from kacore.pipelines.deep_thinking_prompts import JsonContractError, extract_json_object
 from kacore.pipelines.evidence_actions import ACTION_GUIDANCE, parse_actions
@@ -166,7 +166,7 @@ def build_synth_check_prompt(
 ) -> str:
     """与 answer_synthesis.synthesize_answer 同构的证据排版（[n] 编号 + 来源标注）。"""
     context = "\n\n---\n\n".join(
-        f"[{i + 1}]{source_tag(chunk.doc_id, source_labels, lang)} "
+        f"[{i + 1}]{source_context_tag(chunk, source_labels, lang)} "
         f"(ID: {chunk.chunk_id}) {evidence_text(chunk)}"
         for i, chunk in enumerate(evidence)
     )

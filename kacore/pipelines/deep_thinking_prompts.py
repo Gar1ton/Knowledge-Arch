@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from kacore.domain.deep_thinking import ChecklistItem
-from kacore.pipelines.answer_synthesis import source_tag
+from kacore.pipelines.answer_synthesis import source_context_tag
 from kacore.pipelines.evidence_actions import ACTION_GUIDANCE, parse_actions
 from kacore.pipelines.evidence_views import evidence_text
 from kacore.pipelines.prompt_language import PromptLang
@@ -308,7 +308,7 @@ def build_sea_prompt(
         for item in checklist.items
     )
     evidence_lines = "\n".join(
-        f"[{item.chunk.chunk_id}]{source_tag(item.chunk.doc_id, source_labels, lang)} "
+        f"[{item.chunk.chunk_id}]{source_context_tag(item.chunk, source_labels, lang)} "
         f"{evidence_text(item.chunk)[:clip]}"
         for item in evidence
     )
@@ -536,7 +536,8 @@ def build_verify_prompt(
     lang: PromptLang,
 ) -> str:
     evidence_lines = "\n".join(
-        f"[{i + 1}]{source_tag(chunk.doc_id, source_labels, lang)} {evidence_text(chunk)[:clip]}"
+        f"[{i + 1}]{source_context_tag(chunk, source_labels, lang)} "
+        f"{evidence_text(chunk)[:clip]}"
         for i, chunk in enumerate(evidence)
     )
     schema = (

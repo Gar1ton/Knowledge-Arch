@@ -378,3 +378,14 @@ async def test_retrieve_many_raises_when_all_subqueries_fail():
     retrieval.retrieve_with_outcome = broken
     with pytest.raises(RuntimeError):
         await orch._retrieve_many("col", ["q1", "q2"], None)
+
+
+@pytest.mark.asyncio
+async def test_section_path_included_in_enhanced_synth_prompt():
+    chunk_sec = DocumentChunk(
+        "c1", "doc1", 2, "Body text.", "h1",
+        {"section_path": ["doc1", "Finances"]},
+    )
+    orch, _retrieval, llm = _make(_outcome([chunk_sec]), [PLAN_OK, SYNTH_SUFFICIENT])
+    await orch.run("papers", "What is the endowment?", answer_language="en")
+    assert "Section: Finances" in llm.prompts[1]

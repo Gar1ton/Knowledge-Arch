@@ -15,6 +15,7 @@ from functools import wraps
 from typing import TYPE_CHECKING, Any, ParamSpec
 
 from kacore.managers.token_budget import TokenBudgetConfig, default_tokenizer
+from kacore.pipelines.answer_synthesis import rerank_passage_text
 from kacore.pipelines.evidence_cache import EvidenceSessionCache
 from kacore.pipelines.evidence_selection import (
     AspectCandidates,
@@ -89,6 +90,7 @@ class EvidenceSession:
         preferred: set[str] | None = None,
         queries: Iterable[str] | None = None,
         prioritize_recent: bool = False,
+        doc_labels: dict[str, str] | None = None,
     ) -> list[DocumentChunk]:
         """每个查询内部校准融合，跨查询池用全局重排范围压制低相关噪声。"""
         allowed_queries = set(queries) if queries is not None else None
@@ -122,7 +124,10 @@ class EvidenceSession:
             if weight > 0 and not reranker.is_passthrough:
                 # 各池互相独立：先收集缺分的候选，再并发重排（以前在锁内逐池串行等待）。
                 await asyncio.gather(
-                    *(self._rerank_missing(reranker, query, pool) for query, pool in pools.items())
+                    *(
+                        self._rerank_missing(reranker, query, pool, doc_labels=doc_labels)
+                        for query, pool in pools.items()
+                    )
                 )
             raw_by_pool: dict[str, dict[str, float]] = {}
             global_raw_vals: list[float] = []
@@ -205,7 +210,14 @@ class EvidenceSession:
             self.padding[query] = picked
         return self.padding[query]
 
-    async def _rerank_missing(self, reranker: Reranker, query: str, pool: dict[str, float]) -> None:
+    async def _rerank_missing(
+        self,
+        reranker: Reranker,
+        query: str,
+        pool: dict[str, float],
+        *,
+        doc_labels: dict[str, str] | None = None,
+    ) -> None:
         """给池里还没有原始重排分的候选打分并缓存；失败不缓存，当前保留 RRF 基线。"""
         missing = [
             self.chunks[cid]
@@ -221,7 +233,16 @@ class EvidenceSession:
                 1,
                 TokenBudgetConfig().rerank_pair_limit - default_tokenizer().count(pair_query) - 32,
             )
-            windows = [replace(c, text=prefix_within_budget(c.text, allowance)) for c in missing]
+            labels = doc_labels or {}
+            windows = [
+                replace(
+                    c,
+                    text=prefix_within_budget(
+                        rerank_passage_text(c, labels.get(c.doc_id, "")), allowance
+                    ),
+                )
+                for c in missing
+            ]
             scored_list = await reranker.rerank(pair_query, windows)
             if not scored_list or any(item.fallback for item in scored_list):
                 self.rerank_fallbacks += 1
