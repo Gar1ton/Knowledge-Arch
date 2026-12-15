@@ -190,6 +190,8 @@ def test_synth_check_system_embeds_verdict_contract():
     assert "at most 3" in system
     assert "中文" in system  # answer_language 指令保留。
     assert "moderately detailed" in system
+    assert "Do NOT refuse merely because the combined" in system
+    assert "When evidence is incomplete, answer what the context supports" in system
     assert "Begin with a concise, direct answer" in system
     assert "do not force stock sections" in system
     assert "do not repeat the same citation" in system

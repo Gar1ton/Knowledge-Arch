@@ -909,6 +909,45 @@ def test_deep_system_checks_premises_before_hedged_inference():
     assert "只有前提成立时" in zh and "确实缺失" in zh and "跨段落/跨来源串联" in zh
 
 
+def test_deep_warning_prefix_distinguishes_incomplete_and_unverified():
+    """P45：未通过校验（missing）/ 证据不全（仅 notes）/ 尚未完成校验（两者皆空）三态文案分离。"""
+    from types import SimpleNamespace
+
+    from kacore.pipelines.answer_flow import deep_warning_prefix
+
+    hard = deep_warning_prefix(
+        SimpleNamespace(degraded=False, verified=False, verify_missing=["缺 A"], verify_notes=[]),
+        "zh",
+        "问题",
+    )
+    incomplete_zh = deep_warning_prefix(
+        SimpleNamespace(degraded=False, verified=False, verify_missing=[], verify_notes=["缺口 1"]),
+        "zh",
+        "问题",
+    )
+    incomplete_en = deep_warning_prefix(
+        SimpleNamespace(degraded=False, verified=False, verify_missing=[], verify_notes=["gap 1"]),
+        "en",
+        "Question",
+    )
+    unverified_zh = deep_warning_prefix(
+        SimpleNamespace(degraded=False, verified=False, verify_missing=[], verify_notes=[]),
+        "zh",
+        "问题",
+    )
+    unverified_en = deep_warning_prefix(
+        SimpleNamespace(degraded=False, verified=False, verify_missing=[], verify_notes=[]),
+        "en",
+        "Question",
+    )
+    assert "未完全通过证据校验" in hard
+    assert "当前检索到的证据不够完整" in incomplete_zh and "1 项信息缺口" in incomplete_zh
+    assert "retrieved evidence is incomplete" in incomplete_en
+    assert "1 information gap" in incomplete_en
+    assert "尚未完成证据校验" in unverified_zh
+    assert "has not completed evidence verification" in unverified_en
+
+
 @pytest.mark.asyncio
 async def test_call_budget_counts_plan_and_sea_not_only_sea():
     outcome = _outcome([_chunk("c1"), _chunk("c2")])

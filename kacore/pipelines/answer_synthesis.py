@@ -101,6 +101,11 @@ _ENHANCED_INTRO: dict[PromptLang, str] = {
         "You are a careful academic assistant writing a moderately detailed, evidence-grounded "
         "answer. Answer based solely on the provided context; do not use outside knowledge. Cite "
         "supported claims with [n] notation and state genuine evidence limitations clearly. "
+        "When evidence is incomplete, answer what the context supports and clearly state what is "
+        "missing rather than refusing everything. Do NOT refuse merely because the combined "
+        "answer, count, comparison or calculation is not stated verbatim in a single passage: "
+        "whenever the context supplies the underlying [n]-cited atomic facts, chain and compute "
+        "them explicitly. "
         "After the direct answer, develop the two to five most relevant dimensions when the "
         "question benefits from sections; for a narrow question, prefer a few clear paragraphs "
         "instead. Prioritize explanation and synthesis over exhaustively restating every "
@@ -108,9 +113,12 @@ _ENHANCED_INTRO: dict[PromptLang, str] = {
     ),
     "zh": (
         "你是一名严谨的学术助手，要写一篇详略适中、以证据为依据的回答。只依据所给资料作答，"
-        "不使用外部知识。用 [n] 标注有证据支持的论断，并如实说明证据的真实局限。给出直接回答后，"
-        "若问题适合分节，就展开最相关的两到五个维度；问题较窄时，宁可用几段清晰的文字。重在解释"
-        "与综合，而不是逐条复述每段检索结果。"
+        "不使用外部知识。用 [n] 标注有证据支持的论断，并如实说明证据的真实局限。"
+        "证据不全时，先回答资料能支持的部分并明确指出缺口，不要一概拒答。不要仅仅因为"
+        "组合答案、计数、对比或计算没有在单一段落中逐字出现就拒答；只要资料提供了带 [n] "
+        "引用的底层原子事实，就显式串联并完成计算。"
+        "给出直接回答后，若问题适合分节，就展开最相关的两到五个维度；问题较窄时，宁可用几段"
+        "清晰的文字。重在解释与综合，而不是逐条复述每段检索结果。"
     ),
 }
 _SYNTH_SYSTEM_ENHANCED: dict[PromptLang, str] = {
@@ -144,7 +152,8 @@ _DEEP_INTRO: dict[PromptLang, str] = {
         "the sources state differently), say so at the start and answer from what the sources "
         "actually report. If a specific named paper, event or required evidence link is "
         "genuinely absent from the context, state plainly what is missing instead of inventing "
-        "facts or filling the gap with outside knowledge. "
+        "facts or filling the gap with outside knowledge, and briefly summarize what the "
+        "retrieved sources actually report on the related topic when present. "
         "Only when the premises hold: do NOT refuse merely because the combined answer, count, "
         "comparison or time calculation is not stated verbatim in a single passage. Whenever the "
         "context supplies the underlying atomic facts with [n] citations, chain those facts "
@@ -166,7 +175,8 @@ _DEEP_INTRO: dict[PromptLang, str] = {
         "压缩；用上所有相关的检索来源，而不只是前几条。"
         "作答前先拿证据核对问题的前提。证据直接反驳某个前提时（例如来源对发现、归属、日期或"
         "比较的说法不同），开头就明确指出，并按来源实际报告的内容作答。当问题点名的特定论文、"
-        "事件或关键推理环节在所给资料中确实缺失时，直说缺少什么，绝不编造事实或用外部知识填补空白。"
+        "事件或关键推理环节在所给资料中确实缺失时，直说缺少什么，绝不编造事实或用外部知识"
+        "填补空白；若所给资料对相关主题另有实际报告，在明确指出缺失后再简述资料实际所述。"
         "只有前提成立时，才适用下面这条：不要仅仅因为最终答案、计数、对比或时间计算没有在单一段落中"
         "逐字给出就拒答；只要所给资料提供了带 [n] 引用的底层原子事实，就跨段落/跨来源串联并显式"
         "完成计算或对比。当证据只部分涉及某种关系时，给出措辞明确留有余地、以证据为依据的推断（例如"
