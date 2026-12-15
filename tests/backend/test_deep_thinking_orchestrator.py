@@ -1329,3 +1329,121 @@ async def test_verify_empty_recheck_short_circuits_refusal():
     assert result.answer == "Insufficient evidence to answer [1]."
     assert llm.calls == 4
     assert len(result.evidence_trace["verify_rounds"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_sea_search_in_doc_runs_scoped_even_without_corpus_queries():
+    """P45 Phase 3：SEA 仅给 search_in_doc（next_sub_queries 为空）时触发单文档定向检索。"""
+    calls: list[tuple[str, str | None, str | None]] = []
+
+    class _ScopedRetrieval:
+        async def prefetch_query_embeddings(self, queries):
+            return None
+
+        async def retrieve_with_outcome(self, collection, query, top_k, scope=None):
+            st = scope.scope_type if scope else None
+            sk = scope.scope_key if scope else None
+            calls.append((query, st, sk))
+            if st == "document" and sk == "docA":
+                return _outcome([_doc_chunk("docA_detail", "docA")])
+            return _outcome([_doc_chunk("c1", "docA"), _doc_chunk("c2", "docB")])
+
+        async def document_labels(self, doc_ids):
+            return {"docA": "Target Paper", "docB": "Other Paper"}
+
+    sea_doc_only = (
+        '{"coverage":[],"satisfied_ids":[],"gaps":["exact metric"],'
+        '"conflicting_chunk_ids":[],"sufficient":false,"next_sub_queries":[],'
+        '"actions":[{"kind":"search_in_doc","source_id":"c1","query":"Table 3 accuracy",'
+        '"reason":"missing metric"}]}'
+    )
+    llm = ScriptedLLM([
+        PLAN_1ITEM,
+        sea_doc_only,
+        SEA_SUFFICIENT,
+        "Found 94.2% in Table 3 [1].",
+        VERIFY_OK,
+    ])
+    orch = DeepThinkingOrchestrator(
+        retrieval_orchestrator=_ScopedRetrieval(),
+        reranker=NoopReranker(),
+        llm_adapter=llm,
+        dt_config=DeepThinkingConfig(
+            max_rounds=3,
+            max_sub_queries=2,
+            wide_top_k=5,
+            deep_keep=4,
+            max_final_evidence=2,
+            verify_enabled=True,
+            json_max_retries=1,
+        ),
+    )
+    res = await orch.run("papers", "What is the Table 3 accuracy?", answer_language="en")
+    assert res.answer == "Found 94.2% in Table 3 [1]."
+    assert ("Table 3 accuracy", "document", "docA") in calls
+    assert "docA_detail" in {c.chunk_id for c in res.evidence}
+
+
+@pytest.mark.asyncio
+async def test_verify_matched_gap_triggers_scoped_doc_search_and_ignores_survey_gap():
+    """P45 Phase 3：VERIFY 缺口标题匹配文档时并跑 SCOPE_DOCUMENT，综述缺口不锁定文档。"""
+    calls: list[tuple[str, str | None, str | None]] = []
+
+    class _VerifyScopedRetrieval:
+        async def prefetch_query_embeddings(self, queries):
+            return None
+
+        async def retrieve_with_outcome(self, collection, query, top_k, scope=None):
+            st = scope.scope_type if scope else None
+            sk = scope.scope_key if scope else None
+            calls.append((query, st, sk))
+            if st == "document" and sk == "docNBA":
+                return _outcome([_doc_chunk("nba_seed", "docNBA")])
+            return _outcome([_doc_chunk("c_nba", "docNBA"), _doc_chunk("c_other", "docOther")])
+
+        async def document_labels(self, doc_ids):
+            return {"docNBA": "2019-20 NBA season (Wikipedia)", "docOther": "Basketball rules"}
+
+    llm_matched = ScriptedLLM([
+        PLAN_1ITEM,
+        SEA_SUFFICIENT,
+        "Cannot determine top seed [1].",
+        '{"supported":true,"complete":false,"is_refusal":true,'
+        '"info_gaps":["2019-20 NBA season Western Conference top seed"]}',
+        "The Los Angeles Lakers were the top seed [1].",
+        VERIFY_OK,
+    ])
+    orch1 = DeepThinkingOrchestrator(
+        retrieval_orchestrator=_VerifyScopedRetrieval(),
+        reranker=NoopReranker(),
+        llm_adapter=llm_matched,
+        dt_config=DeepThinkingConfig(
+            max_rounds=1, max_sub_queries=2, wide_top_k=5, deep_keep=4,
+            max_final_evidence=2, verify_enabled=True, max_verify_rounds=1, json_max_retries=1,
+        ),
+    )
+    res1 = await orch1.run("papers", "NBA top seed", answer_language="en")
+    assert res1.answer == "The Los Angeles Lakers were the top seed [1]."
+    assert any(st == "document" and sk == "docNBA" for _q, st, sk in calls)
+
+    calls.clear()
+    llm_survey = ScriptedLLM([
+        PLAN_1ITEM,
+        SEA_SUFFICIENT,
+        "Partial survey [1].",
+        '{"supported":false,"complete":false,"is_refusal":false,'
+        '"info_gaps":["Compare all multi-agent planning benchmarks across papers"]}',
+        "Complete survey [1].",
+        VERIFY_OK,
+    ])
+    orch2 = DeepThinkingOrchestrator(
+        retrieval_orchestrator=_VerifyScopedRetrieval(),
+        reranker=NoopReranker(),
+        llm_adapter=llm_survey,
+        dt_config=DeepThinkingConfig(
+            max_rounds=1, max_sub_queries=2, wide_top_k=5, deep_keep=4,
+            max_final_evidence=2, verify_enabled=True, max_verify_rounds=1, json_max_retries=1,
+        ),
+    )
+    await orch2.run("papers", "Survey planning benchmarks", answer_language="en")
+    assert all(st != "document" for _q, st, _sk in calls)

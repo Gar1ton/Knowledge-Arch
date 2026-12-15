@@ -23,6 +23,7 @@ from kacore.domain.deep_thinking import (
     EvidenceItem,
     RoundTrace,
 )
+from kacore.pipelines.agent_evidence import retrieve_doc_searches
 from kacore.pipelines.answer_synthesis import synthesize_answer
 from kacore.pipelines.deep_thinking_evidence import rank_candidates, select_final_evidence
 from kacore.pipelines.deep_thinking_prompts import (
@@ -45,6 +46,7 @@ from kacore.pipelines.llm_json import JSON_RETRY_SUFFIX, llm_json_call
 from kacore.pipelines.llm_json import est_tokens as _est_tokens
 from kacore.pipelines.prompt_language import PromptLang, prompt_lang
 from kacore.utils.cutoff import adaptive_cutoff
+from kacore.utils.search_text import query_terms
 
 if TYPE_CHECKING:
     from kacore.adapters.llm import LLMAdapter
@@ -99,6 +101,42 @@ def _worse_draft(new: _Draft, old: _Draft) -> bool:
         if new.is_refusal and not old.is_refusal and not old.has_contradiction:
             return True
     return len(new.hard_missing) > len(old.hard_missing)
+
+def _matched_doc_searches(
+    final: list[DocumentChunk],
+    source_labels: dict[str, str],
+    gaps: list[str],
+    executed: set[tuple[str, str]],
+    *,
+    limit: int = 2,
+) -> list[tuple[str, str, str]]:
+    """从 VERIFY 缺口中匹配标题高度重合的已命中文档，触发有界文内补检（不影响综述泛化缺口）。"""
+    out: list[tuple[str, str, str]] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    by_doc: dict[str, str] = {}
+    for chunk in final:
+        if chunk.doc_id not in by_doc:
+            by_doc[chunk.doc_id] = chunk.chunk_id
+    for gap in gaps[:2]:
+        gap_cf = gap.casefold()
+        gap_terms = set(query_terms(gap))
+        for doc_id, chunk_id in by_doc.items():
+            title = (source_labels.get(doc_id) or "").split(" (", 1)[0].strip()
+            if not title:
+                continue
+            title_terms = set(query_terms(title))
+            matched = (len(gap_terms & title_terms) >= 2) or (
+                len(title) >= 4 and title.casefold() in gap_cf
+            )
+            key = (doc_id, gap_cf)
+            if not matched or key in executed or key in seen_pairs:
+                continue
+            seen_pairs.add(key)
+            out.append((chunk_id, doc_id, gap))
+            if len(out) >= limit:
+                return out
+    return out
+
 
 T = TypeVar("T")
 
@@ -207,6 +245,8 @@ class DeepThinkingOrchestrator:
 
         for rnd in range(1, self._cfg.max_rounds + 1):
             round_pct = min(30 + rnd * 15, 80)
+            session = current_evidence_session.get()
+            doc_searches = session.drain_doc_searches(limit=4) if session is not None else []
 
             # 2a-2e 检索 → pinned 保护 → rerank+cutoff → 累积证据（round1 并入 baseline）。
             kept_ids = await self._gather_round(
@@ -219,6 +259,7 @@ class DeepThinkingOrchestrator:
                 pinned_ids,
                 include_baseline=baseline_outcome if rnd == 1 else None,
                 labels_cache=labels_cache,
+                doc_searches=doc_searches,
             )
 
             # 2f SEA。每条证据标注来源文档，防跨文档知识串线。
@@ -293,9 +334,15 @@ class DeepThinkingOrchestrator:
                 break
 
             # 2h 下一轮补检 queries：SEA 已合并给出（较旧 REFINE 每轮省 1 次 LLM 调用）；
-            # SEA 未给时用确定性 gap 链兜底（0 LLM），全空才终止（等价旧 REFINE 失败 break）。
-            queries = self._next_round_queries(sea, round_discovered, fallback_refine_gaps)
-            if not queries:
+            # 若 SEA 已请求文内 search_in_doc 且未给全库 query，则只跑文内定向检索不硬拼全库兜底；
+            # 两者皆空才终止循环。
+            has_doc_searches = bool(session and session.doc_search_requests)
+            queries = (
+                []
+                if has_doc_searches and not sea.next_queries
+                else self._next_round_queries(sea, round_discovered, fallback_refine_gaps)
+            )
+            if not queries and not has_doc_searches:
                 break
 
         # 阶段3：循环后一次性过滤非 pinned 的 conflicting；只有无证据才硬降级。
@@ -518,6 +565,38 @@ class DeepThinkingOrchestrator:
             added.append(text)
         return added
 
+    async def _gather_corpus(
+        self,
+        collection: str,
+        queries: list[str],
+        scope: RetrievalScope | None,
+    ) -> list[tuple[str, RetrievalOutcome]]:
+        """并发执行全库 sub_queries 检索；单条失败跳过，全失败上抛首个异常。"""
+        await self._retrieval.prefetch_query_embeddings(queries)
+        outcomes = await asyncio.gather(
+            *(
+                self._retrieval.retrieve_with_outcome(
+                    collection, q, self._cfg.wide_top_k, scope
+                )
+                for q in queries
+            ),
+            # 单个 sub_query 瞬断（embedding 超时/向量库抖动）不应废掉整轮推演：
+            # 失败的跳过并降级，全军覆没且无 baseline 时才向上抛。
+            return_exceptions=True,
+        )
+        results: list[tuple[str, RetrievalOutcome]] = []
+        for q, oc in zip(queries, outcomes):
+            if isinstance(oc, asyncio.CancelledError):
+                raise oc
+            if isinstance(oc, BaseException):
+                logger.warning("Sub-query retrieval failed, skipping %r: %s", q, oc)
+            else:
+                results.append((q, oc))
+        if not results and outcomes:
+            first_failure = next(oc for oc in outcomes if isinstance(oc, BaseException))
+            raise first_failure
+        return results
+
     async def _gather_round(
         self,
         collection: str,
@@ -530,44 +609,43 @@ class DeepThinkingOrchestrator:
         *,
         include_baseline: RetrievalOutcome | None,
         labels_cache: dict[str, str] | None = None,
+        doc_searches: list[tuple[str, str, str]] | None = None,
     ) -> list[str]:
-        """一轮检索：sub_queries 检索 → pinned 结构保护 → per-aspect 排序+cutoff → 累积进 evidence。
+        """一轮检索：sub_queries 与文内检索 → pinned 保护 → 排序+cutoff → 累积进 evidence。
 
         pinned（anchor_hit）与 baseline_floor 无条件保留；非 pinned 以「每个 sub_query 的
         rrf_score 取 max」为主排序信号（reranker 可缺席），再经 cutoff。返回本轮保留的
         chunk_id 列表（供 trace）。
         """
-        # 多个 sub_query 检索彼此独立 → 并发执行（纯提速、不改语义；gather 保序）。
+        # 多个 sub_query 与 doc_searches 彼此独立 → 并发执行（纯提速、不改语义；gather 保序）。
         query_outcomes: list[tuple[str, RetrievalOutcome]] = []
         if include_baseline is not None:
             query_outcomes.append((query, include_baseline))
-        if queries:
-            await self._retrieval.prefetch_query_embeddings(queries)
-            outcomes = await asyncio.gather(
-                *(
-                    self._retrieval.retrieve_with_outcome(
-                        collection, q, self._cfg.wide_top_k, scope
-                    )
-                    for q in queries
-                ),
-                # 单个 sub_query 瞬断（embedding 超时/向量库抖动）不应废掉整轮推演：
-                # 失败的跳过并降级，全军覆没且无 baseline 时才向上抛。
-                return_exceptions=True,
+        doc_outcomes: list[tuple[str, RetrievalOutcome]] = []
+        top_doc_hits: list[str] = []
+        if queries and doc_searches:
+            corpus_task = self._gather_corpus(collection, queries, scope)
+            doc_task = retrieve_doc_searches(
+                self._retrieval, collection, doc_searches, top_k=6
             )
-            for q, oc in zip(queries, outcomes):
-                if isinstance(oc, asyncio.CancelledError):
-                    raise oc
-                if isinstance(oc, BaseException):
-                    logger.warning("Sub-query retrieval failed, skipping %r: %s", q, oc)
-                else:
-                    query_outcomes.append((q, oc))
-            if not query_outcomes:
-                first_failure = next(
-                    oc for oc in outcomes if isinstance(oc, BaseException)
-                )
-                raise first_failure
+            corpus_outcomes, (doc_outcomes, top_doc_hits) = await asyncio.gather(
+                corpus_task, doc_task
+            )
+            query_outcomes.extend(corpus_outcomes)
+        elif queries:
+            query_outcomes.extend(await self._gather_corpus(collection, queries, scope))
+        elif doc_searches:
+            doc_outcomes, top_doc_hits = await retrieve_doc_searches(
+                self._retrieval, collection, doc_searches, top_k=6
+            )
+        for _dq, oc in doc_outcomes:
+            query_outcomes.append((_dq, oc))
+            for chunk in oc.chunks:
+                evidence.setdefault(chunk.chunk_id, EvidenceItem(chunk, "doc_search"))
         session = current_evidence_session.get()
         if session is not None:
+            if top_doc_hits:
+                session.mark_doc_search_hits(top_doc_hits)
             session.absorb(query_outcomes)
             # 结构锚点（题目点名的表 / 节）无条件保留：以前会话路径从不填 pinned_ids，锚点保护失效。
             for _q, oc in query_outcomes:
@@ -588,6 +666,7 @@ class DeepThinkingOrchestrator:
                 limit=self._cfg.deep_keep,
                 weight=self._cfg.rerank_weight,
                 pinned=pinned_ids,
+                preferred=session.doc_search_hits or None,
                 queries=round_queries,
                 doc_labels=doc_labels,
                 source_store=store,
@@ -637,7 +716,7 @@ class DeepThinkingOrchestrator:
             return select_final_evidence(evidence, pinned, conflicting, limit)
         effective_pinned = set(pinned) | set(session.requested_reads)
         eligible = set(evidence) - (conflicting - effective_pinned)
-        preferred = (supported_ids or set()) & eligible
+        preferred = ((supported_ids or set()) | session.doc_search_hits) & eligible
         cache = labels_cache if labels_cache is not None else {}
         doc_labels = await self._labels((c.doc_id for c in session.chunks.values()), cache)
         store = getattr(self._retrieval, "_source_store", None)
@@ -796,7 +875,17 @@ class DeepThinkingOrchestrator:
                 })
             if qualified or vround == self._cfg.max_verify_rounds or not recheck_gaps:
                 return (*best.to_return(), est_tokens)
-            # 不合格且有轮次 + 有补充方向：软/硬项当 gap 再检索补证据，重算 final。
+            # 不合格且有轮次 + 有补充方向：用 gap 补检（标题命中时同步做文内定向检索）。
+            doc_searches = (
+                _matched_doc_searches(
+                    final, source_labels, recheck_gaps, session.executed_doc_searches, limit=2
+                )
+                if session is not None
+                else []
+            )
+            if session is not None and doc_searches:
+                for _cid, doc_id, gap in doc_searches:
+                    session.executed_doc_searches.add((doc_id, gap.casefold()))
             await self._gather_round(
                 collection,
                 retrieval_query,
@@ -807,6 +896,7 @@ class DeepThinkingOrchestrator:
                 pinned_ids,
                 include_baseline=None,
                 labels_cache=cache,
+                doc_searches=doc_searches,
             )
             new_final = await self._select_final(
                 evidence,
