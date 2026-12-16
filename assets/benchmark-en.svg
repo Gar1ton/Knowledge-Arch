@@ -1,97 +1,285 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="630" viewBox="0 0 760 630" role="img" aria-label="Benchmarks: factual accuracy by retrieval mode">
-<title>Benchmarks: factual accuracy by retrieval mode</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="883" viewBox="0 0 860 883" role="img" aria-label="Knowledge Arch v3.1.0 benchmark results overview">
+<title>Knowledge Arch v3.1.0 benchmark results overview</title>
 <style>
-  text { font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei",
-         "Noto Sans CJK SC", sans-serif; font-size: 12.5px; fill: #52514e; }
-  .bg { fill: #fcfcfb; stroke: rgba(11,11,11,0.10); }
-  .head { font-size: 13.5px; font-weight: 600; fill: #0b0b0b; }
-  .label { fill: #52514e; }
-  .muted { fill: #898781; font-size: 11.5px; }
-  .value { fill: #0b0b0b; font-weight: 500; }
-  .value.sig, .diff.sig { font-weight: 700; fill: #0b0b0b; }
-  .diff { fill: #52514e; font-size: 11.5px; }
-  .bar { fill: #2a78d6; }
-  .grid { stroke: #e1e0d9; stroke-width: 1; }
-  .axis { stroke: #c3c2b7; stroke-width: 1; }
+  text {
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei",
+                 "Noto Sans CJK SC", sans-serif;
+    font-variant-numeric: tabular-nums;
+    fill: #334155;
+  }
+  .bg { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1; }
+  .card { fill: #ffffff; stroke: #e2e8f0; stroke-width: 1; }
+  .title { font-size: 17.5px; font-weight: 700; fill: #0f172a; letter-spacing: -0.2px; }
+  .subtitle { font-size: 11.5px; fill: #64748b; }
+  .legend { font-size: 11px; fill: #475569; }
+  .accent-blue { fill: #2563eb; }
+  .accent-teal { fill: #0d9488; }
+  .kpi-kicker { font-size: 10.5px; font-weight: 600; fill: #64748b; }
+  .kpi-val { font-size: 21px; font-weight: 700; fill: #0f172a; letter-spacing: -0.3px; }
+  .kpi-foot { font-size: 10.5px; fill: #64748b; }
+  .panel-head { font-size: 13.5px; font-weight: 700; fill: #0f172a; }
+  .panel-sub { font-size: 11px; fill: #64748b; }
+  .col-head { font-size: 10.5px; font-weight: 600; fill: #64748b; }
+  .mode { font-size: 11.5px; fill: #475569; }
+  .mode-strong { font-size: 11.5px; font-weight: 700; fill: #0f172a; }
+  .val { font-size: 11.5px; font-weight: 600; fill: #1e293b; }
+  .val-strong { font-size: 11.5px; font-weight: 700; fill: #0f172a; }
+  .val-old { font-size: 11px; fill: #94a3b8; }
+  .val-cov-up { font-size: 11px; font-weight: 600; fill: #059669; }
+  .arrow { font-size: 10.5px; fill: #94a3b8; }
+  .delta-muted { font-size: 11px; fill: #64748b; }
+  .muted { font-size: 11px; fill: #64748b; }
+  .muted-sm { font-size: 10.5px; fill: #64748b; }
+  .tick { font-size: 10px; fill: #94a3b8; }
+  .sub-foot { font-size: 10.5px; fill: #64748b; }
+  .foot { font-size: 10.5px; fill: #64748b; }
+  .bar-prev { fill: #cbd5e1; }
+  .bar-base { fill: #64748b; }
+  .bar-curr { fill: #3b82f6; }
+  .bar-hero { fill: #1d4ed8; }
+  .bar-teal { fill: #14b8a6; }
+  .bar-teal-hero { fill: #0f766e; }
+  .bar-indigo { fill: #6366f1; }
+  .bar-indigo-hero { fill: #4338ca; }
+  .grid { stroke: #f1f5f9; stroke-width: 1; }
+  .axis { stroke: #cbd5e1; stroke-width: 1; }
+  .row-sep { stroke: #f1f5f9; stroke-width: 1; }
+  .ref-line { stroke: #d97706; stroke-width: 1.25; stroke-dasharray: 4 3; opacity: 0.85; }
+  .ref-lbl { font-size: 10px; font-weight: 600; fill: #b45309; }
+  .pill-pos-bg { fill: #dcfce7; }
+  .pill-pos-txt { font-size: 10.5px; font-weight: 700; fill: #15803d; }
+  .pill-teal-bg { fill: #ccfbf1; }
+  .pill-teal-txt { font-size: 10.5px; font-weight: 700; fill: #0f766e; }
+  .pill-warn-bg { fill: #fef3c7; }
+  .pill-warn-txt { font-size: 10px; font-weight: 700; fill: #b45309; }
   @media (prefers-color-scheme: dark) {
-    text, .label { fill: #c3c2b7; }
-    .bg { fill: #1a1a19; stroke: rgba(255,255,255,0.10); }
-    .head, .value, .value.sig, .diff.sig { fill: #f0efec; }
-    .diff { fill: #c3c2b7; }
-    .muted { fill: #898781; }
-    .bar { fill: #3987e5; }
-    .grid { stroke: #2c2c2a; }
-    .axis { stroke: #383835; }
+    text { fill: #cbd5e1; }
+    .bg { fill: #0f172a; stroke: #1e293b; }
+    .card { fill: #151f32; stroke: #243247; }
+    .title, .kpi-val, .panel-head, .mode-strong, .val-strong { fill: #f8fafc; }
+    .subtitle, .kpi-kicker, .kpi-foot, .panel-sub, .col-head,
+    .muted, .muted-sm, .sub-foot, .foot, .delta-muted { fill: #94a3b8; }
+    .legend, .mode { fill: #cbd5e1; }
+    .val { fill: #e2e8f0; }
+    .val-old, .arrow, .tick { fill: #64748b; }
+    .val-cov-up { fill: #34d399; }
+    .accent-blue { fill: #60a5fa; }
+    .accent-teal { fill: #2dd4bf; }
+    .bar-prev { fill: #334155; }
+    .bar-base { fill: #64748b; }
+    .bar-curr { fill: #3b82f6; }
+    .bar-hero { fill: #60a5fa; }
+    .bar-teal { fill: #14b8a6; }
+    .bar-teal-hero { fill: #2dd4bf; }
+    .bar-indigo { fill: #6366f1; }
+    .bar-indigo-hero { fill: #818cf8; }
+    .grid { stroke: #1e293b; }
+    .axis { stroke: #334155; }
+    .row-sep { stroke: #1e293b; }
+    .ref-line { stroke: #f59e0b; opacity: 0.85; }
+    .ref-lbl { fill: #fbbf24; }
+    .pill-pos-bg { fill: rgba(16, 185, 129, 0.18); }
+    .pill-pos-txt { fill: #34d399; }
+    .pill-teal-bg { fill: rgba(45, 212, 191, 0.18); }
+    .pill-teal-txt { fill: #2dd4bf; }
+    .pill-warn-bg { fill: rgba(245, 158, 11, 0.18); }
+    .pill-warn-txt { fill: #fbbf24; }
   }
 </style>
-<rect class="bg" x="0.5" y="0.5" width="759" height="629" rx="10"/>
-<line class="axis" x1="214.0" y1="52.0" x2="214.0" y2="186.0"/>
-<line class="grid" x1="315.5" y1="52.0" x2="315.5" y2="186.0"/>
-<line class="grid" x1="417.0" y1="52.0" x2="417.0" y2="186.0"/>
-<line class="grid" x1="518.5" y1="52.0" x2="518.5" y2="186.0"/>
-<line class="grid" x1="620.0" y1="52.0" x2="620.0" y2="186.0"/>
-<line class="axis" x1="214.0" y1="234.0" x2="214.0" y2="368.0"/>
-<line class="grid" x1="315.5" y1="234.0" x2="315.5" y2="368.0"/>
-<line class="grid" x1="417.0" y1="234.0" x2="417.0" y2="368.0"/>
-<line class="grid" x1="518.5" y1="234.0" x2="518.5" y2="368.0"/>
-<line class="grid" x1="620.0" y1="234.0" x2="620.0" y2="368.0"/>
-<line class="axis" x1="214.0" y1="416.0" x2="214.0" y2="550.0"/>
-<line class="grid" x1="315.5" y1="416.0" x2="315.5" y2="550.0"/>
-<line class="grid" x1="417.0" y1="416.0" x2="417.0" y2="550.0"/>
-<line class="grid" x1="518.5" y1="416.0" x2="518.5" y2="550.0"/>
-<line class="grid" x1="620.0" y1="416.0" x2="620.0" y2="550.0"/>
-<text class="muted" x="214.0" y="566" text-anchor="middle">1</text>
-<text class="muted" x="315.5" y="566" text-anchor="middle">2</text>
-<text class="muted" x="417.0" y="566" text-anchor="middle">3</text>
-<text class="muted" x="518.5" y="566" text-anchor="middle">4</text>
-<text class="muted" x="620.0" y="566" text-anchor="middle">5</text>
-<text class="head" x="20" y="38">ResearchQA · single paper</text>
-<text class="muted" x="740" y="38" text-anchor="end">1,036 questions</text>
-<text class="label" x="196" y="71.0" text-anchor="end">closed_book (no retrieval)</text>
-<path class="bar" d="M214.0,60.0 H345.0 Q349.0,60.0 349.0,64.0 V70.0 Q349.0,74.0 345.0,74.0 H214.0 Z"/>
-<text x="357.0" y="71.0"><tspan class="value">2.33</tspan></text>
-<text class="label" x="196" y="97.0" text-anchor="end">default</text>
-<path class="bar" d="M214.0,86.0 H581.5 Q585.5,86.0 585.5,90.0 V96.0 Q585.5,100.0 581.5,100.0 H214.0 Z"/>
-<text x="593.5" y="97.0"><tspan class="value">4.66</tspan><tspan class="diff" dx="6">baseline</tspan></text>
-<text class="label" x="196" y="123.0" text-anchor="end">enhanced</text>
-<path class="bar" d="M214.0,112.0 H580.5 Q584.5,112.0 584.5,116.0 V122.0 Q584.5,126.0 580.5,126.0 H214.0 Z"/>
-<text x="592.5" y="123.0"><tspan class="value">4.65</tspan><tspan class="diff" dx="6">(−0.01)</tspan></text>
-<text class="label" x="196" y="149.0" text-anchor="end">deep_thinking</text>
-<path class="bar" d="M214.0,138.0 H576.4 Q580.4,138.0 580.4,142.0 V148.0 Q580.4,152.0 576.4,152.0 H214.0 Z"/>
-<text x="588.4" y="149.0"><tspan class="value">4.61</tspan><tspan class="diff" dx="6">(−0.05)</tspan></text>
-<text class="label" x="196" y="175.0" text-anchor="end">fulltext (whole paper)</text>
-<path class="bar" d="M214.0,164.0 H602.8 Q606.8,164.0 606.8,168.0 V174.0 Q606.8,178.0 602.8,178.0 H214.0 Z"/>
-<text x="614.8" y="175.0"><tspan class="value sig">4.87*</tspan><tspan class="diff sig" dx="6">(+0.21*)</tspan></text>
-<text class="head" x="20" y="220">ResearchQA · full library (494 papers)</text>
-<text class="muted" x="740" y="220" text-anchor="end">1,036 questions</text>
-<text class="label" x="196" y="253.0" text-anchor="end">closed_book (no retrieval)</text>
-<text class="muted" x="220" y="253.0">not evaluated</text>
-<text class="label" x="196" y="279.0" text-anchor="end">default</text>
-<path class="bar" d="M214.0,268.0 H535.8 Q539.8,268.0 539.8,272.0 V278.0 Q539.8,282.0 535.8,282.0 H214.0 Z"/>
-<text x="547.8" y="279.0"><tspan class="value">4.21</tspan><tspan class="diff" dx="6">baseline</tspan></text>
-<text class="label" x="196" y="305.0" text-anchor="end">enhanced</text>
-<path class="bar" d="M214.0,294.0 H549.0 Q553.0,294.0 553.0,298.0 V304.0 Q553.0,308.0 549.0,308.0 H214.0 Z"/>
-<text x="561.0" y="305.0"><tspan class="value sig">4.34*</tspan><tspan class="diff sig" dx="6">(+0.13*)</tspan></text>
-<text class="label" x="196" y="331.0" text-anchor="end">deep_thinking</text>
-<path class="bar" d="M214.0,320.0 H539.9 Q543.9,320.0 543.9,324.0 V330.0 Q543.9,334.0 539.9,334.0 H214.0 Z"/>
-<text x="551.9" y="331.0"><tspan class="value">4.25</tspan><tspan class="diff" dx="6">(+0.04)</tspan></text>
-<text class="label" x="196" y="357.0" text-anchor="end">fulltext (whole paper)</text>
-<text class="muted" x="220" y="357.0">not evaluated</text>
-<text class="head" x="20" y="402">MultiHop-RAG · cross-document (609 articles)</text>
-<text class="muted" x="740" y="402" text-anchor="end">852 questions</text>
-<text class="label" x="196" y="435.0" text-anchor="end">closed_book (no retrieval)</text>
-<path class="bar" d="M214.0,424.0 H380.5 Q384.5,424.0 384.5,428.0 V434.0 Q384.5,438.0 380.5,438.0 H214.0 Z"/>
-<text x="392.5" y="435.0"><tspan class="value">2.68</tspan></text>
-<text class="label" x="196" y="461.0" text-anchor="end">default</text>
-<path class="bar" d="M214.0,450.0 H466.8 Q470.8,450.0 470.8,454.0 V460.0 Q470.8,464.0 466.8,464.0 H214.0 Z"/>
-<text x="478.8" y="461.0"><tspan class="value">3.53</tspan><tspan class="diff" dx="6">baseline</tspan></text>
-<text class="label" x="196" y="487.0" text-anchor="end">enhanced</text>
-<path class="bar" d="M214.0,476.0 H483.0 Q487.0,476.0 487.0,480.0 V486.0 Q487.0,490.0 483.0,490.0 H214.0 Z"/>
-<text x="495.0" y="487.0"><tspan class="value sig">3.69*</tspan><tspan class="diff sig" dx="6">(+0.16*)</tspan></text>
-<text class="label" x="196" y="513.0" text-anchor="end">deep_thinking</text>
-<path class="bar" d="M214.0,502.0 H470.9 Q474.9,502.0 474.9,506.0 V512.0 Q474.9,516.0 470.9,516.0 H214.0 Z"/>
-<text x="482.9" y="513.0"><tspan class="value">3.57</tspan><tspan class="diff" dx="6">(+0.04)</tspan></text>
-<text class="label" x="196" y="539.0" text-anchor="end">fulltext (whole paper)</text>
-<text class="muted" x="220" y="539.0">not evaluated</text>
-<text class="muted" x="20" y="592">Factual accuracy, 1–5 (blind judging with the official ResearchQA prompt).</text><text class="muted" x="20" y="610">Brackets: paired per-question difference vs. default; * = 95% bootstrap CI excludes 0.</text>
+<rect class="bg" x="0.5" y="0.5" width="859" height="882" rx="14"/>
+<text class="title" x="24" y="46">Knowledge Arch v3.1.0 · Benchmarks</text>
+<text class="subtitle" x="24" y="66">Black-box HTTP eval · arc:chat answering · arc:nexus blind judge (thinking off) · KA d91a642</text>
+<rect class="bar-prev" x="578.0" y="33.0" width="11" height="8" rx="2"/>
+<text class="legend" x="593.0" y="41.0">Previous</text>
+<rect class="bar-curr" x="666.0" y="33.0" width="11" height="8" rx="2"/>
+<text class="legend" x="681.0" y="41.0">v3.1.0</text>
+<line class="ref-line" x1="740.0" y1="37.0" x2="754.0" y2="37.0"/>
+<text class="legend" x="758.0" y="41.0">Paper ref (scale)</text>
+<rect class="card" x="24.0" y="84.0" width="262.7" height="78.0" rx="10"/>
+<rect class="accent-blue" x="38.0" y="84.0" width="36" height="3" rx="1.5"/>
+<text class="kpi-kicker" x="38.0" y="105.0">FRAMES · deep_thinking</text>
+<text class="kpi-val" x="38.0" y="134.0">74.5%</text>
+<rect class="pill-pos-bg" x="204.9" y="116.0" width="67.8" height="21.0" rx="10.5"/><text class="pill-pos-txt" x="238.8" y="130.3" text-anchor="middle">+12.6%*</text>
+<text class="kpi-foot" x="38.0" y="152.0">Multi-hop accuracy · 824 full Qs · 91% cov</text>
+<rect class="card" x="298.7" y="84.0" width="262.7" height="78.0" rx="10"/>
+<rect class="accent-blue" x="312.7" y="84.0" width="36" height="3" rx="1.5"/>
+<text class="kpi-kicker" x="312.7" y="105.0">MultiHop-RAG · deep_thinking</text>
+<text class="kpi-val" x="312.7" y="134.0">4.10 / 5</text>
+<rect class="pill-pos-bg" x="486.9" y="116.0" width="60.4" height="21.0" rx="10.5"/><text class="pill-pos-txt" x="517.1" y="130.3" text-anchor="middle">+0.53*</text>
+<text class="kpi-foot" x="312.7" y="152.0">Factual accuracy · Official Hits@4 0.80</text>
+<rect class="card" x="573.3" y="84.0" width="262.7" height="78.0" rx="10"/>
+<rect class="accent-teal" x="587.3" y="84.0" width="36" height="3" rx="1.5"/>
+<text class="kpi-kicker" x="587.3" y="105.0">QASA · Single-Paper QA</text>
+<text class="kpi-val" x="587.3" y="134.0">77.2</text>
+<rect class="pill-teal-bg" x="754.2" y="116.0" width="67.8" height="21.0" rx="10.5"/><text class="pill-teal-txt" x="788.1" y="130.3" text-anchor="middle">Cite F1</text>
+<text class="kpi-foot" x="587.3" y="152.0">Best on default · deep Evid. Hit 79.4%</text>
+<rect class="card" x="24" y="176.0" width="812" height="204.0" rx="10"/>
+<text class="panel-head" x="40" y="200.0">FRAMES · Knowledge-Intensive Multi-Hop QA</text>
+<text class="panel-sub" x="820" y="200.0" text-anchor="end">824 full questions · 3,338-article library · vs. prior KA b37ba0c</text>
+<text class="col-head" x="154.0" y="222.0">Accuracy (%)</text>
+<text class="col-head" x="596.0" y="222.0">Old → New</text>
+<text class="col-head" x="718.0" y="222.0" text-anchor="middle">Delta</text>
+<text class="col-head" x="820.0" y="222.0" text-anchor="end">Gold Cov</text>
+<line class="axis" x1="154.0" y1="230.0" x2="154.0" y2="354.0"/>
+<text class="tick" x="154.0" y="368.0" text-anchor="middle">0%</text>
+<line class="grid" x1="261.0" y1="230.0" x2="261.0" y2="354.0"/>
+<text class="tick" x="261.0" y="368.0" text-anchor="middle">25%</text>
+<line class="grid" x1="368.0" y1="230.0" x2="368.0" y2="354.0"/>
+<text class="tick" x="368.0" y="368.0" text-anchor="middle">50%</text>
+<line class="grid" x1="475.0" y1="230.0" x2="475.0" y2="354.0"/>
+<text class="tick" x="475.0" y="368.0" text-anchor="middle">75%</text>
+<line class="grid" x1="582.0" y1="230.0" x2="582.0" y2="354.0"/>
+<text class="tick" x="582.0" y="368.0" text-anchor="middle">100%</text>
+<line class="ref-line" x1="436.5" y1="228.0" x2="436.5" y2="354.0"/>
+<text class="ref-lbl" x="431.5" y="222.0" text-anchor="end">Paper multi-step 66%</text>
+<line class="ref-line" x1="466.0" y1="228.0" x2="466.0" y2="354.0"/>
+<text class="ref-lbl" x="471.0" y="222.0">Paper Oracle 72.9%</text>
+<text class="mode" x="142" y="249.5" text-anchor="end">closed_book</text>
+<path class="bar-prev" d="M154.0,235.5 H321.9 Q323.9,235.5 323.9,237.5 V240.0 Q323.9,242.0 321.9,242.0 H154.0 Z"/>
+<path class="bar-base" d="M154.0,244.0 H313.6 Q316.6,244.0 316.6,247.0 V252.5 Q316.6,255.5 313.6,255.5 H154.0 Z"/>
+<text x="596.0" y="249.5"><tspan class="val-old">39.7</tspan><tspan class="arrow"> → </tspan><tspan class="val">38.0%</tspan></text>
+<text class="delta-muted" x="718.0" y="249.5" text-anchor="middle">−1.7%</text>
+<text class="muted" x="820.0" y="249.5" text-anchor="end">—</text>
+<line class="row-sep" x1="38.0" y1="261.0" x2="822.0" y2="261.0"/>
+<text class="mode" x="142" y="280.5" text-anchor="end">default</text>
+<path class="bar-prev" d="M154.0,266.5 H299.7 Q301.7,266.5 301.7,268.5 V271.0 Q301.7,273.0 299.7,273.0 H154.0 Z"/>
+<path class="bar-curr" d="M154.0,275.0 H299.5 Q302.5,275.0 302.5,278.0 V283.5 Q302.5,286.5 299.5,286.5 H154.0 Z"/>
+<text x="596.0" y="280.5"><tspan class="val-old">34.5</tspan><tspan class="arrow"> → </tspan><tspan class="val">34.7%</tspan></text>
+<text class="delta-muted" x="718.0" y="280.5" text-anchor="middle">+0.2%</text>
+<text class="muted" x="820.0" y="280.5" text-anchor="end">65%</text>
+<line class="row-sep" x1="38.0" y1="292.0" x2="822.0" y2="292.0"/>
+<text class="mode" x="142" y="311.5" text-anchor="end">enhanced</text>
+<path class="bar-prev" d="M154.0,297.5 H405.8 Q407.8,297.5 407.8,299.5 V302.0 Q407.8,304.0 405.8,304.0 H154.0 Z"/>
+<path class="bar-curr" d="M154.0,306.0 H418.1 Q421.1,306.0 421.1,309.0 V314.5 Q421.1,317.5 418.1,317.5 H154.0 Z"/>
+<text x="596.0" y="311.5"><tspan class="val-old">59.3</tspan><tspan class="arrow"> → </tspan><tspan class="val">62.4%</tspan></text>
+<text class="delta-muted" x="718.0" y="311.5" text-anchor="middle">+3.0%</text>
+<text class="muted" x="820.0" y="311.5" text-anchor="end">85%</text>
+<line class="row-sep" x1="38.0" y1="323.0" x2="822.0" y2="323.0"/>
+<text class="mode-strong" x="142" y="342.5" text-anchor="end">deep_thinking</text>
+<path class="bar-prev" d="M154.0,328.5 H416.5 Q418.5,328.5 418.5,330.5 V333.0 Q418.5,335.0 416.5,335.0 H154.0 Z"/>
+<path class="bar-hero" d="M154.0,337.0 H469.9 Q472.9,337.0 472.9,340.0 V345.5 Q472.9,348.5 469.9,348.5 H154.0 Z"/>
+<text x="596.0" y="342.5"><tspan class="val-old">61.8</tspan><tspan class="arrow"> → </tspan><tspan class="val-strong">74.5%</tspan></text>
+<rect class="pill-pos-bg" x="687.0" y="329.0" width="62.0" height="19.0" rx="9.5"/><text class="pill-pos-txt" x="718.0" y="342.3" text-anchor="middle">+12.6%*</text>
+<text class="val-cov-up" x="820.0" y="342.5" text-anchor="end">89→91%</text>
+<rect class="card" x="24.0" y="394.0" width="400.0" height="218.0" rx="10"/>
+<text class="panel-head" x="40.0" y="418.0">MultiHop-RAG · Factual Accuracy (1–5)</text>
+<text class="panel-sub" x="40.0" y="435.0">Slice 1 · 852 Qs · vs. v2.1.2 (38446f4)</text>
+<line class="axis" x1="134.0" y1="448.0" x2="134.0" y2="576.0"/>
+<text class="tick" x="134.0" y="591.0" text-anchor="middle">1</text>
+<line class="grid" x1="171.0" y1="448.0" x2="171.0" y2="576.0"/>
+<text class="tick" x="171.0" y="591.0" text-anchor="middle">2</text>
+<line class="grid" x1="208.0" y1="448.0" x2="208.0" y2="576.0"/>
+<text class="tick" x="208.0" y="591.0" text-anchor="middle">3</text>
+<line class="grid" x1="245.0" y1="448.0" x2="245.0" y2="576.0"/>
+<text class="tick" x="245.0" y="591.0" text-anchor="middle">4</text>
+<line class="grid" x1="282.0" y1="448.0" x2="282.0" y2="576.0"/>
+<text class="tick" x="282.0" y="591.0" text-anchor="middle">5</text>
+<text class="mode" x="126.0" y="468.0" text-anchor="end">closed_book</text>
+<path class="bar-prev" d="M134.0,454.0 H194.2 Q196.2,454.0 196.2,456.0 V458.5 Q196.2,460.5 194.2,460.5 H134.0 Z"/>
+<path class="bar-base" d="M134.0,462.5 H193.5 Q196.5,462.5 196.5,465.5 V471.0 Q196.5,474.0 193.5,474.0 H134.0 Z"/>
+<text x="290.0" y="468.0"><tspan class="val-old">2.68</tspan><tspan class="arrow">→</tspan><tspan class="val">2.69</tspan></text>
+<text class="delta-muted" x="386.0" y="468.0" text-anchor="middle">+0.01</text>
+<line class="row-sep" x1="38.0" y1="480.0" x2="410.0" y2="480.0"/>
+<text class="mode" x="126.0" y="500.0" text-anchor="end">default</text>
+<path class="bar-prev" d="M134.0,486.0 H225.6 Q227.6,486.0 227.6,488.0 V490.5 Q227.6,492.5 225.6,492.5 H134.0 Z"/>
+<path class="bar-curr" d="M134.0,494.5 H234.6 Q237.6,494.5 237.6,497.5 V503.0 Q237.6,506.0 234.6,506.0 H134.0 Z"/>
+<text x="290.0" y="500.0"><tspan class="val-old">3.53</tspan><tspan class="arrow">→</tspan><tspan class="val-strong">3.80</tspan></text>
+<rect class="pill-pos-bg" x="361.0" y="487.0" width="50.0" height="18.0" rx="9.0"/><text class="pill-pos-txt" x="386.0" y="499.8" text-anchor="middle">+0.27*</text>
+<line class="row-sep" x1="38.0" y1="512.0" x2="410.0" y2="512.0"/>
+<text class="mode" x="126.0" y="532.0" text-anchor="end">enhanced</text>
+<path class="bar-prev" d="M134.0,518.0 H231.5 Q233.5,518.0 233.5,520.0 V522.5 Q233.5,524.5 231.5,524.5 H134.0 Z"/>
+<path class="bar-curr" d="M134.0,526.5 H244.2 Q247.2,526.5 247.2,529.5 V535.0 Q247.2,538.0 244.2,538.0 H134.0 Z"/>
+<text x="290.0" y="532.0"><tspan class="val-old">3.69</tspan><tspan class="arrow">→</tspan><tspan class="val-strong">4.06</tspan></text>
+<rect class="pill-pos-bg" x="361.0" y="519.0" width="50.0" height="18.0" rx="9.0"/><text class="pill-pos-txt" x="386.0" y="531.8" text-anchor="middle">+0.37*</text>
+<line class="row-sep" x1="38.0" y1="544.0" x2="410.0" y2="544.0"/>
+<text class="mode-strong" x="126.0" y="564.0" text-anchor="end">deep_thinking</text>
+<path class="bar-prev" d="M134.0,550.0 H227.1 Q229.1,550.0 229.1,552.0 V554.5 Q229.1,556.5 227.1,556.5 H134.0 Z"/>
+<path class="bar-hero" d="M134.0,558.5 H245.7 Q248.7,558.5 248.7,561.5 V567.0 Q248.7,570.0 245.7,570.0 H134.0 Z"/>
+<text x="290.0" y="564.0"><tspan class="val-old">3.57</tspan><tspan class="arrow">→</tspan><tspan class="val-strong">4.10</tspan></text>
+<rect class="pill-pos-bg" x="361.0" y="551.0" width="50.0" height="18.0" rx="9.0"/><text class="pill-pos-txt" x="386.0" y="563.8" text-anchor="middle">+0.53*</text>
+<rect class="card" x="436.0" y="394.0" width="400.0" height="218.0" rx="10"/>
+<text class="panel-head" x="452.0" y="418.0">MultiHop-RAG · Official Hits@4</text>
+<text class="panel-sub" x="452.0" y="435.0">6 / 12 / 18 chunks per mode (not strictly apples-to-apples)</text>
+<line class="axis" x1="546.0" y1="462.0" x2="546.0" y2="561.0"/>
+<text class="tick" x="546.0" y="576.0" text-anchor="middle">0</text>
+<line class="grid" x1="583.0" y1="462.0" x2="583.0" y2="561.0"/>
+<text class="tick" x="583.0" y="576.0" text-anchor="middle">0.25</text>
+<line class="grid" x1="620.0" y1="462.0" x2="620.0" y2="561.0"/>
+<text class="tick" x="620.0" y="576.0" text-anchor="middle">0.5</text>
+<line class="grid" x1="657.0" y1="462.0" x2="657.0" y2="561.0"/>
+<text class="tick" x="657.0" y="576.0" text-anchor="middle">0.75</text>
+<line class="grid" x1="694.0" y1="462.0" x2="694.0" y2="561.0"/>
+<text class="tick" x="694.0" y="576.0" text-anchor="middle">1</text>
+<line class="ref-line" x1="643.7" y1="458.0" x2="643.7" y2="561.0"/>
+<text class="ref-lbl" x="643.7" y="455.0" text-anchor="middle">Paper best 0.66</text>
+<text class="mode" x="538.0" y="482.5" text-anchor="end">default</text>
+<path class="bar-prev" d="M546.0,468.5 H619.5 Q621.5,468.5 621.5,470.5 V473.0 Q621.5,475.0 619.5,475.0 H546.0 Z"/>
+<path class="bar-curr" d="M546.0,477.0 H646.6 Q649.6,477.0 649.6,480.0 V485.5 Q649.6,488.5 646.6,488.5 H546.0 Z"/>
+<text x="702.0" y="482.5"><tspan class="val-old">0.51</tspan><tspan class="arrow">→</tspan><tspan class="val-strong">0.70</tspan></text>
+<rect class="pill-pos-bg" x="775.0" y="469.5" width="46.0" height="18.0" rx="9.0"/><text class="pill-pos-txt" x="798.0" y="482.3" text-anchor="middle">+0.19</text>
+<line class="row-sep" x1="450.0" y1="495.0" x2="822.0" y2="495.0"/>
+<text class="mode" x="538.0" y="515.5" text-anchor="end">enhanced</text>
+<path class="bar-prev" d="M546.0,501.5 H610.6 Q612.6,501.5 612.6,503.5 V506.0 Q612.6,508.0 610.6,508.0 H546.0 Z"/>
+<path class="bar-curr" d="M546.0,510.0 H634.8 Q637.8,510.0 637.8,513.0 V518.5 Q637.8,521.5 634.8,521.5 H546.0 Z"/>
+<text x="702.0" y="515.5"><tspan class="val-old">0.45</tspan><tspan class="arrow">→</tspan><tspan class="val-strong">0.62</tspan></text>
+<rect class="pill-pos-bg" x="775.0" y="502.5" width="46.0" height="18.0" rx="9.0"/><text class="pill-pos-txt" x="798.0" y="515.3" text-anchor="middle">+0.17</text>
+<line class="row-sep" x1="450.0" y1="528.0" x2="822.0" y2="528.0"/>
+<text class="mode-strong" x="538.0" y="548.5" text-anchor="end">deep_thinking</text>
+<path class="bar-prev" d="M546.0,534.5 H604.7 Q606.7,534.5 606.7,536.5 V539.0 Q606.7,541.0 604.7,541.0 H546.0 Z"/>
+<path class="bar-hero" d="M546.0,543.0 H661.4 Q664.4,543.0 664.4,546.0 V551.5 Q664.4,554.5 661.4,554.5 H546.0 Z"/>
+<text x="702.0" y="548.5"><tspan class="val-old">0.41</tspan><tspan class="arrow">→</tspan><tspan class="val-strong">0.80</tspan></text>
+<rect class="pill-pos-bg" x="775.0" y="535.5" width="46.0" height="18.0" rx="9.0"/><text class="pill-pos-txt" x="798.0" y="548.3" text-anchor="middle">+0.39</text>
+<text class="sub-foot" x="452.0" y="599.0">Evidence Hit: default 47.1%* · enhanced 57.6%* · deep 60.5%*</text>
+<rect class="card" x="24" y="626.0" width="812" height="192.0" rx="10"/>
+<text class="panel-head" x="40" y="650.0">QASA (ScholarQABench) · Single-Paper QA</text>
+<text class="panel-sub" x="820" y="650.0" text-anchor="end">New · 917 / 1,375 Qs completed (slices 1–2 · single-paper)</text>
+<text class="col-head" x="134.0" y="674.0">Citation Quality · Cite F1 (AutoAIS · 0–100)</text>
+<text class="col-head" x="538.0" y="674.0">Evidence Hit Rate (% · single-paper)</text>
+<line class="row-sep" x1="426.0" y1="664.0" x2="426.0" y2="782.0"/>
+<line class="axis" x1="134.0" y1="682.0" x2="134.0" y2="766.0"/>
+<text class="tick" x="134.0" y="780.0" text-anchor="middle">0</text>
+<line class="axis" x1="538.0" y1="682.0" x2="538.0" y2="766.0"/>
+<text class="tick" x="538.0" y="780.0" text-anchor="middle">0%</text>
+<line class="grid" x1="173.0" y1="682.0" x2="173.0" y2="766.0"/>
+<text class="tick" x="173.0" y="780.0" text-anchor="middle">25</text>
+<line class="grid" x1="577.0" y1="682.0" x2="577.0" y2="766.0"/>
+<text class="tick" x="577.0" y="780.0" text-anchor="middle">25%</text>
+<line class="grid" x1="212.0" y1="682.0" x2="212.0" y2="766.0"/>
+<text class="tick" x="212.0" y="780.0" text-anchor="middle">50</text>
+<line class="grid" x1="616.0" y1="682.0" x2="616.0" y2="766.0"/>
+<text class="tick" x="616.0" y="780.0" text-anchor="middle">50%</text>
+<line class="grid" x1="251.0" y1="682.0" x2="251.0" y2="766.0"/>
+<text class="tick" x="251.0" y="780.0" text-anchor="middle">75</text>
+<line class="grid" x1="655.0" y1="682.0" x2="655.0" y2="766.0"/>
+<text class="tick" x="655.0" y="780.0" text-anchor="middle">75%</text>
+<line class="grid" x1="290.0" y1="682.0" x2="290.0" y2="766.0"/>
+<text class="tick" x="290.0" y="780.0" text-anchor="middle">100</text>
+<line class="grid" x1="694.0" y1="682.0" x2="694.0" y2="766.0"/>
+<text class="tick" x="694.0" y="780.0" text-anchor="middle">100%</text>
+<text class="mode-strong" x="126" y="700.0" text-anchor="end">default</text>
+<path class="bar-teal-hero" d="M134.0,689.5 H250.9 Q254.4,689.5 254.4,693.0 V699.0 Q254.4,702.5 250.9,702.5 H134.0 Z"/>
+<text x="298.0" y="700.0"><tspan class="val-strong">77.2</tspan><tspan class="muted-sm" dx="6">P 81.8 / R 73.0</tspan></text>
+<text class="mode" x="530" y="700.0" text-anchor="end">default</text>
+<path class="bar-indigo" d="M538.0,689.5 H644.9 Q648.4,689.5 648.4,693.0 V699.0 Q648.4,702.5 644.9,702.5 H538.0 Z"/>
+<text x="702.0" y="700.0"><tspan class="val">70.8%</tspan><tspan class="muted-sm" dx="6">ROUGE-L 18.3</tspan></text>
+<line class="row-sep" x1="38.0" y1="710.0" x2="416.0" y2="710.0"/>
+<line class="row-sep" x1="438.0" y1="710.0" x2="822.0" y2="710.0"/>
+<text class="mode" x="126" y="728.0" text-anchor="end">enhanced</text>
+<path class="bar-teal" d="M134.0,717.5 H239.5 Q243.0,717.5 243.0,721.0 V727.0 Q243.0,730.5 239.5,730.5 H134.0 Z"/>
+<text x="298.0" y="728.0"><tspan class="val">69.9</tspan><tspan class="muted-sm" dx="6">P 72.4 / R 67.7</tspan></text>
+<text class="mode" x="530" y="728.0" text-anchor="end">enhanced</text>
+<path class="bar-indigo" d="M538.0,717.5 H656.0 Q659.5,717.5 659.5,721.0 V727.0 Q659.5,730.5 656.0,730.5 H538.0 Z"/>
+<text x="702.0" y="728.0"><tspan class="val">77.9%</tspan><tspan class="muted-sm" dx="6">ROUGE-L 13.5</tspan></text>
+<line class="row-sep" x1="38.0" y1="738.0" x2="416.0" y2="738.0"/>
+<line class="row-sep" x1="438.0" y1="738.0" x2="822.0" y2="738.0"/>
+<text class="mode" x="126" y="756.0" text-anchor="end">deep_thinking</text>
+<path class="bar-teal" d="M134.0,745.5 H240.3 Q243.8,745.5 243.8,749.0 V755.0 Q243.8,758.5 240.3,758.5 H134.0 Z"/>
+<text x="298.0" y="756.0"><tspan class="val">70.4</tspan><tspan class="muted-sm" dx="6">P 71.8 / R 69.1</tspan></text>
+<text class="mode-strong" x="530" y="756.0" text-anchor="end">deep_thinking</text>
+<path class="bar-indigo-hero" d="M538.0,745.5 H658.4 Q661.9,745.5 661.9,749.0 V755.0 Q661.9,758.5 658.4,758.5 H538.0 Z"/>
+<text x="702.0" y="756.0"><tspan class="val-strong">79.4%</tspan><tspan class="muted-sm" dx="6">ROUGE-L 10.6</tspan></text>
+<text class="sub-foot" x="40" y="806.0">No-citation ROUGE-L baselines: closed_book 5.7 · fulltext 13.5 (KA writes long paragraphs vs. 25-word median gold; single-paper scope != open retrieval)</text>
+<text class="foot" x="24" y="844.0">* = paired bootstrap 95% CI excludes 0 · Paper refs (Gemini-Pro-1.5 / voyage-02) differ in model &amp; corpus (scale only) · LightRAG not evaluated.</text>
+<rect class="pill-warn-bg" x="24.0" y="850.5" width="54.0" height="18.0" rx="9.0"/><text class="pill-warn-txt" x="51.0" y="863.3" text-anchor="middle">Pending</text>
+<text class="foot" x="86.0" y="863.0">ResearchQA slice 1 single-paper &amp; full-library (running) · QASA slice 3 (458 Qs) · ScholarQA-Multi (108 Qs)</text>
 </svg>

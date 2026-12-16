@@ -8,7 +8,7 @@
 
 *PDF Originals · Zotero Sync · 6-Mode Cited Q&A · Harvard Citations · LightRAG Graph · Notion / R2*
 
-[![version](https://img.shields.io/badge/version-v2.0.4-blueviolet)](https://github.com/Gar1ton/Knowledge-Arch/releases)
+[![version](https://img.shields.io/badge/version-v3.1.0-blueviolet)](https://github.com/Gar1ton/Knowledge-Arch/releases)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
 [![zh](https://img.shields.io/badge/中文-README__ZH.md-red)](README_ZH.md)
 
@@ -109,17 +109,59 @@ The top bar switches between **Workspace** and **Data Flow**. The Data Flow page
 
 ## Benchmarks
 
-> These results were measured during v2.1.2 development (commit `38446f4`, 2026-11-17 – 11-18). The ask pipeline has been restructured since 3.0 and has not been re-evaluated, so the numbers do not describe the current version.
-
-Knowledge Arch was evaluated black-box over HTTP on two public datasets: **ResearchQA** (slice 1, 1,036 questions; single-paper scope and a 494-paper / 52,477-chunk library scope) and **MultiHop-RAG** (slice 1, 852 cross-document questions over 609 news articles). Every mode used the same chat model (thinking off), with dedicated embedding and rerank models; a separate judge model scored factual accuracy from 1 to 5, blind, with the official ResearchQA grading prompt. `closed_book` is the no-retrieval lower bound and `fulltext` the single-paper upper bound; the LightRAG modes (`graph_mixed` / `graph_only`) were not part of this round. All three batches finished with 0 answer errors and 0 judge failures.
+> Measured on the **v3.1.0** release candidate (KA commit `d91a642`, including the P36–P51 extraction, retrieval, and ask-pipeline improvements; verified 2026-12-16). Within each series the KA version is the only variable: question slices, scopes, modes, grading prompts, and judge model match the prior round. Answering uses `arc:chat` (thinking off, shared across KA and `closed_book`) and blind judging uses `arc:nexus` (thinking off). `*` marks a paired per-question bootstrap 95% CI excluding 0.
 
 <p align="center">
-  <img src="./assets/benchmark-en.svg" width="760" alt="Factual accuracy (1–5) of each retrieval mode on ResearchQA single-paper, ResearchQA full library and MultiHop-RAG cross-document" />
+  <img src="./assets/benchmark-en.svg" width="860" alt="Knowledge Arch v3.1.0 benchmark overview across FRAMES, MultiHop-RAG, and QASA" />
 </p>
 
-- **Retrieval and mode trade-offs**: Retrieval clearly beats `closed_book` (+2.33 single-paper, +0.85 cross-document). On library-wide and cross-document questions, `enhanced` is the only mode that significantly outperforms `default` (+0.13\* / +0.16\*), at about 7.5–8.7 model calls per question (including rerank) and 8–9 s more median latency (ResearchQA library 25.3→34.0 s; MultiHop-RAG 6.8→14.7 s).
-- **Single paper and `deep_thinking`**: Within a single paper the three retrieval modes score closely and all trail the `fulltext` upper bound (4.87\*). Across full libraries, `deep_thinking` finds the right source documents most often (93.0% / 84.5% vs. 91.1% / 82.4% for `enhanced`), yet its accuracy is not significantly better than `default` (+0.04) and is significantly below `enhanced` on the ResearchQA library (−0.09\*), at about 35–41 calls per question (median 112 s / 241 s).
-- **After v2.2.0**: The v2.2.0 speed-up and verification changes to `deep_thinking` showed no significant difference on a 48-question small sample; a full re-evaluation is still needed for a firm conclusion.
+- **Major multi-hop gain (FRAMES)**: Across all 824 questions, `deep_thinking` accuracy jumps from `61.8%` to **`74.5%`** (**`+12.6%*`**, `[+9.6, +15.6]`), with gold-article coverage rising to `91%`; `enhanced` improves to `62.4%` (`+3.0`).
+- **Broad cross-document improvement (MultiHop-RAG)**: Compared against v2.1.2 (`38446f4`), all three retrieval modes gain significantly on factual accuracy, completeness, and evidence hit; `deep_thinking` reaches **`4.10 / 5`** (`+0.53*`) and official Hits@4 of **`0.80`**.
+- **Single-paper citation faithfulness (QASA / ScholarQABench)**: Newly added scientific Q&A evaluation has completed the first two slices (`917 / 1,375` questions), with `default` achieving **`77.2`** Cite F1 (precision `81.8` / recall `73.0`) and `deep_thinking` achieving the highest evidence hit (**`79.4%`**).
+
+### 1. FRAMES (Knowledge-Intensive Multi-Hop, 824 Full Questions · 3,338 Articles)
+
+Compared against prior evaluation KA `b37ba0c`:
+
+| Mode | Accuracy (Old → New) | Delta [95% CI] | Gold Article Coverage |
+|------|----------------------|----------------|-----------------------|
+| `closed_book` (no-retrieval floor) | 39.7% → 38.0% | −1.7 [−4.4, +1.0] | — |
+| `default` | 34.5% → 34.7% | +0.2 [−1.2, +1.7] | 65% → 65% |
+| `enhanced` | 59.3% → 62.4% | +3.0 [−0.2, +6.3] | 85% → 85% |
+| **`deep_thinking`** | 61.8% → **74.5%** | **+12.6\* [+9.6, +15.6]** | 89% → **91%** |
+
+> External reference (scale only; different model and corpus): FRAMES paper Gemini-Pro-1.5 scores `40.8%` naive (no retrieval), `66.0%` multi-step retrieval, and `72.9%` Oracle (all gold articles in context).
+
+### 2. MultiHop-RAG (Cross-Document News, Slice 1 · 852 Questions · 609 Articles)
+
+Compared against v2.1.2 KA `38446f4` (spans P30–P51 cumulative changes; gains cannot be attributed to a single change):
+
+| Mode | Factual Accuracy (1–5) | Completeness (1–5) | Evidence Hit | Official Hits@4 |
+|------|------------------------|--------------------|--------------|-----------------|
+| `closed_book` | 2.68 → 2.69 | 2.70 → 2.72 | — | — |
+| `default` | 3.53 → **3.80\*** | 3.38 → **3.61\*** | 29.8% → **47.1%\*** | 0.51 → **0.70** |
+| `enhanced` | 3.69 → **4.06\*** | 3.63 → **3.97\*** | 42.2% → **57.6%\*** | 0.45 → **0.62** |
+| **`deep_thinking`** | 3.57 → **4.10\*** | 3.54 → **4.02\*** | 39.0% → **60.5%\*** | 0.41 → **0.80** |
+
+> Official Hits@4 uses the MultiHop-RAG official evaluation script (paper best retriever `voyage-02 + reranker` is `0.66`). Returned chunk counts differ across modes (`default` 6, `enhanced` 12, `deep_thinking` mostly 18), so modes are not strictly apples-to-apples on Hits@4.
+
+### 3. QASA (ScholarQABench · Newly Added · 917 / 1,375 Questions Completed, Single-Paper Scope)
+
+| Mode | ROUGE-L | Cite Precision | Cite Recall | Cite F1 | Evidence Hit |
+|------|---------|----------------|-------------|---------|--------------|
+| `closed_book` | 5.7 | — | — | — | — |
+| **`default`** | **18.3** | **81.8** | **73.0** | **77.2** | 70.8% |
+| `enhanced` | 13.5 | 72.4 | 67.7 | 69.9 | 77.9% |
+| `deep_thinking` | 10.6 | 71.8 | 69.1 | 70.4 | **79.4%** |
+| `fulltext` (whole paper) | 13.5 | — | — | — | — |
+
+> Cite F1 checks whether the chunks cited in each sentence support that sentence (official ScholarQABench AutoAIS rules with `arc:nexus` as judge). Not directly comparable to the OpenScholar paper (ROUGE-L `23.4`, Cite F1 `64.2`), which retrieves openly across 45M papers whereas KA searches within the target paper; KA's ROUGE-L is lower because KA writes full paragraphs while gold answers have a 25-word median.
+
+### Methodology, Comparability & Pending Evaluations
+
+- **Cross-version focus**: These numbers primarily compare **KA versions head-to-head** under identical slices, scopes, modes, grading prompts, and judge model. External paper numbers differ in model and corpus scale and serve only as order-of-magnitude references.
+- **Pending (in progress)**: **ResearchQA** (slice 1 single-paper & full-library re-evaluation for v3.1.0), **QASA slice 3** (remaining 458 questions), and **ScholarQA-Multi** (108 questions, corpus indexing). Results will be added once complete.
+- **Not evaluated**: LightRAG modes (`graph_mixed` / `graph_only`) were not evaluated in this round.
 
 ## Preferences & Optional Components
 
