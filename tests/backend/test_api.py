@@ -66,128 +66,52 @@ async def test_get_document() -> None:
     assert await api.get_document("missing") is None
 
 
-async def test_list_document_chunks_rebuilds_legacy_preview_chunks() -> None:
+async def test_reads_neither_wait_for_the_processing_lock_nor_rechunk(tmp_path) -> None:
+    """P38：导入 / 重建持处理锁期间，读正文、分块、引用上下文照常立即返回，也不在读时重切旧分块
+    （旧分块由启动时 `mark_stale_processing_documents_needs_reindex` 排进重建）。"""
     store = InMemorySourceDocumentStore()
+    bundle = tmp_path / "doc-preview"
+    bundle.mkdir()
+    (bundle / "clean.md").write_text("legacy text", encoding="utf-8")
     doc = _doc("doc-preview", "papers")
+    doc.file_path = str(bundle / "original.pdf")
+    doc.markdown_rel_path = "clean.md"
     await store.add_document(doc)
-    await store.replace_chunks(
-        "doc-preview",
-        [DocumentChunk("doc-preview-0001", "doc-preview", 0, "legacy text", "old")],
-    )
+    legacy = [DocumentChunk("doc-preview-0001", "doc-preview", 0, "legacy text", "old")]
+    await store.replace_chunks("doc-preview", legacy)
 
-    class FakeIngestManager:
-        calls = 0
-
+    class NoRechunk:
         @staticmethod
-        def chunk_needs_rebuild(
-            document_id: str,
-            chunks: list[DocumentChunk],
-            local_meta: dict | None = None,
-        ) -> bool:
-            del document_id, local_meta
-            return any(
-                chunk.metadata.get("chunk_schema") != "clean_md_structural_v3"
-                for chunk in chunks
-            )
+        def chunk_needs_rebuild(*_args, **_kwargs) -> bool:
+            return True
 
         async def rebuild_document_chunks_from_artifact(self, document_id: str) -> int:
-            self.calls += 1
-            rebuilt = [
-                DocumentChunk(
-                    f"{document_id}_c0000",
-                    document_id,
-                    0,
-                    "current structural chunk",
-                    "new",
-                    metadata={
-                        "chunk_schema": "clean_md_structural_v3",
-                        "start_char": 0,
-                        "end_char": 24,
-                    },
-                )
-            ]
-            await store.replace_chunks(document_id, rebuilt)
-            current = await store.get_document(document_id)
-            assert current is not None
-            current.needs_reindex = True
-            await store.update_document(current)
-            return len(rebuilt)
+            raise AssertionError("reads must not rechunk")
 
-    ingest = FakeIngestManager()
-    api = KnowledgeRepositoryApi(
-        source_store=store,
-        ingest_manager=ingest,  # type: ignore[arg-type]
-    )
+    api = KnowledgeRepositoryApi(source_store=store, ingest_manager=NoRechunk())  # type: ignore[arg-type]
+    api._library_dir = tmp_path
+    holder_ready = asyncio.Event()
+    release = asyncio.Event()
 
-    chunks = await api.list_document_chunks("doc-preview")
-    context = await api.get_chunk_context("doc-preview", "doc-preview_c0000")
-    rebuilt_doc = await store.get_document("doc-preview")
+    async def hold_lock() -> None:
+        async with api._processing_lock:
+            holder_ready.set()
+            await release.wait()
 
-    assert ingest.calls == 1
-    assert [chunk.chunk_id for chunk in chunks] == ["doc-preview_c0000"]
-    assert chunks[0].metadata["chunk_schema"] == "clean_md_structural_v3"
-    assert context["matched_chunk_id"] == "doc-preview_c0000"
-    assert rebuilt_doc is not None and rebuilt_doc.needs_reindex is True
-
-
-async def test_get_chunk_context_alone_rebuilds_legacy_chunks_once() -> None:
-    """get_chunk_context 必须和 list_document_chunks 一样自动重切旧 schema 的 chunk
-    （两个读入口行为保持一致），且只重切一次——不是每次进入都重切一遍。"""
-    store = InMemorySourceDocumentStore()
-    doc = _doc("doc-preview", "papers")
-    await store.add_document(doc)
-    await store.replace_chunks(
-        "doc-preview",
-        [DocumentChunk("doc-preview-0001", "doc-preview", 0, "legacy text", "old")],
-    )
-
-    class FakeIngestManager:
-        calls = 0
-
-        @staticmethod
-        def chunk_needs_rebuild(
-            document_id: str,
-            chunks: list[DocumentChunk],
-            local_meta: dict | None = None,
-        ) -> bool:
-            del document_id, local_meta
-            return any(
-                chunk.metadata.get("chunk_schema") != "clean_md_structural_v3"
-                for chunk in chunks
-            )
-
-        async def rebuild_document_chunks_from_artifact(self, document_id: str) -> int:
-            self.calls += 1
-            rebuilt = [
-                DocumentChunk(
-                    f"{document_id}_c0000",
-                    document_id,
-                    0,
-                    "current structural chunk",
-                    "new",
-                    metadata={
-                        "chunk_schema": "clean_md_structural_v3",
-                        "start_char": 0,
-                        "end_char": 24,
-                    },
-                )
-            ]
-            await store.replace_chunks(document_id, rebuilt)
-            return len(rebuilt)
-
-    ingest = FakeIngestManager()
-    api = KnowledgeRepositoryApi(
-        source_store=store,
-        ingest_manager=ingest,  # type: ignore[arg-type]
-    )
-
-    # 直接调 get_chunk_context（不先调 list_document_chunks），它自己就必须触发重切。
-    first = await api.get_chunk_context("doc-preview", "doc-preview_c0000")
-    second = await api.get_chunk_context("doc-preview", "doc-preview_c0000")
-
-    assert ingest.calls == 1  # 第二次调用命中已重切且已落盘的 chunk，不再重切
-    assert first["matched_chunk_id"] == "doc-preview_c0000"
-    assert second["matched_chunk_id"] == "doc-preview_c0000"
+    holder = asyncio.create_task(hold_lock())
+    await holder_ready.wait()
+    try:
+        chunks = await asyncio.wait_for(api.list_document_chunks("doc-preview"), 1)
+        context = await asyncio.wait_for(
+            api.get_chunk_context("doc-preview", "doc-preview-0001"), 1
+        )
+        text = await asyncio.wait_for(api.get_document_markdown_content("doc-preview"), 1)
+    finally:
+        release.set()
+        await holder
+    assert [c.chunk_id for c in chunks] == ["doc-preview-0001"]
+    assert context["matched_chunk_id"] == "doc-preview-0001"
+    assert text == "legacy text"
 
 
 async def test_document_and_collection_notes_are_zotero_shaped() -> None:
@@ -2103,6 +2027,8 @@ async def test_deep_thinking_returns_trace_and_synthesizes() -> None:
     # v0.30.0：告警不再拼在正文开头，改为结构化 answer_notice 字段（正文保持连贯）。
     assert result["answer"].startswith("deep answer (Anon., n.d.)")
     assert result["answer_notice"].startswith("**提示：以下回答尚未完成证据校验。**")
+    # answer_raw 保留 [n]，也不前置提示。
+    assert result["answer_raw"].startswith("deep answer [1]")
     assert len(result["sources"]) == 1
     trace = result["thinking_trace"]
     assert trace is not None
@@ -2830,7 +2756,7 @@ async def test_ask_enriches_zotero_document_with_full_bibliography() -> None:
 async def test_ask_falls_back_to_filename_hint_when_zotero_item_missing() -> None:
     """独立附件（无 parent item）在 `zotero_items` 镜像表里查不到——这正是 Anon./n.d. 的根因。
 
-    同步管线会把文件名解析出的书目猜测写进 `local_meta`；`_document_biblio_meta()` 应在 Zotero
+    同步管线会把文件名解析出的书目猜测写进 `local_meta`；`document_biblio()` 应在 Zotero
     镜像查不到数据时回退读它，而不是直接空手返回。
     """
     store = InMemorySourceDocumentStore()
@@ -2934,6 +2860,55 @@ async def test_ask_without_llm_keeps_excerpt_headers_unrewritten() -> None:
     assert result["sources"][0]["harvard_in_text"] == "Anon., n.d."
 
 
+class _TwoCitationLLM:
+    async def generate_result(self, prompt: str, system_prompt: str = "", **_kw):
+        from kacore.domain.llm_generation import GenerationResult
+
+        return GenerationResult(text="甲成立 [1]。乙也成立 [2]。")
+
+
+async def test_ask_answer_raw_keeps_markers_aligned_with_sources() -> None:
+    """P51：评测逐句核对 [n] 指向的证据块；同一篇同一页的两个块在 Harvard 版里是同一串文字。"""
+    store = InMemorySourceDocumentStore()
+    await store.add_document(
+        _local_doc_with_meta("d1", "kb1", {"title": "T", "creators": ["Li, Ming"], "year": "2020"})
+    )
+    kb = StaticRetriever(
+        {
+            "kb1": [
+                DocumentChunk("c0", "d1", 0, "relevant text one", "h0", metadata={"pages": [2]}),
+                DocumentChunk("c1", "d1", 1, "relevant text two", "h1", metadata={"pages": [2]}),
+            ]
+        }
+    )
+    api = KnowledgeRepositoryApi(
+        source_store=store, retrieval_orchestrator=kb, llm_adapter=_TwoCitationLLM()  # type: ignore[arg-type]
+    )
+
+    result = await api.ask(question="relevant", collection="kb1")
+
+    assert result["answer_raw"] == "甲成立 [1]。乙也成立 [2]。"
+    assert [s["n"] for s in result["sources"]] == [1, 2]
+    assert result["answer"].count("(Li, 2020, p. 2)") == 2
+    assert "[1]" not in result["answer"] and "[2]" not in result["answer"]
+    assert len(result["references"]) == 1
+    # 存库记录仍是 Harvard 版，不带原标记。
+    history = await store.get_chat_messages(result["conversation_id"])
+    stored = [m for m in history if m["role"] == "assistant"][-1]["content"]
+    assert "[1]" not in stored and "(Li, 2020, p. 2)" in stored
+
+
+async def test_ask_answer_raw_equals_answer_when_not_citable() -> None:
+    store = InMemorySourceDocumentStore()
+    await store.add_document(_doc("d1", "kb1"))
+    kb = StaticRetriever({"kb1": [DocumentChunk("c0", "d1", 0, "relevant text", "h0")]})
+    api = KnowledgeRepositoryApi(source_store=store, retrieval_orchestrator=kb)
+
+    result = await api.ask(question="relevant", collection="kb1")
+
+    assert result["answer_raw"] == result["answer"]
+
+
 async def test_agent_evidence_carries_harvard_strings() -> None:
     """codex skill 出口：agent 自己写正文，需要成品 Harvard 串而非原始 creators。"""
 
@@ -2988,6 +2963,24 @@ async def test_update_document_meta_normalizes_creators_and_year() -> None:
     assert doc is not None
     assert doc.local_meta["creators"] == ["Li, Ming", "Wang, Wei"]
     assert doc.local_meta["year"] == "2020"
+
+
+async def test_update_document_meta_keeps_processing_state() -> None:
+    """P40：改书目只换书目字段；处理版本、图数量等保留，否则下次启动会把文档当旧版本重处理。"""
+    store = InMemorySourceDocumentStore()
+    doc = _doc("d1", "kb1")
+    doc.local_meta = {"processing_version": "cleaning-v6", "figure_count": 3, "year": "1999"}
+    await store.add_document(doc)
+    api = KnowledgeRepositoryApi(
+        source_store=store, retrieval_orchestrator=StaticRetriever({"kb1": []})
+    )
+    updated = await api.update_document_meta("d1", {"title": "Real", "creators": ["Li, Ming"]})
+    assert updated is not None
+    assert updated.title == "Real"
+    assert updated.local_meta == {
+        "processing_version": "cleaning-v6", "figure_count": 3,
+        "title": "Real", "creators": ["Li, Ming"],
+    }  # 旧书目字段（year）随这次提交整体替换，处理字段原样保留
 
 
 # ── 全文检索（fulltext）────────────────────────────────────────
@@ -3125,6 +3118,7 @@ async def test_ask_fulltext_renders_harvard_reference_for_whole_document(
     assert "(Li, 2025)" in result["answer"]
     assert "[1]" not in result["answer"]
     assert len(result["references"]) == 1
+    assert result["answer_raw"] == "结论如此 [1]"
 
 
 async def test_ask_fulltext_source_text_is_clipped_not_whole_document(

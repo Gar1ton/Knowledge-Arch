@@ -16,10 +16,27 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class ScoredChunk:
-    """重排打分后的候选：chunk 配其相关度分（score 越大越相关）。"""
+    """重排打分后的候选：chunk 配其相关度分（score 越大越相关）。
+
+    fallback=True 表示本次未能获得真实语义重排分（如远端超时/异常或 noop 退化，
+    按入参顺序占位），调用方不得将其当作真实重排分写入会话缓存。
+    """
 
     chunk: DocumentChunk
     score: float
+    fallback: bool = False
+
+
+def passthrough_scores(pool: list[DocumentChunk], top_n: int | None) -> list[ScoredChunk]:
+    """回退打分：按入参顺序给名次倒数分，标 `fallback=True`（不是真实重排分，调用方不得缓存）。
+
+    Noop 重排器与本地 / 远端重排失败时共用。
+    """
+    limit = len(pool) if top_n is None else min(top_n, len(pool))
+    return [
+        ScoredChunk(chunk=chunk, score=1.0 / (rank + 1), fallback=True)
+        for rank, chunk in enumerate(pool[:limit])
+    ]
 
 
 class Reranker(ABC):
@@ -71,4 +88,4 @@ class Reranker(ABC):
         ...
 
 
-__all__ = ["Reranker", "ScoredChunk"]
+__all__ = ["Reranker", "ScoredChunk", "passthrough_scores"]

@@ -14,8 +14,12 @@ import aiosqlite
 
 from kacore.repository.embedding.base import EmbeddingProvider
 from kacore.repository.embedding.validation import validate_vectors
+from kacore.repository.embedding.vector_codec import decode_vector, encode_vector
 
 logger = logging.getLogger("CachedEmbeddingProvider")
+
+# 旧格式（JSON 文本）转二进制时每批的行数：一批一个事务，批间让出给正常写入。
+_CONVERT_BATCH = 500
 
 
 class CachedEmbeddingProvider(EmbeddingProvider):
@@ -31,10 +35,11 @@ class CachedEmbeddingProvider(EmbeddingProvider):
         self._inner = inner
         self._db_path = db_path
         self._namespace = namespace
-        # 缓存内容上限（向量 JSON 的字节数近似），0 = 不限。
+        # 缓存内容上限（向量编码的字节数近似），0 = 不限。
         self._max_bytes = max(0, int(max_bytes))
         self._initialized = False
         self._batch_lock = asyncio.Lock()
+        self._inflight: dict[str, asyncio.Event] = {}
 
     async def _lazy_init_db(self) -> None:
         """异步延迟初始化缓存数据库及表。"""
@@ -88,14 +93,52 @@ class CachedEmbeddingProvider(EmbeddingProvider):
         # 查询通常不缓存（因为高频提问且变动大，防止缓存无限膨胀），直接穿透
         return await self._inner.embed_query(text)
 
+    async def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        # 与 embed_query 一样不进磁盘缓存。
+        return await self._inner.embed_queries(texts)
+
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
-        # 串行化同一装饰器的初始化/批次合并，避免冷启动和身份更新交叉写入。
-        async with self._batch_lock:
-            await self._ensure_dimension(texts[0])
-            await self._lazy_init_db()
-            return await self._embed_cached(texts)
+        # 仅在初始化、认领未命中 hash 与读写 SQLite 缓存时持锁；
+        # 不同文本的内层请求在锁外并发执行（P38）。
+        done = asyncio.Event()
+        claimed: set[str] = set()
+        while True:
+            async with self._batch_lock:
+                await self._ensure_dimension(texts[0])
+                await self._lazy_init_db()
+                namespace = self._current_namespace()
+                dimension = self._inner.get_dimension()
+                hashes = [self._hash(namespace, text) for text in texts]
+                hits = await self._read_cache(hashes, dimension)
+                missing = [index for index, key in enumerate(hashes) if key not in hits]
+                if not missing:
+                    return [hits[key] for key in hashes]
+                waiting = {
+                    self._inflight[hashes[index]]
+                    for index in missing
+                    if hashes[index] in self._inflight
+                }
+                if not waiting:
+                    claimed = {hashes[index] for index in missing}
+                    for key in claimed:
+                        self._inflight[key] = done
+                    break
+            await asyncio.gather(*(ev.wait() for ev in waiting))
+
+        try:
+            logger.info("Embedding cache miss: %d texts", len(missing))
+            calculated = await self._inner.embed_documents([texts[index] for index in missing])
+            async with self._batch_lock:
+                return await self._merge_and_write_cache(
+                    texts, hashes, hits, missing, calculated, namespace, dimension
+                )
+        finally:
+            for key in claimed:
+                if self._inflight.get(key) is done:
+                    self._inflight.pop(key, None)
+            done.set()
 
     async def _ensure_dimension(self, probe_text: str) -> None:
         """external 的映射维度未经验证；未声明维度的 provider 也先走真实探针。"""
@@ -123,23 +166,22 @@ class CachedEmbeddingProvider(EmbeddingProvider):
                 async with db.execute(sql, batch) as cursor:
                     async for key, encoded in cursor:
                         try:
-                            vector = json.loads(encoded)
+                            vector = decode_vector(encoded)
                             hits[key] = validate_vectors([vector], 1, dimension)[0]
                         except (TypeError, ValueError):
                             continue
         return hits
 
-    async def _embed_cached(self, texts: list[str]) -> list[list[float]]:
-        namespace = self._current_namespace()
-        dimension = self._inner.get_dimension()
-        hashes = [self._hash(namespace, text) for text in texts]
-        hits = await self._read_cache(hashes, dimension)
-        missing = [index for index, key in enumerate(hashes) if key not in hits]
-        if not missing:
-            return [hits[key] for key in hashes]
-
-        logger.info("Embedding cache miss: %d texts", len(missing))
-        calculated = await self._inner.embed_documents([texts[index] for index in missing])
+    async def _merge_and_write_cache(
+        self,
+        texts: list[str],
+        hashes: list[str],
+        hits: dict[str, list[float]],
+        missing: list[int],
+        calculated: list[list[float]],
+        namespace: str,
+        dimension: int,
+    ) -> list[list[float]]:
         current_dim = self._inner.get_dimension()
         calculated = validate_vectors(calculated, len(missing), current_dim)
         current_namespace = self._current_namespace()
@@ -167,11 +209,61 @@ class CachedEmbeddingProvider(EmbeddingProvider):
         async with aiosqlite.connect(self._db_path) as db:
             await db.executemany(
                 "INSERT OR REPLACE INTO embedding_cache (content_hash, vector) VALUES (?, ?)",
-                [(key, json.dumps(vector, allow_nan=False)) for key, vector in vectors.items()],
+                [(key, encode_vector(vector)) for key, vector in vectors.items()],
             )
             await db.commit()
             if self._max_bytes:
                 await self._prune(db)
+
+    async def convert_legacy_rows(self) -> int:
+        """把旧格式（JSON 文本）的缓存行改写成二进制，全部转完后 VACUUM 一次；返回转换行数。
+
+        读出值与转换前逐位相同（见 `vector_codec`）；无法解析的旧行本来就按未命中处理，直接删掉。
+        改写保留 rowid，`_prune` 的淘汰顺序不变。每批持 `_batch_lock`、一批一个事务，
+        正常的嵌入写入只需等一批。缓存文件不存在时什么都不做（不创建空库）。
+        """
+        if not os.path.exists(self._db_path):
+            return 0
+        converted = 0
+        while True:
+            async with self._batch_lock:
+                done = await self._convert_batch()
+            if done < 0:
+                break
+            converted += done
+            await asyncio.sleep(0)
+        if converted:
+            async with self._batch_lock, aiosqlite.connect(self._db_path) as db:
+                await db.execute("VACUUM")
+            logger.info("Embedding cache: %d rows converted to binary, file compacted", converted)
+        return converted
+
+    async def _convert_batch(self) -> int:
+        """转换一批旧行；没有旧行时返回 -1。"""
+        async with aiosqlite.connect(self._db_path) as db:
+            async with db.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'embedding_cache'"
+            ) as cursor:
+                if await cursor.fetchone() is None:
+                    return -1
+            async with db.execute(
+                "SELECT rowid, vector FROM embedding_cache WHERE typeof(vector) = 'text' LIMIT ?",
+                (_CONVERT_BATCH,),
+            ) as cursor:
+                rows = await cursor.fetchall()
+            if not rows:
+                return -1
+            updates: list[tuple[bytes, int]] = []
+            broken: list[tuple[int]] = []
+            for rowid, encoded in rows:
+                try:
+                    updates.append((encode_vector(decode_vector(encoded)), rowid))
+                except (TypeError, ValueError, OverflowError):
+                    broken.append((rowid,))
+            await db.executemany("UPDATE embedding_cache SET vector = ? WHERE rowid = ?", updates)
+            await db.executemany("DELETE FROM embedding_cache WHERE rowid = ?", broken)
+            await db.commit()
+        return len(rows)
 
     async def _prune(self, db: aiosqlite.Connection) -> None:
         """超出上限时按 rowid（写入顺序，重写会刷新）淘汰最旧条目，降到上限的 90%。

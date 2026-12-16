@@ -1,4 +1,4 @@
-"""IngestManager 制品包摄入 + PyMuPDF4LLM 清洗 + clean.md offset 分块测试。
+"""IngestManager 制品包摄入 + PyMuPDF 抽取清洗 + clean.md offset 分块测试。
 
 用 PyMuPDF 动态生成测试 PDF（仅作测试夹具，非生产抽取路径），验证：
 制品包目录结构、clean.md 无可见页码、offset 不变量（clean_md[start:end]==chunk.text）、
@@ -25,9 +25,9 @@ from kacore.managers.markdown_extractor import (
 )
 from kacore.repository.source_store.memory import InMemorySourceDocumentStore
 
-_pdf_extract_available = importlib.util.find_spec("pymupdf4llm") is not None
+_pdf_extract_available = importlib.util.find_spec("pymupdf") is not None
 pytestmark = pytest.mark.skipif(
-    not _pdf_extract_available, reason="pymupdf4llm not installed"
+    not _pdf_extract_available, reason="pymupdf not installed"
 )
 
 
@@ -62,7 +62,7 @@ def temp_pdf(tmp_path: Path) -> Path:
 
 def _manager(store: InMemorySourceDocumentStore, data_dir: Path) -> IngestManager:
     config = SourceStoreConfig(
-        db_filename="test.db", default_collection="papers", ocr_enabled=False
+        db_filename="test.db", default_collection="papers"
     )
     config.chunk_size = 1000  # type: ignore[attr-defined]
     return IngestManager(source_store=store, config=config, data_dir=data_dir)
@@ -402,7 +402,7 @@ async def test_artifact_bundle_and_offset_invariant(temp_pdf: Path, tmp_path: Pa
     assert doc is not None
     assert doc.origin.value == "local"
     assert doc.read_only is False
-    assert doc.converter == "pymupdf4llm"
+    assert doc.converter == "pymupdf"
     assert doc.markdown_rel_path == "clean.md"
 
     # 2) 制品包目录结构
@@ -606,7 +606,7 @@ async def test_markdown_upload_keeps_chinese_body(tmp_path: Path) -> None:
     text = "\n".join(c.text for c in await store.list_chunks(doc_id))
     assert "中央执行系统" in text
     doc = await store.get_document(doc_id)
-    assert doc is not None and doc.converter != "pymupdf4llm"
+    assert doc is not None and doc.converter != "pymupdf"
 
 
 async def test_markdown_upload_keeps_english_hyphenation(tmp_path: Path) -> None:
@@ -615,7 +615,7 @@ async def test_markdown_upload_keeps_english_hyphenation(tmp_path: Path) -> None
     text = "\n".join(c.text for c in await store.list_chunks(doc_id))
     assert "Multi-head" in text
     doc = await store.get_document(doc_id)
-    assert doc is not None and doc.converter != "pymupdf4llm"
+    assert doc is not None and doc.converter != "pymupdf"
 
 
 async def test_pdf_detection_reads_content_not_suffix(temp_pdf: Path, tmp_path: Path) -> None:
@@ -649,4 +649,4 @@ async def test_manual_reextract_recovers_text_document_extracted_as_pdf(tmp_path
     text = "\n".join(c.text for c in await store.list_chunks(doc_id))
     assert "中央执行系统" in text
     doc = await store.get_document(doc_id)
-    assert doc is not None and doc.converter != "pymupdf4llm"
+    assert doc is not None and doc.converter != "pymupdf"

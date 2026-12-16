@@ -54,7 +54,8 @@ MILVUS_LITE_IMPORT_NAME = "milvus_lite"
 # pymilvus 2.5.x + milvus-lite 3.x 可以建集合、可以写入，但 search 会抛
 # `MilvusException: function_score`。实测 pymilvus 2.6.0 起正常，故安装规格钉在 >=2.6。
 MILVUS_PIP_SPEC = "pymilvus[milvus_lite]>=2.6,<3.0"
-MILVUS_LITE_PIP_SPEC = "milvus-lite>=3.0,<4.0"
+# 下限 3.2.2：从这版起 HNSW 的 ef 才交到索引（3.1.1 一律用 faiss 默认 16，P37）。
+MILVUS_LITE_PIP_SPEC = "milvus-lite>=3.2.2,<4.0"
 
 _MILVUS_REINSTALL_HINT = (
     "Click “Install” on the data flow page to install the core dependencies, then restart the "
@@ -168,7 +169,7 @@ class OptionalDependency:
         return (self.pip_spec, *self.companion_specs)
 
 
-# 仅收录「用户可见可选功能」的依赖；核心安装依赖（如 pymupdf4llm）不在手动安装面板内。
+# 仅收录「用户可见可选功能」的依赖；核心安装依赖（如 PyMuPDF）不在手动安装面板内。
 # numpy/pytest/ruff/mypy 等开发工具同样不在面板内。
 OPTIONAL_DEPENDENCIES: tuple[OptionalDependency, ...] = (
     OptionalDependency(
@@ -316,7 +317,6 @@ def detect_pipeline(config: Config) -> list[dict[str, Any]]:
     这是前端 `/api/capabilities` 的唯一数据来源，取代旧的「前端字符串匹配诊断」做法。
     纯函数式读取 config，无副作用；单测可只构造 Config 即可断言各环节状态。
     """
-    source_cfg = config.get_source_store_config()
     zotero_cfg = config.get_zotero_sync_config()
     embedding_cfg = config.get_embedding_config()
     vdb_cfg = config.get_vector_db_config()
@@ -332,12 +332,12 @@ def detect_pipeline(config: Config) -> list[dict[str, Any]]:
     has_milvus = bool(milvus_runtime["ready"])
     has_lightrag = module_available("lightrag")
     has_boto3 = module_available("boto3")
-    has_pdf = module_available("pymupdf4llm")
+    has_pdf = module_available("pymupdf")
     has_api_key = bool(embedding_cfg.api_key or os.environ.get(ENV_EMBEDDING_API_KEY))
     dim = config.runtime_embedding_dimension
     embedding_runtime_ready = dim is not None and dim > 0
 
-    # ⓪ Zotero 可选来源：数据流最左端。enabled 时需 pymupdf4llm 清洗就绪；未启用为可选关闭态。
+    # ⓪ Zotero 可选来源：数据流最左端。enabled 时需 PyMuPDF 清洗就绪；未启用为可选关闭态。
     if not zotero_cfg.enabled:
         zotero_status = STATUS_OFF
     elif has_pdf:
@@ -361,19 +361,18 @@ def detect_pipeline(config: Config) -> list[dict[str, Any]]:
         },
     }
 
-    # ① 上传 / 分块：txt/md 基础安装即用；PDF 清洗需根 requirements.txt 自动安装的 pymupdf4llm。
+    # ① 上传 / 分块：txt/md 基础安装即用；PDF 清洗需根 requirements.txt 自动安装的 PyMuPDF。
     ingest = {
         "id": "ingest",
-        "current": "pymupdf4llm",
-        "candidates": ["pymupdf4llm"],
+        "current": "pymupdf",
+        "candidates": ["pymupdf"],
         "status": STATUS_READY if has_pdf else STATUS_DEGRADED,
         "switchable": False,
         "consequence": CONSEQUENCE_NONE,
         "required_deps": [],
         "configured": has_pdf,
         "detail": {
-            "ocr_enabled": source_cfg.ocr_enabled,
-            "pdf_converter": "pymupdf4llm",
+            "pdf_converter": "pymupdf",
             "pdf_converter_ready": has_pdf,
             "dependency_source": "requirements.txt",
         },

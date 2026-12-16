@@ -18,19 +18,13 @@ import logging
 import threading
 from typing import TYPE_CHECKING, Any
 
-from kacore.repository.reranker.base import Reranker, ScoredChunk
+from kacore.repository.reranker.base import Reranker, ScoredChunk, passthrough_scores
 from kacore.utils.torch_memory import release_accelerator_cache
 
 if TYPE_CHECKING:
     from kacore.domain.models import DocumentChunk
 
 logger = logging.getLogger("Reranker")
-
-
-def _passthrough(pool: list[DocumentChunk], top_n: int | None) -> list[ScoredChunk]:
-    """回退：按入参顺序打分（名次倒数），语义同 NoopReranker。"""
-    limit = len(pool) if top_n is None else min(top_n, len(pool))
-    return [ScoredChunk(chunk=chunk, score=1.0 / (i + 1)) for i, chunk in enumerate(pool[:limit])]
 
 
 class CrossEncoderReranker(Reranker):
@@ -137,7 +131,7 @@ class CrossEncoderReranker(Reranker):
             return []
         pool = candidates[: self._max_candidates]
         if self._disabled:
-            return _passthrough(pool, top_n)
+            return passthrough_scores(pool, top_n)
         try:
             pairs = [(query, chunk.text) for chunk in pool]
             scores = await asyncio.to_thread(self._predict, pairs)
@@ -147,7 +141,7 @@ class CrossEncoderReranker(Reranker):
             self._disabled = True
             self._state = "failed"
             self._last_error = str(exc)
-            return _passthrough(pool, top_n)
+            return passthrough_scores(pool, top_n)
         scored = [
             ScoredChunk(chunk=chunk, score=float(score))
             for chunk, score in zip(pool, scores)

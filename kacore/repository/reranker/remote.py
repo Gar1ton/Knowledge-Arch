@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 from typing import TYPE_CHECKING
@@ -16,18 +17,25 @@ from urllib.parse import urlsplit, urlunsplit
 
 import aiohttp
 
-from kacore.repository.reranker.base import Reranker, ScoredChunk
+from kacore.repository.reranker.base import Reranker, ScoredChunk, passthrough_scores
 
 if TYPE_CHECKING:
     from kacore.domain.models import DocumentChunk
 
 logger = logging.getLogger("Reranker")
 
-_REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=20, connect=5)
+_REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=45, connect=5)
+_MAX_TRANSIENT_RETRIES = 1
+_RETRY_DELAY_SECONDS = 0.5
+_TRANSIENT_HTTP_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 
 class RemoteRerankError(RuntimeError):
     """响应不符合重排接口契约，或服务端返回非 200。"""
+
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 def rerank_endpoint(base_url: str) -> str:
@@ -64,9 +72,10 @@ def parse_rerank_scores(data: object, count: int) -> dict[int, float]:
     return scores
 
 
-def _passthrough(pool: list[DocumentChunk], top_n: int | None) -> list[ScoredChunk]:
-    limit = len(pool) if top_n is None else min(top_n, len(pool))
-    return [ScoredChunk(chunk=chunk, score=1.0 / (i + 1)) for i, chunk in enumerate(pool[:limit])]
+def _is_transient_error(exc: Exception) -> bool:
+    if isinstance(exc, RemoteRerankError):
+        return exc.status_code in _TRANSIENT_HTTP_STATUSES
+    return isinstance(exc, (TimeoutError, aiohttp.ClientError))
 
 
 class RemoteReranker(Reranker):
@@ -100,7 +109,10 @@ class RemoteReranker(Reranker):
         async with aiohttp.ClientSession(timeout=_REQUEST_TIMEOUT) as session:
             async with session.post(self._endpoint, headers=headers, json=payload) as resp:
                 if resp.status != 200:
-                    raise RemoteRerankError(f"Unexpected rerank API response, HTTP {resp.status}")
+                    raise RemoteRerankError(
+                        f"Unexpected rerank API response, HTTP {resp.status}",
+                        status_code=resp.status,
+                    )
                 try:
                     data = await resp.json()
                 except (ValueError, aiohttp.ContentTypeError):
@@ -113,14 +125,30 @@ class RemoteReranker(Reranker):
         if not candidates:
             return []
         pool = candidates[: self._max_candidates]
-        try:
-            scores = await self._request(query, [chunk.text for chunk in pool])
-        except Exception as exc:  # 网络 / 契约错误：本次按序回退，不抛崩 ask。
+        documents = [chunk.text for chunk in pool]
+        scores: dict[int, float] | None = None
+        last_exc: Exception | None = None
+        for attempt in range(_MAX_TRANSIENT_RETRIES + 1):
+            try:
+                scores = await self._request(query, documents)
+                break
+            except Exception as exc:  # 网络 / 契约错误：瞬时错误重试一次，仍失败则回退。
+                last_exc = exc
+                if attempt < _MAX_TRANSIENT_RETRIES and _is_transient_error(exc):
+                    if _RETRY_DELAY_SECONDS > 0:
+                        await asyncio.sleep(_RETRY_DELAY_SECONDS)
+                    continue
+                break
+        if scores is None:
             # 网络异常可能带出含凭据的 URL：只记录自己构造的消息或异常类型。
-            reason = str(exc) if isinstance(exc, RemoteRerankError) else type(exc).__name__
+            reason = (
+                str(last_exc)
+                if isinstance(last_exc, RemoteRerankError)
+                else type(last_exc).__name__
+            )
             logger.warning("Remote rerank failed, fallback to input order: %s", reason)
             self._state, self._last_error = "failed", reason
-            return _passthrough(pool, top_n)
+            return passthrough_scores(pool, top_n)
         self._state, self._last_error = "ready", None
         # 服务端可能只返回部分候选（各家默认 top_n 不同）：缺失的排在后面、保持原顺序。
         floor = min(scores.values(), default=0.0) - 1.0

@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypeVar
 
 from kacore.domain.deep_thinking import (
@@ -22,6 +23,7 @@ from kacore.domain.deep_thinking import (
     EvidenceItem,
     RoundTrace,
 )
+from kacore.pipelines.agent_evidence import retrieve_doc_searches
 from kacore.pipelines.answer_synthesis import synthesize_answer
 from kacore.pipelines.deep_thinking_evidence import rank_candidates, select_final_evidence
 from kacore.pipelines.deep_thinking_prompts import (
@@ -44,6 +46,7 @@ from kacore.pipelines.llm_json import JSON_RETRY_SUFFIX, llm_json_call
 from kacore.pipelines.llm_json import est_tokens as _est_tokens
 from kacore.pipelines.prompt_language import PromptLang, prompt_lang
 from kacore.utils.cutoff import adaptive_cutoff
+from kacore.utils.search_text import query_terms
 
 if TYPE_CHECKING:
     from kacore.adapters.llm import LLMAdapter
@@ -58,19 +61,82 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("DeepThinking")
 
-# 校验闭环里的一稿：
-# (answer, generation_status, qualified, hard_missing, soft_notes, final_evidence)。
-_Draft = tuple[str, str, bool, list[str], list[str], "list[DocumentChunk]"]
+@dataclass(frozen=True)
+class _Draft:
+    """校验闭环里的一稿及其校验特征。"""
+
+    answer: str
+    status: str
+    qualified: bool
+    hard_missing: list[str]
+    soft_notes: list[str]
+    evidence: list[DocumentChunk]
+    is_refusal: bool = False
+    has_contradiction: bool = False
+
+    def to_return(
+        self,
+    ) -> tuple[str, str, bool, list[str], list[str], list[DocumentChunk]]:
+        """拆出 `_run_verification` 对外返回的前 6 项（与 `[n]` 编号绑定）。"""
+        return (
+            self.answer,
+            self.status,
+            self.qualified,
+            self.hard_missing,
+            self.soft_notes,
+            self.evidence,
+        )
 
 
 def _worse_draft(new: _Draft, old: _Draft) -> bool:
-    """new 是否明显比 old 差：old 合格而 new 不合格，或合格性相同但 new 的硬缺失更多。
+    """new 是否明显比 old 差：
 
-    打平算不差（补检后的一稿用了更多证据）。
+    1. 合格性不同：old 合格而 new 不合格 → 差；
+    2. 同不合格时：非矛盾的正面作答（old）不应被空洞拒答（new）覆写（P44）；
+    3. 其余按硬缺失数比较，打平算不差（补检后的一稿用了更多证据）。
     """
-    if old[2] != new[2]:
-        return old[2]
-    return len(new[3]) > len(old[3])
+    if old.qualified != new.qualified:
+        return old.qualified
+    if not old.qualified and not new.qualified:
+        if new.is_refusal and not old.is_refusal and not old.has_contradiction:
+            return True
+    return len(new.hard_missing) > len(old.hard_missing)
+
+def _matched_doc_searches(
+    final: list[DocumentChunk],
+    source_labels: dict[str, str],
+    gaps: list[str],
+    executed: set[tuple[str, str]],
+    *,
+    limit: int = 2,
+) -> list[tuple[str, str, str]]:
+    """从 VERIFY 缺口中匹配标题高度重合的已命中文档，触发有界文内补检（不影响综述泛化缺口）。"""
+    out: list[tuple[str, str, str]] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    by_doc: dict[str, str] = {}
+    for chunk in final:
+        if chunk.doc_id not in by_doc:
+            by_doc[chunk.doc_id] = chunk.chunk_id
+    for gap in gaps[:2]:
+        gap_cf = gap.casefold()
+        gap_terms = set(query_terms(gap))
+        for doc_id, chunk_id in by_doc.items():
+            title = (source_labels.get(doc_id) or "").split(" (", 1)[0].strip()
+            if not title:
+                continue
+            title_terms = set(query_terms(title))
+            matched = (len(gap_terms & title_terms) >= 2) or (
+                len(title) >= 4 and title.casefold() in gap_cf
+            )
+            key = (doc_id, gap_cf)
+            if not matched or key in executed or key in seen_pairs:
+                continue
+            seen_pairs.add(key)
+            out.append((chunk_id, doc_id, gap))
+            if len(out) >= limit:
+                return out
+    return out
+
 
 T = TypeVar("T")
 
@@ -179,6 +245,8 @@ class DeepThinkingOrchestrator:
 
         for rnd in range(1, self._cfg.max_rounds + 1):
             round_pct = min(30 + rnd * 15, 80)
+            session = current_evidence_session.get()
+            doc_searches = session.drain_doc_searches(limit=2) if session is not None else []
 
             # 2a-2e 检索 → pinned 保护 → rerank+cutoff → 累积证据（round1 并入 baseline）。
             kept_ids = await self._gather_round(
@@ -190,6 +258,8 @@ class DeepThinkingOrchestrator:
                 evidence,
                 pinned_ids,
                 include_baseline=baseline_outcome if rnd == 1 else None,
+                labels_cache=labels_cache,
+                doc_searches=doc_searches,
             )
 
             # 2f SEA。每条证据标注来源文档，防跨文档知识串线。
@@ -264,15 +334,27 @@ class DeepThinkingOrchestrator:
                 break
 
             # 2h 下一轮补检 queries：SEA 已合并给出（较旧 REFINE 每轮省 1 次 LLM 调用）；
-            # SEA 未给时用确定性 gap 链兜底（0 LLM），全空才终止（等价旧 REFINE 失败 break）。
-            queries = self._next_round_queries(sea, round_discovered, fallback_refine_gaps)
-            if not queries:
+            # 若 SEA 已请求文内 search_in_doc 且未给全库 query，则只跑文内定向检索不硬拼全库兜底；
+            # 两者皆空才终止循环。
+            has_doc_searches = bool(session and session.doc_search_requests)
+            queries = (
+                []
+                if has_doc_searches and not sea.next_queries
+                else self._next_round_queries(sea, round_discovered, fallback_refine_gaps)
+            )
+            if not queries and not has_doc_searches:
                 break
 
         # 阶段3：循环后一次性过滤非 pinned 的 conflicting；只有无证据才硬降级。
         _progress("deep_finalize", 90, live_detail("finalize", checklist, trace))
+        supported_ids = self._supported_chunk_ids(checklist)
         final = await self._select_final(
-            evidence, pinned_ids, conflicting_ids, self._cfg.max_final_evidence
+            evidence,
+            pinned_ids,
+            conflicting_ids,
+            self._cfg.max_final_evidence,
+            supported_ids=supported_ids,
+            labels_cache=labels_cache,
         )
         if not final:
             return self._degraded(
@@ -312,6 +394,7 @@ class DeepThinkingOrchestrator:
                     conflicting_ids,
                     est_tokens,
                     labels_cache,
+                    supported_ids=supported_ids,
                 )
                 verify_missing = self._merge_missing(hard_notes, v_hard)
                 verify_notes = self._merge_missing(soft_gaps, v_soft)
@@ -378,6 +461,15 @@ class DeepThinkingOrchestrator:
             if item and item not in merged:
                 merged.append(item)
         return merged
+
+    @staticmethod
+    def _supported_chunk_ids(checklist: Checklist) -> set[str]:
+        return {
+            cid
+            for item in checklist.items
+            if item.status == "supported"
+            for cid in item.supporting_chunk_ids
+        }
 
     @staticmethod
     def _has_unmet_critical(checklist: Checklist) -> bool:
@@ -473,6 +565,38 @@ class DeepThinkingOrchestrator:
             added.append(text)
         return added
 
+    async def _gather_corpus(
+        self,
+        collection: str,
+        queries: list[str],
+        scope: RetrievalScope | None,
+    ) -> list[tuple[str, RetrievalOutcome]]:
+        """并发执行全库 sub_queries 检索；单条失败跳过，全失败上抛首个异常。"""
+        await self._retrieval.prefetch_query_embeddings(queries)
+        outcomes = await asyncio.gather(
+            *(
+                self._retrieval.retrieve_with_outcome(
+                    collection, q, self._cfg.wide_top_k, scope
+                )
+                for q in queries
+            ),
+            # 单个 sub_query 瞬断（embedding 超时/向量库抖动）不应废掉整轮推演：
+            # 失败的跳过并降级，全军覆没且无 baseline 时才向上抛。
+            return_exceptions=True,
+        )
+        results: list[tuple[str, RetrievalOutcome]] = []
+        for q, oc in zip(queries, outcomes):
+            if isinstance(oc, asyncio.CancelledError):
+                raise oc
+            if isinstance(oc, BaseException):
+                logger.warning("Sub-query retrieval failed, skipping %r: %s", q, oc)
+            else:
+                results.append((q, oc))
+        if not results and outcomes:
+            first_failure = next(oc for oc in outcomes if isinstance(oc, BaseException))
+            raise first_failure
+        return results
+
     async def _gather_round(
         self,
         collection: str,
@@ -484,43 +608,44 @@ class DeepThinkingOrchestrator:
         pinned_ids: set[str],
         *,
         include_baseline: RetrievalOutcome | None,
+        labels_cache: dict[str, str] | None = None,
+        doc_searches: list[tuple[str, str, str]] | None = None,
     ) -> list[str]:
-        """一轮检索：sub_queries 检索 → pinned 结构保护 → per-aspect 排序+cutoff → 累积进 evidence。
+        """一轮检索：sub_queries 与文内检索 → pinned 保护 → 排序+cutoff → 累积进 evidence。
 
         pinned（anchor_hit）与 baseline_floor 无条件保留；非 pinned 以「每个 sub_query 的
         rrf_score 取 max」为主排序信号（reranker 可缺席），再经 cutoff。返回本轮保留的
         chunk_id 列表（供 trace）。
         """
-        # 多个 sub_query 检索彼此独立 → 并发执行（纯提速、不改语义；gather 保序）。
+        # 多个 sub_query 与 doc_searches 彼此独立 → 并发执行（纯提速、不改语义；gather 保序）。
         query_outcomes: list[tuple[str, RetrievalOutcome]] = []
         if include_baseline is not None:
             query_outcomes.append((query, include_baseline))
-        if queries:
-            outcomes = await asyncio.gather(
-                *(
-                    self._retrieval.retrieve_with_outcome(
-                        collection, q, self._cfg.wide_top_k, scope
-                    )
-                    for q in queries
-                ),
-                # 单个 sub_query 瞬断（embedding 超时/向量库抖动）不应废掉整轮推演：
-                # 失败的跳过并降级，全军覆没且无 baseline 时才向上抛。
-                return_exceptions=True,
+        doc_outcomes: list[tuple[str, RetrievalOutcome]] = []
+        top_doc_hits: list[str] = []
+        if queries and doc_searches:
+            corpus_task = self._gather_corpus(collection, queries, scope)
+            doc_task = retrieve_doc_searches(
+                self._retrieval, collection, doc_searches, top_k=4
             )
-            for q, oc in zip(queries, outcomes):
-                if isinstance(oc, asyncio.CancelledError):
-                    raise oc
-                if isinstance(oc, BaseException):
-                    logger.warning("Sub-query retrieval failed, skipping %r: %s", q, oc)
-                else:
-                    query_outcomes.append((q, oc))
-            if not query_outcomes:
-                first_failure = next(
-                    oc for oc in outcomes if isinstance(oc, BaseException)
-                )
-                raise first_failure
+            corpus_outcomes, (doc_outcomes, top_doc_hits) = await asyncio.gather(
+                corpus_task, doc_task
+            )
+            query_outcomes.extend(corpus_outcomes)
+        elif queries:
+            query_outcomes.extend(await self._gather_corpus(collection, queries, scope))
+        elif doc_searches:
+            doc_outcomes, top_doc_hits = await retrieve_doc_searches(
+                self._retrieval, collection, doc_searches, top_k=4
+            )
+        for _dq, oc in doc_outcomes:
+            query_outcomes.append((_dq, oc))
+            for chunk in oc.chunks:
+                evidence.setdefault(chunk.chunk_id, EvidenceItem(chunk, "doc_search"))
         session = current_evidence_session.get()
         if session is not None:
+            if top_doc_hits:
+                session.mark_doc_search_hits(top_doc_hits)
             session.absorb(query_outcomes)
             # 结构锚点（题目点名的表 / 节）无条件保留：以前会话路径从不填 pinned_ids，锚点保护失效。
             for _q, oc in query_outcomes:
@@ -531,11 +656,20 @@ class DeepThinkingOrchestrator:
                         evidence.setdefault(
                             chunk.chunk_id, EvidenceItem(chunk, "structural_anchor")
                         )
-            selected = await session.select(
-                self._reranker, limit=self._cfg.deep_keep,
-                weight=self._cfg.rerank_weight, pinned=pinned_ids,
-            )
+            # 仅从本轮新增查询池选出新增候选并入 evidence，避免后续轮次被前几轮的 12+ 个旧查询饿死。
+            round_queries = [q for q, _ in query_outcomes]
+            cache = labels_cache if labels_cache is not None else {}
+            doc_labels = await self._labels((c.doc_id for c in session.chunks.values()), cache)
             store = getattr(self._retrieval, "_source_store", None)
+            selected = await session.select(
+                self._reranker,
+                limit=self._cfg.deep_keep,
+                weight=self._cfg.rerank_weight,
+                pinned=pinned_ids,
+                queries=round_queries,
+                doc_labels=doc_labels,
+                source_store=store,
+            )
             if store is not None:
                 selected = await session.expand(selected, store, limit=self._cfg.deep_keep)
             for chunk in selected:
@@ -568,17 +702,34 @@ class DeepThinkingOrchestrator:
         return list(anchor_ids) + [sc.chunk.chunk_id for sc in kept]
 
     async def _select_final(
-        self, evidence: dict[str, EvidenceItem], pinned: set[str],
-        conflicting: set[str], limit: int,
+        self,
+        evidence: dict[str, EvidenceItem],
+        pinned: set[str],
+        conflicting: set[str],
+        limit: int,
+        supported_ids: set[str] | None = None,
+        labels_cache: dict[str, str] | None = None,
     ) -> list[DocumentChunk]:
         session = current_evidence_session.get()
         if session is None:
             return select_final_evidence(evidence, pinned, conflicting, limit)
-        selected = await session.select(
-            self._reranker, limit=limit, weight=self._cfg.rerank_weight,
-            eligible=set(evidence) - (conflicting - pinned), pinned=pinned,
-        )
+        effective_pinned = set(pinned) | set(session.requested_reads)
+        eligible = set(evidence) - (conflicting - effective_pinned)
+        preferred = (supported_ids or set()) & eligible
+        cache = labels_cache if labels_cache is not None else {}
+        doc_labels = await self._labels((c.doc_id for c in session.chunks.values()), cache)
         store = getattr(self._retrieval, "_source_store", None)
+        selected = await session.select(
+            self._reranker,
+            limit=limit,
+            weight=self._cfg.rerank_weight,
+            eligible=eligible,
+            pinned=effective_pinned,
+            preferred=preferred,
+            prioritize_recent=True,
+            doc_labels=doc_labels,
+            source_store=store,
+        )
         return await session.expand(selected, store, limit=limit) if store else selected
 
     async def _run_verification(
@@ -594,6 +745,7 @@ class DeepThinkingOrchestrator:
         conflicting_ids: set[str],
         est_tokens: int,
         labels_cache: dict[str, str] | None = None,
+        supported_ids: set[str] | None = None,
     ) -> tuple[str | None, str, bool, list[str], list[str], list[DocumentChunk], int]:
         """合成 draft → 校验 → 不合格则用软项当 gap 补检再合成，受 max_verify_rounds 限。
 
@@ -612,6 +764,7 @@ class DeepThinkingOrchestrator:
         best: _Draft | None = None
         cache = labels_cache if labels_cache is not None else {}
         lang = prompt_lang(answer_language, answer_question)
+        session = current_evidence_session.get()
         for vround in range(self._cfg.max_verify_rounds + 1):
             # 每条证据标注来源文档，合成与校验同享，防跨文档知识串线（跨轮缓存）。
             source_labels = await self._labels((c.doc_id for c in final), cache)
@@ -628,12 +781,12 @@ class DeepThinkingOrchestrator:
                 # 否则让 api.ask 兜底合成。
                 logger.warning("deep_thinking synth-for-verify unavailable: %s", exc)
                 if best is not None:
-                    return (*best, est_tokens)
+                    return (*best.to_return(), est_tokens)
                 return None, "", False, hard, soft, final, est_tokens
             status = draft.status
             if not draft.text:
                 if best is not None:
-                    return (*best, est_tokens)
+                    return (*best.to_return(), est_tokens)
                 return None, status, False, hard, soft, final, est_tokens
             answer = draft.text
             est_tokens += _est_tokens(answer_question, answer, *(chunk.text for chunk in final))
@@ -654,28 +807,90 @@ class DeepThinkingOrchestrator:
                 est_tokens += vtokens
             except JsonContractError as exc:
                 est_tokens += exc.tokens
+                if session is not None:
+                    session.verify_rounds.append({
+                        "round": vround + 1,
+                        "draft_chars": len(answer),
+                        "draft_head": answer[:600],
+                        "evidence_ids": [c.chunk_id for c in final],
+                        "kept": best is None,
+                        "verify_error": str(exc),
+                    })
                 if best is not None:
-                    return (*best, est_tokens)
+                    return (*best.to_return(), est_tokens)
                 return answer, status, False, [], [], final, est_tokens
             except Exception as exc:  # 校验 LLM 不可用 → 有已校验的上一稿就用它，
                 # 否则用 draft、标记未校验。
                 logger.warning("deep_thinking VERIFY llm unavailable: %s", exc)
+                if session is not None:
+                    session.verify_rounds.append({
+                        "round": vround + 1,
+                        "draft_chars": len(answer),
+                        "draft_head": answer[:600],
+                        "evidence_ids": [c.chunk_id for c in final],
+                        "kept": best is None,
+                        "verify_error": str(exc),
+                    })
                 if best is not None:
-                    return (*best, est_tokens)
+                    return (*best.to_return(), est_tokens)
                 return answer, status, False, [], [], final, est_tokens
             hard = verify_result.hard_missing
             soft = verify_result.soft_notes
             qualified = verify_result.supported and verify_result.complete and not hard
-            current: _Draft = (answer, status, qualified, hard, soft, final)
-            # 补检后的一稿只在不比上一稿差时替换它（P32 P4：以前第二稿总是替换第一稿）。
-            if best is None or not _worse_draft(current, best):
+            current = _Draft(
+                answer=answer,
+                status=status,
+                qualified=qualified,
+                hard_missing=hard,
+                soft_notes=soft,
+                evidence=final,
+                is_refusal=verify_result.is_refusal,
+                has_contradiction=bool(verify_result.contradictions),
+            )
+            # 补检后的一稿只在不比上一稿差时替换它（P32 P4 / P44 防空洞拒答覆写）。
+            kept_current = best is None or not _worse_draft(current, best)
+            if kept_current:
                 best = current
             # 补检词只用校验给出的信息缺口与硬缺失（P32 P4）：partial_claims 是答案里
             # 「部分有据」的断言句，不是检索词，以前也被拿去补检。
             recheck_gaps = list(dict.fromkeys(verify_result.info_gaps + hard))
+            if session is not None:
+                session.verify_rounds.append({
+                    "round": vround + 1,
+                    "draft_chars": len(answer),
+                    "draft_head": answer[:600],
+                    "evidence_ids": [c.chunk_id for c in final],
+                    "supported": verify_result.supported,
+                    "complete": verify_result.complete,
+                    "is_refusal": verify_result.is_refusal,
+                    "qualified": qualified,
+                    "hard_missing": list(hard),
+                    "info_gaps": list(verify_result.info_gaps),
+                    "partial_claims": list(verify_result.partial_claims),
+                    "kept": kept_current,
+                    "recheck_queries": (
+                        list(recheck_gaps[: self._cfg.max_sub_queries]) if not qualified else []
+                    ),
+                })
             if qualified or vround == self._cfg.max_verify_rounds or not recheck_gaps:
-                return (*best, est_tokens)
-            # 不合格且有轮次 + 有补充方向：软/硬项当 gap 再检索补证据，重算 final。
+                return (*best.to_return(), est_tokens)
+            # 不合格且有轮次 + 有补充方向：用 gap 补检（标题命中时同步做文内定向检索）。
+            doc_searches = (
+                _matched_doc_searches(
+                    final, source_labels, recheck_gaps, session.executed_doc_searches, limit=1
+                )
+                if session is not None
+                else []
+            )
+            if session is not None and doc_searches:
+                for cid, doc_id, gap in doc_searches:
+                    session.executed_doc_searches.add((doc_id, gap.casefold()))
+                    session.edges.append({
+                        "source": cid,
+                        "kind": "search_in_doc",
+                        "query": gap,
+                        "reason": "verify_gap_match",
+                    })
             await self._gather_round(
                 collection,
                 retrieval_query,
@@ -685,12 +900,29 @@ class DeepThinkingOrchestrator:
                 evidence,
                 pinned_ids,
                 include_baseline=None,
+                labels_cache=cache,
+                doc_searches=doc_searches,
             )
-            final = await self._select_final(
-                evidence, pinned_ids, conflicting_ids, self._cfg.max_final_evidence
+            new_final = await self._select_final(
+                evidence,
+                pinned_ids,
+                conflicting_ids,
+                self._cfg.max_final_evidence,
+                supported_ids=supported_ids,
+                labels_cache=cache,
             )
+            # 补检后最终入围证据与上一轮完全一致时，说明未捞到有效新证据：
+            # 若上一轮已是无硬违规的资料不足拒答，直接返回 best，避免冗余再合成/再校验。
+            if (
+                {c.chunk_id for c in new_final} == {c.chunk_id for c in final}
+                and verify_result.is_refusal
+                and verify_result.supported
+                and not hard
+            ):
+                return (*best.to_return(), est_tokens)
+            final = new_final
         if best is not None:
-            return (*best, est_tokens)
+            return (*best.to_return(), est_tokens)
         return answer, status, False, hard, soft, final, est_tokens
 
     async def _llm_json(

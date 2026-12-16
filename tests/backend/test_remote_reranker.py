@@ -60,6 +60,7 @@ def http(monkeypatch):
             return Response(*item) if isinstance(item, tuple) else Response(item)
 
     monkeypatch.setattr(remote.aiohttp, "ClientSession", Session)
+    monkeypatch.setattr(remote, "_RETRY_DELAY_SECONDS", 0.0)
     return queue, calls
 
 
@@ -132,24 +133,52 @@ async def test_partial_results_keep_missing_candidates_after_in_order(http) -> N
     assert [s.chunk.chunk_id for s in scored] == ["c3", "c0", "c1", "c2"]
 
 
+async def test_transient_error_retries_once_and_succeeds(http) -> None:
+    queue, calls = http
+    queue.extend([TimeoutError("slow"), {"results": [{"index": 1, "relevance_score": 1.0}]}])
+    reranker = RemoteReranker(base_url="https://r.example/v1", model="rr")
+
+    scored = await reranker.rerank("q", _chunks(2))
+    assert [s.chunk.chunk_id for s in scored] == ["c1", "c0"]
+    assert all(not s.fallback for s in scored)
+    assert reranker.status["status"] == "ready"
+    assert len(calls) == 2
+
+
 async def test_failure_falls_back_once_then_recovers(http) -> None:
     queue, calls = http
-    queue.extend([("err", 503), {"results": [{"index": 1, "relevance_score": 1.0}]}])
+    # 503 为瞬时错误会重试 1 次（消耗两次），仍失败才返回 fallback=True。
+    queue.extend([("err", 503), ("err", 503), {"results": [{"index": 1, "relevance_score": 1.0}]}])
     reranker = RemoteReranker(base_url="https://r.example/v1", model="rr")
 
     first = await reranker.rerank("q", _chunks(2))
     assert [s.chunk.chunk_id for s in first] == ["c0", "c1"]  # 按入参顺序回退
+    assert all(s.fallback for s in first)
     assert reranker.status["status"] == "failed" and "503" in str(reranker.status["last_error"])
 
     second = await reranker.rerank("q", _chunks(2))
     assert [s.chunk.chunk_id for s in second] == ["c1", "c0"]  # 下一次照常请求
+    assert all(not s.fallback for s in second)
     assert reranker.status["status"] == "ready" and reranker.status["last_error"] is None
-    assert len(calls) == 2
+    assert len(calls) == 3
+
+
+async def test_non_transient_4xx_does_not_retry(http) -> None:
+    queue, calls = http
+    queue.append(("bad request", 400))
+    reranker = RemoteReranker(base_url="https://r.example/v1", model="rr")
+
+    scored = await reranker.rerank("q", _chunks(2))
+    assert all(s.fallback for s in scored)
+    assert len(calls) == 1
 
 
 async def test_network_error_does_not_leak_url(http) -> None:
     queue, _ = http
-    queue.append(ConnectionError("https://user:secret@r.example/v1/rerank refused"))
+    queue.extend([
+        ConnectionError("https://user:secret@r.example/v1/rerank refused"),
+        ConnectionError("https://user:secret@r.example/v1/rerank refused"),
+    ])
     reranker = RemoteReranker(base_url="https://r.example/v1", model="rr")
     await reranker.rerank("q", _chunks(1))
     assert reranker.status["last_error"] == "ConnectionError"

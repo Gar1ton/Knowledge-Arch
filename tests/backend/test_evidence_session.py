@@ -167,3 +167,232 @@ async def test_padding_ignores_stopwords():
     await session.select(NoopReranker(), limit=4, weight=0)
     assert session.padding["what is the limitation"] == []          # "the/what/is" 不再命中 x
     assert session.padding["seen"] == []
+
+
+@pytest.mark.asyncio
+async def test_fallback_rerank_does_not_poison_raw_scores_and_retries():
+    from kacore.repository.reranker.base import ScoredChunk
+
+    class _FlakyReranker:
+        is_passthrough = False
+
+        def __init__(self) -> None:
+            self.attempt = 0
+
+        async def rerank(self, query, candidates):
+            self.attempt += 1
+            if self.attempt == 1:
+                return [
+                    ScoredChunk(chunk=c, score=1.0 / (i + 1), fallback=True)
+                    for i, c in enumerate(candidates)
+                ]
+            return [
+                ScoredChunk(chunk=c, score=float(i + 1), fallback=False)
+                for i, c in enumerate(candidates)
+            ]
+
+    session = EvidenceSession()
+    session.absorb([("q1", _outcome(chunk("c1", "d"), chunk("c2", "d")))])
+    reranker = _FlakyReranker()
+
+    first = await session.select(reranker, limit=2, weight=0.5)
+    assert [c.chunk_id for c in first] == ["c1", "c2"]  # 退回 RRF 顺序
+    assert session.raw_scores == {}
+    assert session.rerank_fallbacks == 1
+
+    second = await session.select(reranker, limit=2, weight=0.8)
+    assert reranker.attempt == 2
+    assert len(session.raw_scores) == 2
+    assert [c.chunk_id for c in second] == ["c2", "c1"]  # 第 2 次重排生效
+
+
+@pytest.mark.asyncio
+async def test_global_rerank_normalization_prevents_noise_pool_from_stealing_slot():
+    from kacore.repository.reranker.base import ScoredChunk
+
+    class _MapReranker:
+        is_passthrough = False
+
+        def __init__(self, scores: dict[tuple[str, str], float]) -> None:
+            self._scores = scores
+
+        async def rerank(self, query, candidates):
+            return sorted(
+                [
+                    ScoredChunk(chunk=c, score=self._scores[(query, c.chunk_id)], fallback=False)
+                    for c in candidates
+                ],
+                key=lambda s: s.score,
+                reverse=True,
+            )
+
+    session = EvidenceSession()
+    session.absorb([
+        ("good", _outcome(chunk("g1", "d1"), chunk("g2", "d1"))),
+        ("noise", _outcome(chunk("n1", "d2"))),
+    ])
+    reranker = _MapReranker({
+        ("good", "g1"): 0.90,
+        ("good", "g2"): 0.85,
+        ("noise", "n1"): 0.05,
+    })
+    # 即使 rerank_weight=0.2，低相关 noise 池也不得靠池内拉满 1.0 抢走 g2 的槽位。
+    selected = await session.select(reranker, limit=2, weight=0.2)
+    assert [c.chunk_id for c in selected] == ["g1", "g2"]
+
+
+@pytest.mark.asyncio
+async def test_prioritize_recent_keeps_primary_and_newest_queries_first():
+    session = EvidenceSession()
+    session.absorb([
+        ("q0", _outcome(chunk("c0", "d0"))),
+        ("q1", _outcome(chunk("c1", "d1"))),
+        ("q2", _outcome(chunk("c2", "d2"))),
+    ])
+    selected = await session.select(
+        NoopReranker(), limit=2, weight=0, prioritize_recent=True
+    )
+    assert [c.chunk_id for c in selected] == ["c0", "c2"]
+
+
+@pytest.mark.asyncio
+async def test_rerank_receives_doc_label_and_section_path_without_mutating_chunk():
+    from kacore.repository.reranker.base import ScoredChunk
+
+    seen_texts: list[str] = []
+
+    class _InspectReranker:
+        is_passthrough = False
+
+        async def rerank(self, query, candidates):
+            seen_texts.extend(c.text for c in candidates)
+            return [ScoredChunk(chunk=c, score=1.0, fallback=False) for c in candidates]
+
+    c = DocumentChunk(
+        "c1", "d1", 2, "Endowment was £559.8 million.", "orig-hash",
+        {"revision_id": "r1", "section_path": ["University of Edinburgh", "Finances"]},
+    )
+    session = EvidenceSession()
+    session.absorb([("endowment", _outcome(c))])
+    selected = await session.select(
+        _InspectReranker(),
+        limit=1,
+        weight=0.5,
+        doc_labels={"d1": "University of Edinburgh (Wikipedia, 2024)"},
+    )
+    assert seen_texts == [
+        "[University of Edinburgh (Wikipedia, 2024) | Finances]\nEndowment was £559.8 million."
+    ]
+    assert selected[0].text == "Endowment was £559.8 million."
+    assert selected[0].content_hash == "orig-hash"
+
+
+class _FakeStore:
+    def __init__(self, chunks_by_doc: dict[str, list[DocumentChunk]]) -> None:
+        self._docs = chunks_by_doc
+
+    async def list_chunks(self, doc_id: str) -> list[DocumentChunk]:
+        return list(self._docs.get(doc_id, []))
+
+
+@pytest.mark.asyncio
+async def test_table_header_completion_in_views_and_reranker():
+    """P45 Phase 2：拆分表格块在阅读视图与重排窗口自动补全表头，不改原块，且不跨章节误拼。"""
+    from kacore.pipelines.evidence_views import (
+        build_evidence_views,
+        evidence_text,
+        find_table_header,
+    )
+    from kacore.repository.reranker.base import ScoredChunk
+
+    hdr_chunk = DocumentChunk(
+        "c0", "d1", 0,
+        "| Year | Rate |\n| --- | --- |\n| 2019 | 1.50 |",
+        "h0",
+        {"revision_id": "r1", "section_path": ["Stats", "Rates"]},
+    )
+    row_chunk = DocumentChunk(
+        "c1", "d1", 1,
+        "| 2020 | 1.85 |\n| 2021 | 2.10 |",
+        "h1",
+        {"revision_id": "r1", "section_path": ["Stats", "Rates"]},
+    )
+    diff_sec_chunk = DocumentChunk(
+        "c2", "d1", 2,
+        "| 2022 | 9.99 |",
+        "h2",
+        {"revision_id": "r1", "section_path": ["Stats", "Other"]},
+    )
+    full_tbl_chunk = DocumentChunk(
+        "c3", "d1", 3,
+        "| A | B |\n| --- | --- |\n| 1 | 2 |",
+        "h3",
+        {"revision_id": "r1", "section_path": ["Stats", "Rates"]},
+    )
+
+    docs = [hdr_chunk, row_chunk, diff_sec_chunk, full_tbl_chunk]
+    # 1) 不同 section_path 不串表头；已含分隔线保持原样
+    assert find_table_header(diff_sec_chunk, docs) == ""
+    assert find_table_header(full_tbl_chunk, docs) == ""
+
+    # 2) 阅读视图补全表头但不改 canonical row_chunk.text
+    edges: list[dict] = []
+    store = _FakeStore({"d1": docs})
+    views = await build_evidence_views(
+        [row_chunk], store, {}, edges, token_budget=500, max_depth=1
+    )
+    assert row_chunk.text == "| 2020 | 1.85 |\n| 2021 | 2.10 |"
+    view_txt = evidence_text(views[0])
+    assert view_txt.startswith("| Year | Rate |\n| --- | --- |\n| 2020 | 1.85 |")
+    assert any(e.get("kind") == "table_header_prepend" for e in edges)
+
+    # 3) 重排窗口同样获得补全表头，不改 session.chunks 原文
+    seen_texts: list[str] = []
+
+    class _InspectReranker:
+        is_passthrough = False
+
+        async def rerank(self, query, candidates):
+            seen_texts.extend(c.text for c in candidates)
+            return [ScoredChunk(chunk=c, score=1.0, fallback=False) for c in candidates]
+
+    session = EvidenceSession()
+    session.absorb([("rate 2020", _outcome(row_chunk))])
+    await session.select(_InspectReranker(), limit=1, weight=0.5, source_store=store)
+    assert "| Year | Rate |" in seen_texts[0]
+    assert "| 2020 | 1.85 |" in seen_texts[0]
+    assert session.chunks["c1"].text == "| 2020 | 1.85 |\n| 2021 | 2.10 |"
+
+
+def test_parse_and_queue_search_in_doc_action():
+    """P45 Phase 3：search_in_doc 解析、防越界（未见 source_id 忽略）与 (doc_id, query) 去重。"""
+    from kacore.pipelines.evidence_actions import parse_actions
+
+    parsed = parse_actions([
+        {"kind": "search_in_doc", "source_id": "c1", "query": "2020 roster", "reason": "gap"},
+        {"kind": "search_in_doc", "source_id": "c2", "reason": "only reason"},
+        {"kind": "search_in_doc", "source_id": "c3"},  # query 和 reason 皆空 -> 丢弃
+        {"kind": "unknown", "source_id": "c1", "query": "x"},
+    ])
+    assert len(parsed) == 2
+    assert parsed[0]["query"] == "2020 roster"
+    assert parsed[1]["query"] == "only reason"
+
+    session = EvidenceSession()
+    session.absorb([("q", _outcome(chunk("c1", "docA"), chunk("c2", "docA")))])
+    # 未在 session.chunks 出现的 source_id 不入队
+    assert session.request_actions([
+        {"kind": "search_in_doc", "source_id": "stranger", "query": "secret", "reason": "x"}
+    ]) is False
+    # 同 doc_id + 同 query（大小写无关）去重
+    assert session.request_actions([
+        {"kind": "search_in_doc", "source_id": "c1", "query": "2020 Roster", "reason": "gap"},
+        {"kind": "search_in_doc", "source_id": "c2", "query": "2020 roster", "reason": "dup"},
+    ]) is True
+    drained = session.drain_doc_searches(limit=4)
+    assert drained == [("c1", "docA", "2020 Roster")]
+    assert session.drain_doc_searches(limit=4) == []
+    # 已执行过的 (docA, 2020 roster) 再次请求应被跳过
+    assert session.request_actions([
+        {"kind": "search_in_doc", "source_id": "c1", "query": "2020 ROSTER", "reason": "repeat"}
+    ]) is False

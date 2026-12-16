@@ -1,19 +1,19 @@
-"""PDF → 干净 Markdown 清洗内核（managers 层，pinned PyMuPDF4LLM）。
+"""PDF → 干净 Markdown 清洗内核（managers 层，PyMuPDF C 层原生抽取）。
 
-为什么存在：替代旧的 fitz `page.get_text` 手写抽取。PyMuPDF4LLM 产出结构更干净的 Markdown，
-更利于下游分块与图谱实体边界。本模块把「PDF → clean.md + 页面字符偏移」收口为一处，保证：
+本模块把「PDF → clean.md + 页面字符偏移」收口为一处（P39 由 `pdf_dict_extractor` 接替
+pymupdf4llm 抽原始页，再统一走 `clean_raw_pages` 跨页去噪、分段与脚注分离），保证：
 
-  - clean.md **无可见页码/页分隔符**（page_separators=False），页码只进 pages.json/DB。
+  - clean.md **无可见页码/页分隔符**，页码只进 pages.json/DB。
   - 偏移不变量（见 PageSpan 契约）：pages.json 的字符偏移是**写盘归一化（统一 LF）后**
     clean.md 的 Python str 偏移，可被下游 chunker 直接切片，杜绝 CRLF/局部偏移回推错误。
 
-依赖方向：仅依赖 stdlib + pinned `pymupdf4llm`（懒加载，缺失时抛带安装指引的错误）。
-版本治理：PYMUPDF4LLM_PINNED_VERSION 与 requirements.txt 对齐；升级只改 pin。
+依赖方向：仅依赖 stdlib + `PyMuPDF`（懒加载，缺失时抛带安装指引的错误）。
 """
 from __future__ import annotations
 
 import importlib.metadata
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -28,22 +28,26 @@ from kacore.managers.marginal_noise import (
     publication_footer_indices,
     remove_inline_access_stamps,
 )
+from kacore.managers.pdf_dict_extractor import extract_pages_from_doc
 from kacore.managers.structural_protection import protected_line_mask
 
 if TYPE_CHECKING:
     from kacore.managers.figure_detection import FigureScan
 
-# 与 requirements.txt 的 `pymupdf4llm>=0.0.17,<0.1.0` 对齐的内置参考版本。
-# 不 vendor 源码（规避 AGPL 分发义务），仅记录所依赖的精确版本号。
-PYMUPDF4LLM_PINNED_VERSION = "0.0.27"
-
-CONVERTER_NAME = "pymupdf4llm"
+CONVERTER_NAME = "pymupdf"
 
 # 页间拼接符：clean.md 中相邻页之间插入一个空行（属于「页区间」，保证字符全覆盖）。
 _PAGE_JOINER = "\n\n"
 _MIN_REPEATED_HEADER_PAGES = 3
 _MARGINAL_LINE_WINDOW = 4
 _PAGE_NUMBER_RE = re.compile(r"^\s*\d{1,4}\s*$")
+# 页眉页脚里与标题文字同行的页码（首尾一个词，含数字；OCR 常把 1 读成 I / l / |，0 读成 O）。
+_FOLIO_TOKEN = r"[0-9IlO|]*[0-9][0-9IlO|]*"
+_EDGE_FOLIO_RE = re.compile(rf"^{_FOLIO_TOKEN}\s+(?P<a>.+)$|^(?P<b>.+?)\s+{_FOLIO_TOKEN}$")
+# 带页码的页眉去掉页码后的词数范围（「2 Methods」这类编号标题不算）。
+_MIN_FOLIO_HEADER_WORDS = 2
+_MAX_FOLIO_HEADER_WORDS = 10
+_FOLIO_KEY_PREFIX = "\x00folio:"
 _BLANK_PARAGRAPH_RE = re.compile(r"\n[ \t]*\n+")
 _FALSE_PARAGRAPH_BREAK_RE = re.compile(
     r"(?P<left>[^\s。？！.!?:;])\n\n(?P<right>(?:[\"'“‘(\[])?[a-z])"
@@ -72,7 +76,7 @@ class MarkdownArtifact:
     page_spans: list[PageSpan]
     pdf_metadata: dict[str, Any] = field(default_factory=dict)
     converter: str = CONVERTER_NAME
-    converter_version: str = PYMUPDF4LLM_PINNED_VERSION
+    converter_version: str = ""
     raw_pages: list[str] = field(default_factory=list)
     footnotes: list[FootnoteBlock] = field(default_factory=list)
     # 找图结果（仅 PDF）：图空位与没有文字层的扫描页页码。
@@ -80,12 +84,17 @@ class MarkdownArtifact:
     scanned_pages: list[int] = field(default_factory=list)
 
 
-def installed_pymupdf4llm_version() -> str:
-    """返回实际安装的 pymupdf4llm 版本；查不到时回退内置 pin。"""
+def installed_pymupdf_version() -> str:
+    """返回实际安装的 PyMuPDF 版本。"""
     try:
-        return importlib.metadata.version("pymupdf4llm")
+        return importlib.metadata.version("PyMuPDF")
     except Exception:
-        return PYMUPDF4LLM_PINNED_VERSION
+        try:
+            import pymupdf
+
+            return str(getattr(pymupdf, "__version__", ""))
+        except Exception:
+            return ""
 
 
 def _normalize_newlines(text: str) -> str:
@@ -100,14 +109,47 @@ def _normalize_marginal_line(line: str) -> str:
     return line.upper()
 
 
+def _folio_key(normalized: str) -> str | None:
+    """边缘行带页码时返回去掉页码后的比较键：同一页眉在每页的页码不同，逐字比较认不出来。
+
+    页眉是短标签：以句末标点结尾、或超过 `_MAX_FOLIO_HEADER_WORDS` 个词的是正文句子
+    （「…in part 1.」），不算。
+    """
+    if normalized.rstrip().endswith((".", "!", "?", "。", "！", "？")):
+        return None
+    # OCR 常在页码旁留下零星标点（「‘17」「118 |」），比较前一律当空格。
+    plain = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", normalized)).strip()
+    match = _EDGE_FOLIO_RE.match(plain)
+    if match is None:
+        return None
+    rest = (match.group("a") or match.group("b") or "").strip()
+    words = len(re.findall(r"[^\W\d_]{2,}", rest))
+    if not _MIN_FOLIO_HEADER_WORDS <= words <= _MAX_FOLIO_HEADER_WORDS:
+        return None
+    return _FOLIO_KEY_PREFIX + rest
+
+
+def _is_repeated_marginal(line: str, repeated_headers: set[str]) -> bool:
+    normalized = _normalize_marginal_line(line)
+    if normalized in repeated_headers:
+        return True
+    key = _folio_key(normalized)
+    return key is not None and key in repeated_headers
+
+
 def _marginal_line_indices(lines: list[str]) -> set[int]:
     nonempty = [idx for idx, line in enumerate(lines) if line.strip()]
     return set(nonempty[:_MARGINAL_LINE_WINDOW] + nonempty[-_MARGINAL_LINE_WINDOW:])
 
 
 def _detect_repeated_marginal_headers(page_texts: list[str]) -> set[str]:
-    """识别跨页重复的边缘文本（典型页眉 / 页脚），仅用于删除 marginal 行。"""
+    """识别跨页重复的边缘文本（典型页眉 / 页脚），仅用于删除 marginal 行。
+
+    逐字相同的行要在 ≥15% 的页上重复；带页码的行（「14 SENSIBLE SCENES」「GAMES AND CULTURE 142」）
+    去掉页码后比较，页码本身就是页眉的证据，所以 ≥3 页即可——书的章页眉只在本章出现，到不了全书 15%。
+    """
     counts: dict[str, set[int]] = {}
+    folio_counts: dict[str, set[int]] = {}
     for page_idx, text in enumerate(page_texts):
         lines = text.split("\n")
         for line_idx in _marginal_line_indices(lines):
@@ -118,11 +160,18 @@ def _detect_repeated_marginal_headers(page_texts: list[str]) -> set[str]:
             if len(normalized) < 3:
                 continue
             counts.setdefault(normalized, set()).add(page_idx)
+            key = _folio_key(normalized)
+            if key is not None:
+                folio_counts.setdefault(key, set()).add(page_idx)
 
     if len(page_texts) < _MIN_REPEATED_HEADER_PAGES:
         return set()
     min_pages = max(_MIN_REPEATED_HEADER_PAGES, int(len(page_texts) * 0.15))
-    return {line for line, pages in counts.items() if len(pages) >= min_pages}
+    repeated = {line for line, pages in counts.items() if len(pages) >= min_pages}
+    repeated.update(
+        key for key, pages in folio_counts.items() if len(pages) >= _MIN_REPEATED_HEADER_PAGES
+    )
+    return repeated
 
 
 def _remove_marginal_noise(
@@ -139,7 +188,7 @@ def _remove_marginal_noise(
     for idx, line in enumerate(lines):
         stripped = line.strip()
         running = (
-            _normalize_marginal_line(stripped) in repeated_headers
+            _is_repeated_marginal(stripped, repeated_headers)
             and is_running_heading(line, idx, edges)
         )
         if protected[idx] and not running:
@@ -153,7 +202,7 @@ def _remove_marginal_noise(
             continue
         if (idx in marginal_indices
                 and not re.match(r"^(?:#{1,6}\s|§\s*\d|(?:Chapter|Part)\s+)", stripped, re.I)
-                and _normalize_marginal_line(stripped) in repeated_headers):
+                and _is_repeated_marginal(stripped, repeated_headers)):
             cleaned.append(" " * len(line) if preserve_offsets else "")
             continue
         cleaned.append(remove_inline_access_stamps(line, preserve_offsets=preserve_offsets))
@@ -293,6 +342,67 @@ def clean_raw_pages(
     return clean_markdown, spans, footnotes
 
 
+def _import_pymupdf() -> Any:
+    try:
+        import pymupdf
+    except ImportError as exc:  # 缺依赖：给出安装指引（沿用可选依赖懒加载范式）。
+        raise RuntimeError(
+            "PDF cleaning needs PyMuPDF; install it with: pip install 'PyMuPDF>=1.24,<2.0'"
+        ) from exc
+    return pymupdf
+
+
+def extract_pdf_raw_pages(
+    pdf_path: str,
+    *,
+    figure_scan: FigureScan | None = None,
+    pages: Sequence[int] | None = None,
+    hdr_info: dict[int, str] | None = None,
+) -> tuple[list[int], list[str], dict[str, Any]]:
+    """抽取整篇或指定页码子集的原始页 Markdown、页码列表与 PDF 元数据。"""
+    pymupdf = _import_pymupdf()
+    with pymupdf.open(str(pdf_path)) as doc:
+        if figure_scan is not None and (figure_scan.figures or figure_scan.masked_lines):
+            mask_figure_text(doc, figure_scan)
+        page_numbers, raw_page_texts, pdf_metadata = extract_pages_from_doc(
+            doc,
+            pages=pages,
+            hdr_info=hdr_info,
+            precomputed_tables=figure_scan.tables if figure_scan is not None else None,
+            table_checked_pages=(
+                figure_scan.table_checked_pages if figure_scan is not None else None
+            ),
+        )
+    return (
+        page_numbers,
+        [_normalize_newlines(text) for text in raw_page_texts],
+        pdf_metadata,
+    )
+
+
+def build_pdf_artifact(
+    page_numbers: list[int],
+    raw_page_texts: list[str],
+    pdf_metadata: dict[str, Any],
+    *,
+    figures: list[DocumentFigure] | None = None,
+    scanned_pages: list[int] | None = None,
+) -> MarkdownArtifact:
+    """把逐页原始 Markdown 汇总清洗为完整制品（跨页页眉页脚、段落拼接、脚注与偏移）。"""
+    clean_markdown, spans, footnotes = clean_raw_pages(page_numbers, raw_page_texts)
+    return MarkdownArtifact(
+        clean_markdown=clean_markdown,
+        page_spans=spans,
+        pdf_metadata=pdf_metadata,
+        converter=CONVERTER_NAME,
+        converter_version=installed_pymupdf_version(),
+        raw_pages=raw_page_texts,
+        footnotes=footnotes,
+        figures=list(figures) if figures is not None else [],
+        scanned_pages=list(scanned_pages) if scanned_pages is not None else [],
+    )
+
+
 def extract_pdf_markdown(
     pdf_path: str, *, figure_scan: FigureScan | None = None
 ) -> MarkdownArtifact:
@@ -302,51 +412,10 @@ def extract_pdf_markdown(
     同时记录每页 [start,end) 连续区间。给了 figure_scan 时，先在内存副本上删掉图内文字与图里的
     矢量线条（L2），原 PDF 不改。失败/缺依赖抛带指引的 RuntimeError。
     """
-    try:
-        import pymupdf
-        import pymupdf4llm
-    except ImportError as exc:  # 缺 pinned 依赖：给出安装指引（沿用可选依赖懒加载范式）。
-        raise RuntimeError(
-            "PDF cleaning needs PyMuPDF4LLM; install it with: pip install "
-            "'pymupdf4llm>=0.0.17,<0.1.0' 'PyMuPDF>=1.24,<2.0'"
-        ) from exc
-
-    with pymupdf.open(str(pdf_path)) as doc:
-        if figure_scan is not None and (figure_scan.figures or figure_scan.masked_lines):
-            mask_figure_text(doc, figure_scan)
-        page_dicts = pymupdf4llm.to_markdown(
-            doc,
-            page_chunks=True,
-            page_separators=False,
-            ignore_alpha=True,
-        )
-
-    pdf_metadata: dict[str, Any] = {}
-    page_numbers: list[int] = []
-    raw_page_texts: list[str] = []
-
-    for idx, page in enumerate(page_dicts):
-        meta = page.get("metadata", {}) if isinstance(page, dict) else {}
-        if idx == 0 and isinstance(meta, dict):
-            # 取首页携带的 PDF 文档级元数据（title/author/page_count 等），剔除逐页字段。
-            pdf_metadata = {
-                k: v for k, v in meta.items() if k not in ("page", "file_path")
-            }
-        page_no = int(meta.get("page", idx + 1)) if isinstance(meta, dict) else idx + 1
-        raw_text = page.get("text", "") if isinstance(page, dict) else ""
-        page_numbers.append(page_no)
-        raw_page_texts.append(_normalize_newlines(raw_text))
-
-    clean_markdown, spans, footnotes = clean_raw_pages(page_numbers, raw_page_texts)
-    return MarkdownArtifact(
-        clean_markdown=clean_markdown,
-        page_spans=spans,
-        pdf_metadata=pdf_metadata,
-        converter=CONVERTER_NAME,
-        converter_version=installed_pymupdf4llm_version(),
-        raw_pages=raw_page_texts,
-        footnotes=footnotes,
+    page_numbers, raw_page_texts, pdf_metadata = extract_pdf_raw_pages(
+        pdf_path, figure_scan=figure_scan
     )
+    return build_pdf_artifact(page_numbers, raw_page_texts, pdf_metadata)
 
 
 def build_single_page_artifact(text: str) -> MarkdownArtifact:
@@ -365,14 +434,15 @@ def build_single_page_artifact(text: str) -> MarkdownArtifact:
 
 
 __all__ = [
-    "PYMUPDF4LLM_PINNED_VERSION",
     "CONVERTER_NAME",
     "PageSpan",
     "MarkdownArtifact",
-    "installed_pymupdf4llm_version",
+    "installed_pymupdf_version",
     "post_clean_markdown_pages",
     "join_cleaned_markdown_pages",
     "clean_raw_pages",
+    "extract_pdf_raw_pages",
+    "build_pdf_artifact",
     "extract_pdf_markdown",
     "build_single_page_artifact",
 ]

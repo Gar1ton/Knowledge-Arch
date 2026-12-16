@@ -19,6 +19,7 @@ from kacore.answer_errors import (
     GraphMixedQueryError,
     LightRAGNotReadyError,
 )
+from kacore.domain.citation import source_label
 from kacore.domain.llm_generation import STATUS_CONTENT_FILTER, STATUS_LENGTH
 from kacore.pipelines.answer_flow import (
     GENERATION_LLM_UNAVAILABLE,
@@ -281,10 +282,8 @@ class AnswerModesMixin:
             # 失败则优雅退回下方通用合成。[n] 与 sources 同序对齐（均按 chunks 顺序）。
             from kacore.pipelines.answer_synthesis import synthesize_answer
 
-            # 每条证据标注来源文档（Zotero 优先短引「作者 年份」，否则标题），防跨文档串线。
-            source_labels = {
-                s["doc_id"]: (s.get("citation") or s["title"]) for s in sources
-            }
+            # 每条证据标注来源文档（标题 + 作者、年份、出处，与 enhanced / deep 同一写法）。
+            source_labels = {s["doc_id"]: source_label(s["title"], s) for s in sources}
             try:
                 deep_result = await synthesize_answer(
                     self._llm_adapter,

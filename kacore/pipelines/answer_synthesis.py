@@ -7,6 +7,8 @@
 """
 from __future__ import annotations
 
+import re
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from kacore.domain.llm_generation import STATUS_EMPTY, GenerationResult
@@ -99,6 +101,11 @@ _ENHANCED_INTRO: dict[PromptLang, str] = {
         "You are a careful academic assistant writing a moderately detailed, evidence-grounded "
         "answer. Answer based solely on the provided context; do not use outside knowledge. Cite "
         "supported claims with [n] notation and state genuine evidence limitations clearly. "
+        "When evidence is incomplete, answer what the context supports and clearly state what is "
+        "missing rather than refusing everything. Do NOT refuse merely because the combined "
+        "answer, count, comparison or calculation is not stated verbatim in a single passage: "
+        "whenever the context supplies the underlying [n]-cited atomic facts, chain and compute "
+        "them explicitly. "
         "After the direct answer, develop the two to five most relevant dimensions when the "
         "question benefits from sections; for a narrow question, prefer a few clear paragraphs "
         "instead. Prioritize explanation and synthesis over exhaustively restating every "
@@ -106,9 +113,12 @@ _ENHANCED_INTRO: dict[PromptLang, str] = {
     ),
     "zh": (
         "你是一名严谨的学术助手，要写一篇详略适中、以证据为依据的回答。只依据所给资料作答，"
-        "不使用外部知识。用 [n] 标注有证据支持的论断，并如实说明证据的真实局限。给出直接回答后，"
-        "若问题适合分节，就展开最相关的两到五个维度；问题较窄时，宁可用几段清晰的文字。重在解释"
-        "与综合，而不是逐条复述每段检索结果。"
+        "不使用外部知识。用 [n] 标注有证据支持的论断，并如实说明证据的真实局限。"
+        "证据不全时，先回答资料能支持的部分并明确指出缺口，不要一概拒答。不要仅仅因为"
+        "组合答案、计数、对比或计算没有在单一段落中逐字出现就拒答；只要资料提供了带 [n] "
+        "引用的底层原子事实，就显式串联并完成计算。"
+        "给出直接回答后，若问题适合分节，就展开最相关的两到五个维度；问题较窄时，宁可用几段"
+        "清晰的文字。重在解释与综合，而不是逐条复述每段检索结果。"
     ),
 }
 _SYNTH_SYSTEM_ENHANCED: dict[PromptLang, str] = {
@@ -138,19 +148,20 @@ _DEEP_INTRO: dict[PromptLang, str] = {
         "and do NOT artificially shorten or compress; draw on every relevant retrieved source, "
         "not only the first few. "
         "Before answering, check the question's premises against the evidence. If the evidence "
-        "contradicts a premise (for example a finding, attribution, setting or comparison that "
+        "contradicts a premise (for example a finding, attribution, date or comparison that "
         "the sources state differently), say so at the start and answer from what the sources "
-        "actually report. If the question presupposes a specific source, report, event or entity "
-        "that the evidence does not contain, state plainly that the context does not contain it "
-        "instead of reconstructing it from other material. "
-        "Only when the premises hold: if the question's framing (a claimed trend, shift, "
-        "relationship or synthesis) is not stated verbatim in any single source but the evidence "
-        "partially bears on it, do NOT refuse with 'no evidence'; instead synthesize a clearly "
-        "hedged, evidence-grounded "
-        "inference (e.g. 'the evidence partially supports …' / 'from [n] it can be inferred "
-        "that …') and cite the partial evidence. Reserve an explicit 'no evidence' statement "
-        "only for points the context genuinely does not touch at all. Never invent facts or "
-        "cross-attribute sources. "
+        "actually report. If a specific named paper, event or required evidence link is "
+        "genuinely absent from the context, state plainly what is missing instead of inventing "
+        "facts or filling the gap with outside knowledge, and briefly summarize what the "
+        "retrieved sources actually report on the related topic when present. "
+        "Only when the premises hold: do NOT refuse merely because the combined answer, count, "
+        "comparison or time calculation is not stated verbatim in a single passage. Whenever the "
+        "context supplies the underlying atomic facts with [n] citations, chain those facts "
+        "across passages or sources and compute the result explicitly; if the evidence only "
+        "partially bears on a relationship, synthesize a clearly hedged, evidence-grounded "
+        "inference (e.g. 'the evidence partially supports ...' / 'from [n] it can be inferred "
+        "that ...') and cite each supporting source. Never invent facts or cross-attribute "
+        "sources. "
         "For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; "
         "under each dimension give each entity's specific mechanism with its citation, then add "
         "a synthesis line on how they align. "
@@ -162,21 +173,56 @@ _DEEP_INTRO: dict[PromptLang, str] = {
         "以及收尾综合）。每节都要充分展开，点名资料中出现的具体机制、技术、数据集、模型和术语，"
         "而不是泛泛而谈。要详尽：证据支持某一点时，在证据允许的范围内尽量展开，不要人为缩短或"
         "压缩；用上所有相关的检索来源，而不只是前几条。"
-        "作答前先拿证据核对问题的前提。证据与某个前提矛盾时（例如来源对某个发现、归属、场景或"
-        "比较的说法不同），开头就指出，并按来源实际的说法作答。问题假定存在某个具体的来源、报道、"
-        "事件或实体，而证据里没有时，直接说明资料中没有，不要用别的材料把它拼凑出来。"
-        "只有前提成立时，才适用下面这条：当问题的设定（某种趋势、转变、关系或综合判断）在任何单一"
-        "来源中都没有逐字出现，但证据"
-        "部分涉及时，不要以「没有证据」拒答；而是给出措辞明确留有余地、以证据为依据的推断（例如"
-        "「证据部分支持……」/「可据 [n] 推断……」），并引用这些部分证据。只有资料完全没有涉及的点，"
-        "才明确说明「没有证据」。绝不编造事实，也不要张冠李戴来源。"
+        "作答前先拿证据核对问题的前提。证据直接反驳某个前提时（例如来源对发现、归属、日期或"
+        "比较的说法不同），开头就明确指出，并按来源实际报告的内容作答。当问题点名的特定论文、"
+        "事件或关键推理环节在所给资料中确实缺失时，直说缺少什么，绝不编造事实或用外部知识"
+        "填补空白；若所给资料对相关主题另有实际报告，在明确指出缺失后再简述资料实际所述。"
+        "只有前提成立时，才适用下面这条：不要仅仅因为最终答案、计数、对比或时间计算没有在单一段落中"
+        "逐字给出就拒答；只要所给资料提供了带 [n] 引用的底层原子事实，就跨段落/跨来源串联并显式"
+        "完成计算或对比。当证据只部分涉及某种关系时，给出措辞明确留有余地、以证据为依据的推断（例如"
+        "「证据部分支持……」/「可据 [n] 推断……」），并引用每条支撑来源。绝不编造事实，"
+        "也不要张冠李戴来源。"
         "对比类或「A 与 B 共有的 X」类问题，要列出具体维度；每个维度下给出各实体的具体机制及其"
         "引用，再用一句话综合它们如何对应。"
     ),
 }
+# 结构化自检草稿本标记（deep / enhanced 合成段内部分析，解析阶段剥离后再展示最终答案）。
+ANALYSIS_MARKER = "===ANALYSIS==="
+ANSWER_MARKER = "===ANSWER==="
+
+_ANALYSIS_SCRATCHPAD_RULE: dict[PromptLang, str] = {
+    "en": (
+        f"Start your response with a line containing exactly {ANALYSIS_MARKER} (before any "
+        "answer text) followed by a concise, structured scratchpad where you: "
+        "(1) decompose the question's conditions, time bounds, entities and exact metric/unit "
+        "requested; "
+        "(2) check each premise against the context; "
+        "(3) copy exact verbatim facts, dates, numbers and formulas from [n] chunks; and "
+        "(4) perform any multi-hop chaining, comparison, counting or arithmetic explicitly step by "
+        "step. "
+        f"Then output a line containing exactly {ANSWER_MARKER} and write ONLY the clean, "
+        "complete final answer after it (do not mention the scratchpad in the final answer). "
+    ),
+    "zh": (
+        f"回复开头第一行先只输出 {ANALYSIS_MARKER}（在任何正文之前），在其下写一段简明的"
+        "结构化分析草稿："
+        "（1）拆解问题条件、时间范围、实体及所求指标或单位；"
+        "（2）逐项拿所给资料核对问题前提；"
+        "（3）从带 [n] 编号的证据中逐字摘录关键事实、日期、数字与公式；"
+        "（4）显式分步完成多跳串联、对比、计数或算术验算。"
+        f"完成后另起一行只输出 {ANSWER_MARKER}，并在其后只写干净、完整的最终答案"
+        "（最终答案中不要提及分析草稿）。"
+    ),
+}
+
 _SYNTH_SYSTEM_DEEP: dict[PromptLang, str] = {
-    lang: _DEEP_INTRO[lang] + _ACADEMIC_READABILITY_RULE[lang] + _FLUENT_PROSE_RULE[lang]
-    + _SOURCE_ISOLATION_RULE[lang]
+    lang: (
+        _DEEP_INTRO[lang]
+        + _ACADEMIC_READABILITY_RULE[lang]
+        + _FLUENT_PROSE_RULE[lang]
+        + _SOURCE_ISOLATION_RULE[lang]
+        + _ANALYSIS_SCRATCHPAD_RULE[lang]
+    )
     for lang in ("en", "zh")
 }
 
@@ -266,6 +312,96 @@ def source_tag(doc_id: str, source_labels: dict[str, str] | None, lang: PromptLa
     return f"（来源：{label}）" if lang == "zh" else f" (Source: {label})"
 
 
+def chunk_section_label(chunk: DocumentChunk, doc_label: str = "") -> str:
+    """提取 chunk 的非冗余章节路径（跳过 front_matter 与与文档标题重复的首节）。"""
+    raw_path = chunk.metadata.get("section_path")
+    if not isinstance(raw_path, (list, tuple)):
+        return ""
+    doc_title = doc_label.split(" (", 1)[0].strip().casefold() if doc_label else ""
+    parts: list[str] = []
+    for entry in raw_path:
+        text = str(entry).strip()
+        if not text:
+            continue
+        low = text.casefold()
+        if low == "front_matter" or (doc_title and low == doc_title):
+            continue
+        if text not in parts:
+            parts.append(text)
+    return " > ".join(parts)
+
+
+def source_context_tag(
+    chunk: DocumentChunk, source_labels: dict[str, str] | None, lang: PromptLang
+) -> str:
+    """拼装证据来源与章节路径前缀；无章节路径时与 `source_tag` 完全同形。"""
+    label = source_labels.get(chunk.doc_id, "") if source_labels else ""
+    section = chunk_section_label(chunk, label)
+    if not section:
+        return source_tag(chunk.doc_id, source_labels, lang)
+    if label:
+        return (
+            f"（来源：{label}｜节：{section}）"
+            if lang == "zh"
+            else f" (Source: {label} | Section: {section})"
+        )
+    return f"（节：{section}）" if lang == "zh" else f" (Section: {section})"
+
+
+def rerank_passage_text(chunk: DocumentChunk, doc_label: str = "") -> str:
+    """为重排器构造带文档标题与章节路径的临时文本视图（不修改 canonical chunk.text）。"""
+    section = chunk_section_label(chunk, doc_label)
+    parts: list[str] = []
+    if doc_label:
+        doc_title = doc_label.split(" (", 1)[0].strip()
+        head = chunk.text[:120].casefold()
+        if not doc_title or doc_title.casefold() not in head:
+            parts.append(doc_label)
+    if section:
+        parts.append(section)
+    if not parts:
+        return chunk.text
+    return f"[{' | '.join(parts)}]\n{chunk.text}"
+
+
+def _strip_analysis_segment(text: str) -> tuple[str, str]:
+    """剥离未配对的 ``===ANALYSIS===`` 段落，返回 ``(analysis, clean_text)``。"""
+    ana_at = text.find(ANALYSIS_MARKER)
+    if ana_at == -1:
+        return "", text
+    before = text[:ana_at].strip()
+    after = text[ana_at + len(ANALYSIS_MARKER) :].strip()
+    if before:
+        return after, before
+    return "", after
+
+
+def split_analysis_answer(raw: str) -> tuple[str, str]:
+    """剥离 ``===ANALYSIS=== ... ===ANSWER===`` 内部分析草稿，返回 ``(analysis, answer)``。
+
+    契约：
+    - 存在 ``===ANSWER===`` 时，取其前方分析段（剥离 ``===ANALYSIS===``）与后方正文，
+      若正文末尾又意外附带 ``===ANALYSIS===`` 也一并剥离；
+    - 缺失 ``===ANSWER===`` 但存在 ``===ANALYSIS===`` 时，若标记前已有非空正文则将其作为
+      最终答案并剥离后方分析段，否则 fail-open 保留内容同时去掉裸 ``===ANALYSIS===`` 标记。
+    """
+    text = raw.strip()
+    if text.startswith("```"):
+        # 容忍模型把整体包进外层 markdown fence，剥除后才能识别行内标记。
+        text = re.sub(r"^```(?:markdown|md)?\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    ans_at = text.rfind(ANSWER_MARKER)
+    if ans_at == -1:
+        return _strip_analysis_segment(text)
+    prefix = text[:ans_at].strip()
+    if prefix.startswith(ANALYSIS_MARKER):
+        prefix = prefix[len(ANALYSIS_MARKER) :].strip()
+    tail = text[ans_at + len(ANSWER_MARKER) :].strip()
+    extra_analysis, clean_answer = _strip_analysis_segment(tail)
+    combined = f"{prefix}\n{extra_analysis}".strip() if extra_analysis else prefix
+    return combined, clean_answer
+
+
 async def synthesize_answer(
     llm: LLMAdapter,
     question: str,
@@ -280,7 +416,7 @@ async def synthesize_answer(
     `GenerationResult(text="", status=STATUS_EMPTY)`（由调用方决定兜底）；LLM 调用异常
     向上抛（由调用方处理，禁用 mock 兜底）。返回结构化结果而非裸字符串——调用方需要按
     status（reasoning_only/length/content_filter/…）分流，而不是只看 text 是否为空。
-    style="deep" 选用机制级/分维度/带对比的 deep 合成模板，否则用通用模板。
+    style="deep" 选用机制级/分维度/带对比的 deep 合成模板，并在返回前剥离内部分析草稿。
     source_labels（doc_id→来源标签）给每条证据标注来源文档，防跨文档串线；None 时不标注。
     """
     if not evidence:
@@ -289,11 +425,16 @@ async def synthesize_answer(
     base = _SYNTH_SYSTEM_DEEP if style == "deep" else _SYNTH_SYSTEM_BASE
     system = base[lang] + lang_instruction(answer_language, lang)
     context = "\n\n---\n\n".join(
-        f"[{i + 1}]{source_tag(chunk.doc_id, source_labels, lang)} {evidence_text(chunk)}"
+        f"[{i + 1}]{source_context_tag(chunk, source_labels, lang)} {evidence_text(chunk)}"
         for i, chunk in enumerate(evidence)
     )
     user = context_prompt(lang, context, question)
-    return await llm.generate_result(user, system_prompt=system, allow_mock=False)
+    result = await llm.generate_result(user, system_prompt=system, allow_mock=False)
+    if style == "deep" and result.text:
+        _analysis, clean = split_analysis_answer(result.text)
+        if clean:
+            return replace(result, text=clean)
+    return result
 
 
 async def synthesize_from_document(
@@ -330,10 +471,16 @@ async def synthesize_from_document(
 
 
 __all__ = [
+    "ANALYSIS_MARKER",
+    "ANSWER_MARKER",
+    "chunk_section_label",
     "context_prompt",
     "lang_instruction",
     "rag_rules",
+    "rerank_passage_text",
+    "source_context_tag",
     "source_tag",
+    "split_analysis_answer",
     "synthesize_answer",
     "synthesize_from_document",
     "with_user_system_prompt",

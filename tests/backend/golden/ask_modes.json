@@ -3,6 +3,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows [2].\n\n**References**\n\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "**Note: The answer below has not completed evidence verification.** Treat the rest as a limited answer based on the current evidence.",
    "references": [
     "Mischel, W. (1995) Situations."
@@ -79,8 +80,8 @@
   "llm_calls": [
    {
     "m": "generate_result",
-    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, setting or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If the question presupposes a specific source, report, event or entity that the evidence does not contain, state plainly that the context does not contain it instead of reconstructing it from other material. Only when the premises hold: if the question's framing (a claimed trend, shift, relationship or synthesis) is not stated verbatim in any single source but the evidence partially bears on it, do NOT refuse with 'no evidence'; instead synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports …' / 'from [n] it can be inferred that …') and cite the partial evidence. Reserve an explicit 'no evidence' statement only for points the context genuinely does not touch at all. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Answer in the same language as the question.",
-    "user": "Context:\n\n[1] (Source: Mischel 1995) situations shape traits\n\nQuestion: situations",
+    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, date or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If a specific named paper, event or required evidence link is genuinely absent from the context, state plainly what is missing instead of inventing facts or filling the gap with outside knowledge, and briefly summarize what the retrieved sources actually report on the related topic when present. Only when the premises hold: do NOT refuse merely because the combined answer, count, comparison or time calculation is not stated verbatim in a single passage. Whenever the context supplies the underlying atomic facts with [n] citations, chain those facts across passages or sources and compute the result explicitly; if the evidence only partially bears on a relationship, synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports ...' / 'from [n] it can be inferred that ...') and cite each supporting source. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Start your response with a line containing exactly ===ANALYSIS=== (before any answer text) followed by a concise, structured scratchpad where you: (1) decompose the question's conditions, time bounds, entities and exact metric/unit requested; (2) check each premise against the context; (3) copy exact verbatim facts, dates, numbers and formulas from [n] chunks; and (4) perform any multi-hop chaining, comparison, counting or arithmetic explicitly step by step. Then output a line containing exactly ===ANSWER=== and write ONLY the clean, complete final answer after it (do not mention the scratchpad in the final answer). Answer in the same language as the question.",
+    "user": "Context:\n\n[1] (Source: Mischel and Shoda (1995) - Situations.pdf (Mischel, 1995)) situations shape traits\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -306,6 +307,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Gao, 2025).\n\n**References**\n\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "**Note: The answer below has not completed evidence verification.** Treat the rest as a limited answer based on the current evidence.",
    "references": [
     "Gao, L. (2025) Persona Drift. doi: 10.1234/drift.",
@@ -418,8 +420,8 @@
   "llm_calls": [
    {
     "m": "generate_result",
-    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, setting or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If the question presupposes a specific source, report, event or entity that the evidence does not contain, state plainly that the context does not contain it instead of reconstructing it from other material. Only when the premises hold: if the question's framing (a claimed trend, shift, relationship or synthesis) is not stated verbatim in any single source but the evidence partially bears on it, do NOT refuse with 'no evidence'; instead synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports …' / 'from [n] it can be inferred that …') and cite the partial evidence. Reserve an explicit 'no evidence' statement only for points the context genuinely does not touch at all. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Answer in the same language as the question.",
-    "user": "Context:\n\n[1] (Source: Mischel 1995) situations shape traits\n\n---\n\n[2] (Source: Persona Drift (2025)) Drift grows over long dialogue.\n\nQuestion: situations",
+    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, date or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If a specific named paper, event or required evidence link is genuinely absent from the context, state plainly what is missing instead of inventing facts or filling the gap with outside knowledge, and briefly summarize what the retrieved sources actually report on the related topic when present. Only when the premises hold: do NOT refuse merely because the combined answer, count, comparison or time calculation is not stated verbatim in a single passage. Whenever the context supplies the underlying atomic facts with [n] citations, chain those facts across passages or sources and compute the result explicitly; if the evidence only partially bears on a relationship, synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports ...' / 'from [n] it can be inferred that ...') and cite each supporting source. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Start your response with a line containing exactly ===ANALYSIS=== (before any answer text) followed by a concise, structured scratchpad where you: (1) decompose the question's conditions, time bounds, entities and exact metric/unit requested; (2) check each premise against the context; (3) copy exact verbatim facts, dates, numbers and formulas from [n] chunks; and (4) perform any multi-hop chaining, comparison, counting or arithmetic explicitly step by step. Then output a line containing exactly ===ANSWER=== and write ONLY the clean, complete final answer after it (do not mention the scratchpad in the final answer). Answer in the same language as the question.",
+    "user": "Context:\n\n[1] (Source: Mischel and Shoda (1995) - Situations.pdf (Mischel, 1995)) situations shape traits\n\n---\n\n[2] (Source: Persona Drift (Gao, 2025)) Drift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -726,6 +728,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Deep answer (Mischel, 1995, p. 3).\n\n**References**\n\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Deep answer [1].",
    "answer_notice": "",
    "references": [
     "Mischel, W. (1995) Situations."
@@ -1022,6 +1025,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Gao, 2025).\n\n**References**\n\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Gao, L. (2025) Persona Drift. doi: 10.1234/drift.",
@@ -1134,8 +1138,8 @@
   "llm_calls": [
    {
     "m": "generate_result",
-    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, setting or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If the question presupposes a specific source, report, event or entity that the evidence does not contain, state plainly that the context does not contain it instead of reconstructing it from other material. Only when the premises hold: if the question's framing (a claimed trend, shift, relationship or synthesis) is not stated verbatim in any single source but the evidence partially bears on it, do NOT refuse with 'no evidence'; instead synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports …' / 'from [n] it can be inferred that …') and cite the partial evidence. Reserve an explicit 'no evidence' statement only for points the context genuinely does not touch at all. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Answer in the same language as the question.",
-    "user": "Context:\n\n[1] (Source: Mischel 1995) situations shape traits\n\n---\n\n[2] (Source: Persona Drift (2025)) Drift grows over long dialogue.\n\nQuestion: situations",
+    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, date or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If a specific named paper, event or required evidence link is genuinely absent from the context, state plainly what is missing instead of inventing facts or filling the gap with outside knowledge, and briefly summarize what the retrieved sources actually report on the related topic when present. Only when the premises hold: do NOT refuse merely because the combined answer, count, comparison or time calculation is not stated verbatim in a single passage. Whenever the context supplies the underlying atomic facts with [n] citations, chain those facts across passages or sources and compute the result explicitly; if the evidence only partially bears on a relationship, synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports ...' / 'from [n] it can be inferred that ...') and cite each supporting source. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Start your response with a line containing exactly ===ANALYSIS=== (before any answer text) followed by a concise, structured scratchpad where you: (1) decompose the question's conditions, time bounds, entities and exact metric/unit requested; (2) check each premise against the context; (3) copy exact verbatim facts, dates, numbers and formulas from [n] chunks; and (4) perform any multi-hop chaining, comparison, counting or arithmetic explicitly step by step. Then output a line containing exactly ===ANSWER=== and write ONLY the clean, complete final answer after it (do not mention the scratchpad in the final answer). Answer in the same language as the question.",
+    "user": "Context:\n\n[1] (Source: Mischel and Shoda (1995) - Situations.pdf (Mischel, 1995)) situations shape traits\n\n---\n\n[2] (Source: Persona Drift (Gao, 2025)) Drift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -1442,6 +1446,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -1731,6 +1736,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -2137,6 +2143,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows [2].\n\n**References**\n\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Mischel, W. (1995) Situations."
@@ -2412,6 +2419,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Gao, 2025).\n\n**References**\n\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Gao, L. (2025) Persona Drift. doi: 10.1234/drift.",
@@ -2804,6 +2812,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -3093,6 +3102,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -3499,6 +3509,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**参考文献**\n\n- Fleeson (2001) Traits.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -3788,6 +3799,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**参考文献**\n\n- Fleeson (2001) Traits.\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -4194,6 +4206,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "⚠️ The LLM is unavailable, so no answer could be written. Here are 2 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations",
+   "answer_raw": "⚠️ The LLM is unavailable, so no answer could be written. Here are 2 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations",
    "answer_notice": "",
    "references": [],
    "sources": [
@@ -4480,6 +4493,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "⚠️ The LLM is unavailable, so no answer could be written. Here are 3 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations\n\n**[3] Persona Drift**\nDrift grows over long dialogue.",
+   "answer_raw": "⚠️ The LLM is unavailable, so no answer could be written. Here are 3 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations\n\n**[3] Persona Drift**\nDrift grows over long dialogue.",
    "answer_notice": "",
    "references": [],
    "sources": [
@@ -4882,6 +4896,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Nothing related to this question was found in the knowledge base. Try other keywords or upload related documents.",
+   "answer_raw": "Nothing related to this question was found in the knowledge base. Try other keywords or upload related documents.",
    "answer_notice": "",
    "references": [],
    "sources": [],
@@ -5061,6 +5076,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Gao, 2025). Drift grows [2].\n\n**References**\n\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
@@ -5367,6 +5383,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "⚠️ The LLM is unavailable, so no answer could be written. Here are 2 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations",
+   "answer_raw": "⚠️ The LLM is unavailable, so no answer could be written. Here are 2 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations",
    "answer_notice": "",
    "references": [],
    "sources": [
@@ -5646,6 +5663,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "⚠️ The LLM is unavailable, so no answer could be written. Here are 3 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations\n\n**[3] Persona Drift**\nDrift grows over long dialogue.",
+   "answer_raw": "⚠️ The LLM is unavailable, so no answer could be written. Here are 3 retrieved passages:\n\n**[1] Mischel and Shoda (1995) - Situations.pdf** (p. 3)\nsituations shape traits\n\n**[2] Fleeson (2001) - Traits.pdf**\ntraits vary across situations\n\n**[3] Persona Drift**\nDrift grows over long dialogue.",
    "answer_notice": "",
    "references": [],
    "sources": [
@@ -6041,6 +6059,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -6334,6 +6353,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -6744,6 +6764,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**参考文献**\n\n- Fleeson (2001) Traits.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -7038,6 +7059,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**参考文献**\n\n- Fleeson (2001) Traits.\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -7449,6 +7471,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows [2].\n\n**References**\n\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "**Note: The answer below has not completed evidence verification.** Treat the rest as a limited answer based on the current evidence.",
    "references": [
     "Mischel, W. (1995) Situations."
@@ -7525,8 +7548,8 @@
   "llm_calls": [
    {
     "m": "generate_result",
-    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, setting or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If the question presupposes a specific source, report, event or entity that the evidence does not contain, state plainly that the context does not contain it instead of reconstructing it from other material. Only when the premises hold: if the question's framing (a claimed trend, shift, relationship or synthesis) is not stated verbatim in any single source but the evidence partially bears on it, do NOT refuse with 'no evidence'; instead synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports …' / 'from [n] it can be inferred that …') and cite the partial evidence. Reserve an explicit 'no evidence' statement only for points the context genuinely does not touch at all. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Answer in the same language as the question.",
-    "user": "Context:\n\n[1] (Source: Mischel 1995) situations shape traits\n\nQuestion: situations",
+    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, date or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If a specific named paper, event or required evidence link is genuinely absent from the context, state plainly what is missing instead of inventing facts or filling the gap with outside knowledge, and briefly summarize what the retrieved sources actually report on the related topic when present. Only when the premises hold: do NOT refuse merely because the combined answer, count, comparison or time calculation is not stated verbatim in a single passage. Whenever the context supplies the underlying atomic facts with [n] citations, chain those facts across passages or sources and compute the result explicitly; if the evidence only partially bears on a relationship, synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports ...' / 'from [n] it can be inferred that ...') and cite each supporting source. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Start your response with a line containing exactly ===ANALYSIS=== (before any answer text) followed by a concise, structured scratchpad where you: (1) decompose the question's conditions, time bounds, entities and exact metric/unit requested; (2) check each premise against the context; (3) copy exact verbatim facts, dates, numbers and formulas from [n] chunks; and (4) perform any multi-hop chaining, comparison, counting or arithmetic explicitly step by step. Then output a line containing exactly ===ANSWER=== and write ONLY the clean, complete final answer after it (do not mention the scratchpad in the final answer). Answer in the same language as the question.",
+    "user": "Context:\n\n[1] (Source: Mischel and Shoda (1995) - Situations.pdf (Mischel, 1995)) situations shape traits\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -7752,6 +7775,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Gao, 2025).\n\n**References**\n\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "**Note: The answer below has not completed evidence verification.** Treat the rest as a limited answer based on the current evidence.",
    "references": [
     "Gao, L. (2025) Persona Drift. doi: 10.1234/drift.",
@@ -7864,8 +7888,8 @@
   "llm_calls": [
    {
     "m": "generate_result",
-    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, setting or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If the question presupposes a specific source, report, event or entity that the evidence does not contain, state plainly that the context does not contain it instead of reconstructing it from other material. Only when the premises hold: if the question's framing (a claimed trend, shift, relationship or synthesis) is not stated verbatim in any single source but the evidence partially bears on it, do NOT refuse with 'no evidence'; instead synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports …' / 'from [n] it can be inferred that …') and cite the partial evidence. Reserve an explicit 'no evidence' statement only for points the context genuinely does not touch at all. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Answer in the same language as the question.",
-    "user": "Context:\n\n[1] (Source: Mischel 1995) situations shape traits\n\n---\n\n[2] (Source: Persona Drift (2025)) Drift grows over long dialogue.\n\nQuestion: situations",
+    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, date or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If a specific named paper, event or required evidence link is genuinely absent from the context, state plainly what is missing instead of inventing facts or filling the gap with outside knowledge, and briefly summarize what the retrieved sources actually report on the related topic when present. Only when the premises hold: do NOT refuse merely because the combined answer, count, comparison or time calculation is not stated verbatim in a single passage. Whenever the context supplies the underlying atomic facts with [n] citations, chain those facts across passages or sources and compute the result explicitly; if the evidence only partially bears on a relationship, synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports ...' / 'from [n] it can be inferred that ...') and cite each supporting source. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Start your response with a line containing exactly ===ANALYSIS=== (before any answer text) followed by a concise, structured scratchpad where you: (1) decompose the question's conditions, time bounds, entities and exact metric/unit requested; (2) check each premise against the context; (3) copy exact verbatim facts, dates, numbers and formulas from [n] chunks; and (4) perform any multi-hop chaining, comparison, counting or arithmetic explicitly step by step. Then output a line containing exactly ===ANSWER=== and write ONLY the clean, complete final answer after it (do not mention the scratchpad in the final answer). Answer in the same language as the question.",
+    "user": "Context:\n\n[1] (Source: Mischel and Shoda (1995) - Situations.pdf (Mischel, 1995)) situations shape traits\n\n---\n\n[2] (Source: Persona Drift (Gao, 2025)) Drift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -8172,6 +8196,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995). Drift grows [2].\n\n**References**\n\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Mischel, W. (1995) Situations."
@@ -8399,6 +8424,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995). Drift grows [2].\n\n**References**\n\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Mischel, W. (1995) Situations."
@@ -8634,6 +8660,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "⚠️ The LLM is unavailable, so the full text could not be answered. Check the LLM settings and try again.",
+   "answer_raw": "⚠️ The LLM is unavailable, so the full text could not be answered. Check the LLM settings and try again.",
    "answer_notice": "",
    "references": [],
    "sources": [
@@ -8852,6 +8879,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "⚠️ The LLM is unavailable, so the full text could not be answered. Check the LLM settings and try again.",
+   "answer_raw": "⚠️ The LLM is unavailable, so the full text could not be answered. Check the LLM settings and try again.",
    "answer_notice": "",
    "references": [],
    "sources": [
@@ -9078,6 +9106,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -9387,6 +9416,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Situations shape traits (Mischel, 1995, p. 3). Drift grows (Fleeson, 2001).\n\n**References**\n\n- Fleeson (2001) Traits.\n- Gao, L. (2025) Persona Drift. doi: 10.1234/drift.\n- Mischel, W. (1995) Situations.",
+   "answer_raw": "Situations shape traits [1]. Drift grows [2].",
    "answer_notice": "",
    "references": [
     "Fleeson (2001) Traits.",
@@ -9813,6 +9843,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Graph answer about situations.",
+   "answer_raw": "Graph answer about situations.",
    "answer_notice": "",
    "references": [],
    "sources": [],
@@ -9981,6 +10012,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "Graph answer about situations.",
+   "answer_raw": "Graph answer about situations.",
    "answer_notice": "",
    "references": [],
    "sources": [],
@@ -10157,6 +10189,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "graph context: situations relate to traits",
+   "answer_raw": "graph context: situations relate to traits",
    "answer_notice": "",
    "references": [],
    "sources": [],
@@ -10319,6 +10352,7 @@
   "result": {
    "conversation_id": "conv",
    "answer": "graph context: situations relate to traits",
+   "answer_raw": "graph context: situations relate to traits",
    "answer_notice": "",
    "references": [],
    "sources": [],

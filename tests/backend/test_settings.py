@@ -245,7 +245,7 @@ def test_translate_renames_keys_and_reports_dropped_ones(monkeypatch) -> None:
     result = translate(_legacy_plugin_config())
     values = result.values
     assert values["flow.import.default_collection"] == "papers"
-    assert values["flow.import.ocr_enabled"] is True
+    assert "flow.import.ocr_enabled" not in values  # 从未生效的「扫描件 OCR」开关已删除
     assert values["flow.vector_store.auto_rebuild_delay_sec"] == 5  # 旧值按既有规则钳到下限
     assert values["flow.embedding.local_model"] == "BAAI/bge-m3"
     assert values["prefs.local_models.device"] == "cuda"  # 两个 device 合并，embedding 优先
@@ -271,7 +271,7 @@ def test_translate_renames_keys_and_reports_dropped_ones(monkeypatch) -> None:
     assert set(result.dropped) >= {
         "web_console.enabled", "web_console.password", "web_console.port",
         f"embedding.{_HOST_PROVIDER_ID_KEY}", "ask.agent_enabled", "ask.persona_enabled",
-        "notion_sync.mcp_server_name",
+        "notion_sync.mcp_server_name", "source_store.ocr_enabled",
     }
 
 

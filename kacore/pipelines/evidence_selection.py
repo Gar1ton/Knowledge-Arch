@@ -36,6 +36,7 @@ class AspectCandidates:
 
     aspect_id: str
     scores: dict[str, float] = field(default_factory=dict)
+    guarantee_slot: bool = True
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,7 @@ def select_evidence(
     candidates: dict[str, EvidenceCandidate],
     *,
     max_evidence: int,
+    preferred_ids: set[str] | None = None,
 ) -> SelectionResult:
     """确定性贪心选择：先覆盖尚未覆盖的 aspect，再按相关度与非重复内容填充剩余预算。
 
@@ -102,10 +104,31 @@ def select_evidence(
             reasons[candidate.evidence_id] = "pinned_anchor"
             seen_signatures.add(candidate.text_signature)
 
+    # 0.5) 已审计确认支撑的证据优先保留（如 SEA supported 支撑块），仍去重并受预算限制。
+    if preferred_ids and len(selected) < max_evidence:
+        pref_scores: dict[str, float] = {}
+        for aspect in aspects:
+            for eid, score in aspect.scores.items():
+                if eid in preferred_ids:
+                    pref_scores[eid] = max(pref_scores.get(eid, score), score)
+        for eid in sorted(
+            (eid for eid in preferred_ids if eid in candidates and eid not in selected_set),
+            key=lambda x: (-pref_scores.get(x, 0.0), *_tie_break_key(candidates, x)),
+        ):
+            if len(selected) >= max_evidence:
+                break
+            candidate = candidates[eid]
+            if candidate.text_signature in seen_signatures:
+                continue
+            selected.append(eid)
+            selected_set.add(eid)
+            reasons[eid] = "preferred_evidence"
+            seen_signatures.add(candidate.text_signature)
+
     # 1) 优先遍历有相关证据的 aspect，每个 aspect 本轮只取一条最相关的未覆盖候选，
     #    避免单个 aspect 在第一轮就吃满预算，保证「多方面保留」优先于「单方面吃满」。
     for aspect in aspects:
-        if len(selected) >= max_evidence or not aspect.scores:
+        if len(selected) >= max_evidence or not aspect.scores or not aspect.guarantee_slot:
             continue
         for eid in _ordered_by_relevance(aspect.scores):
             if eid in selected_set:

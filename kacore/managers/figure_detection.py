@@ -11,6 +11,8 @@
   5. 图内文字：图区域内的文字行，加上紧贴图外 20pt 内的短行（坐标刻度、轴标题），按阅读顺序拼成
      `inner_text`，最终区域随之扩大。后续正文清洗据此把这些文字从正文挪进图位。
   6. 扫描页：几乎没有文字、却被一张大位图铺满的页，只记页码（不做 OCR），不当作图。
+     铺满页面、上面叠着不可见 OCR 文字层的大位图是扫描底图，也不当作图——否则 OCR 文字
+     会当成「图内文字」从正文删掉；图上的可见标注文字不算，真插图照旧收。
 
 依赖方向：stdlib + domain + 懒加载的 PyMuPDF（`pymupdf`，正文抽取本就依赖它）。
 """
@@ -19,6 +21,7 @@ from __future__ import annotations
 
 import re
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -30,9 +33,9 @@ from kacore.domain.figures import (
     DocumentFigure,
     figure_id_for,
 )
+from kacore.managers.pdf_dict_extractor import TABLE_CAPTION_RE, find_captioned_tables
 
 FIGURE_CAPTION_RE = re.compile(r"^\s*(?P<label>(?:Figure|Fig\.?|图)\s*(?:S?\d+[A-Za-z]?))", re.I)
-TABLE_CAPTION_RE = re.compile(r"^\s*(?:Table|Tab\.?|表)\s*S?\d+", re.I)
 
 # 尺寸阈值（经 Attention / ResNet / ViT / ToT 四篇实测调定）。
 _MIN_RASTER_AREA_RATIO = 0.01
@@ -46,7 +49,6 @@ _CAPTION_MAX_GAP = 40.0
 _CAPTION_ABOVE_PENALTY = 20.0
 # 已归属某标题的候选，相隔这么近的未归属候选并入同一张图（ResNet 图 3 的多列结构图）。
 _SIBLING_MAX_GAP = 30.0
-_TABLE_MIN_FILLED_RATIO = 0.5
 _BODY_MIN_LINES = 2
 _BODY_SIZE_TOLERANCE = 0.6
 _BODY_MIN_AVG_CHARS = 50
@@ -58,6 +60,7 @@ _LABEL_MAX_CHARS = 60  # 图外的长行是正文，不并入
 _LOGO_MIN_PAGES = 3
 _SCAN_MAX_TEXT_CHARS = 30
 _SCAN_MIN_IMAGE_RATIO = 0.6
+_INVISIBLE_TEXT_MODE = 3  # PDF 文字渲染模式 3：不可见（OCR 文字层）
 
 # 渲染上限：识图时按位置现渲染；超大区域按比例降采样，避免一张图上传几 MB。
 DEFAULT_RENDER_DPI = 150
@@ -79,6 +82,8 @@ class FigureScan:
     scanned_pages: list[int] = field(default_factory=list)
     masked_lines: dict[int, list[BBox]] = field(default_factory=dict)
     failed_pages: list[int] = field(default_factory=list)
+    tables: dict[int, list[tuple[BBox, str]]] = field(default_factory=dict)
+    table_checked_pages: set[int] = field(default_factory=set)
     seconds: float = 0.0
 
     def regions_by_page(self) -> dict[int, list[BBox]]:
@@ -215,6 +220,25 @@ def _is_scanned_page(page: Any, page_area: float, rect_cls: Any) -> bool:
     return False
 
 
+def _is_page_background(page: Any, rect: Any, page_area: float) -> bool:
+    """铺满页面（同扫描页阈值）、上面叠着不可见文字层的位图是扫描底图，不是插图。
+
+    扫描件的 OCR 文字层按 PDF 规范用渲染模式 3（不可见）叠在页面图像上；真插图上的坐标、
+    标注文字是可见的。扫描页上还可能叠着可见的下载水印（字数比 OCR 层还多），所以只看
+    有没有不可见文字，不比字数。
+    """
+    if _area(rect) < page_area * _SCAN_MIN_IMAGE_RATIO:
+        return False
+    for span in page.get_texttrace():
+        if span.get("type") != _INVISIBLE_TEXT_MODE or not span.get("chars"):
+            continue
+        x0, y0, x1, y1 = span["bbox"]
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        if rect.x0 <= cx <= rect.x1 and rect.y0 <= cy <= rect.y1:
+            return True
+    return False
+
+
 def _candidates(page: Any, page_area: float, logos: set[bytes], rect_cls: Any) -> list[_Candidate]:
     found: list[_Candidate] = []
     for info in page.get_image_info(hashes=True):
@@ -222,6 +246,8 @@ def _candidates(page: Any, page_area: float, logos: set[bytes], rect_cls: Any) -
             continue
         rect = rect_cls(info["bbox"]) & page.rect
         if rect.is_empty or _area(rect) < page_area * _MIN_RASTER_AREA_RATIO:
+            continue
+        if _is_page_background(page, rect, page_area):
             continue
         if min(rect.width, rect.height) < _MIN_RASTER_SIDE:
             continue
@@ -256,30 +282,13 @@ def _cut_table(cand: _Candidate, table: Any, rect_cls: Any) -> _Candidate | None
     return _Candidate(best, cand.kind)
 
 
-def _real_tables(page: Any, table_captions: list[Any], rect_cls: Any) -> list[Any]:
-    """带表标题、且单元格大多有字的线框表。
-
-    图表的网格线也会被 find_tables 认成表格（ResNet 图 4），但那些「单元格」几乎是空的。
-    """
-    if not table_captions:
-        return []
-    try:
-        tables = page.find_tables(strategy="lines_strict").tables
-    except Exception:  # find_tables 对个别畸形页会抛错：当作没有表格，不影响找图
-        return []
-    real: list[Any] = []
-    for table in tables:
-        rect = rect_cls(table.bbox)
-        if min(_gap(rect, c) for c in table_captions) > _CAPTION_MAX_GAP:
-            continue
-        try:
-            cells = [cell for row in table.extract() for cell in row]
-        except Exception:
-            continue
-        filled = sum(1 for cell in cells if cell and str(cell).strip())
-        if cells and filled / len(cells) >= _TABLE_MIN_FILLED_RATIO:
-            real.append(rect)
-    return real
+def _real_tables(
+    page: Any, table_captions: list[Any], rect_cls: Any
+) -> tuple[list[Any], list[tuple[BBox, str]]]:
+    """带表标题的真表格区域与 GFM 文本（判定见 `pdf_dict_extractor.find_captioned_tables`）。"""
+    boxes = [(float(c.x0), float(c.y0), float(c.x1), float(c.y1)) for c in table_captions]
+    regions, markdown_tables = find_captioned_tables(page, boxes)
+    return [rect_cls(box) for box in regions], markdown_tables
 
 
 def _grow_with_labels(
@@ -323,18 +332,19 @@ def _grow_with_labels(
 
 def _page_figures(
     page: Any, page_no: int, doc_id: str, logos: set[bytes], rect_cls: Any
-) -> tuple[list[DocumentFigure], list[BBox]]:
-    """本页的图，以及并入图内文字的文字行位置。"""
+) -> tuple[list[DocumentFigure], list[BBox], list[tuple[BBox, str]], bool]:
+    """本页的图、图内文字行位置，以及已抽好的真表格与是否检查过表格。"""
     page_area = _area(page.rect)
     candidates = _candidates(page, page_area, logos, rect_cls)
     if not candidates:
-        return [], []
+        return [], [], [], False
     lines, blocks = _page_lines(page, rect_cls)
     body = _body_blocks(lines, rect_cls)
     candidates = [c for c in (_split_by_body(c, body, rect_cls) for c in candidates) if c]
     fig_caps = [(r, t) for r, t in blocks if FIGURE_CAPTION_RE.match(t)]
     tab_caps = [r for r, t in blocks if TABLE_CAPTION_RE.match(t)]
-    tables = _real_tables(page, tab_caps, rect_cls)
+    checked_tables = bool(tab_caps)
+    tables, md_tables = _real_tables(page, tab_caps, rect_cls)
     if tables:
         cut: list[_Candidate] = []
         for cand in candidates:
@@ -419,17 +429,29 @@ def _page_figures(
             caption=re.sub(r"\s+", " ", caption).strip(),
             inner_text="\n".join(line.text for line in taken),
         ))
-    return figures, masked
+    return figures, masked, md_tables, checked_tables
 
 
-def detect_figures(doc: Any, doc_id: str) -> FigureScan:
-    """对已打开的 pymupdf.Document 找图。不改动文档；出错的页记入 failed_pages 后继续。"""
+def collect_logo_digests(doc: Any) -> set[bytes]:
+    """收集整篇 PDF 跨多页重复出现的页眉/页脚小图哈希，供分片找图共享。"""
+    return _logo_digests(doc)
+
+
+def detect_figures(
+    doc: Any,
+    doc_id: str,
+    *,
+    pages: Sequence[int] | None = None,
+    logos: set[bytes] | None = None,
+) -> FigureScan:
+    """对已打开的 pymupdf.Document 找图（可限定页码子集）；出错页记入 failed_pages 后继续。"""
     import pymupdf
 
     started = time.perf_counter()
     scan = FigureScan()
-    logos = _logo_digests(doc)
-    for page in doc:
+    resolved_logos = _logo_digests(doc) if logos is None else logos
+    page_iter = doc if pages is None else (doc[page_idx] for page_idx in pages)
+    for page in page_iter:
         page_no = page.number + 1
         page_area = _area(page.rect)
         if page_area <= 0:
@@ -438,22 +460,34 @@ def detect_figures(doc: Any, doc_id: str) -> FigureScan:
             scan.scanned_pages.append(page_no)
             continue
         try:
-            figures, masked = _page_figures(page, page_no, doc_id, logos, pymupdf.Rect)
+            figures, masked, md_tables, checked_tables = _page_figures(
+                page, page_no, doc_id, resolved_logos, pymupdf.Rect
+            )
         except Exception:  # 个别畸形页不能拖垮整篇：这一页不找图，正文照常
             scan.failed_pages.append(page_no)
             continue
         scan.figures.extend(figures)
         if masked:
             scan.masked_lines[page_no] = masked
+        if checked_tables:
+            scan.table_checked_pages.add(page_no)
+        if md_tables:
+            scan.tables[page_no] = md_tables
     scan.seconds = time.perf_counter() - started
     return scan
 
 
-def detect_figures_in_file(pdf_path: str, doc_id: str) -> FigureScan:
+def detect_figures_in_file(
+    pdf_path: str,
+    doc_id: str,
+    *,
+    pages: Sequence[int] | None = None,
+    logos: set[bytes] | None = None,
+) -> FigureScan:
     import pymupdf
 
     with pymupdf.open(pdf_path) as doc:
-        return detect_figures(doc, doc_id)
+        return detect_figures(doc, doc_id, pages=pages, logos=logos)
 
 
 def render_figure_png(
@@ -503,6 +537,7 @@ __all__ = [
     "FIGURE_CAPTION_RE",
     "FigureScan",
     "TABLE_CAPTION_RE",
+    "collect_logo_digests",
     "detect_figures",
     "detect_figures_in_file",
     "render_figure_image",

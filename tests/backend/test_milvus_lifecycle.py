@@ -349,7 +349,7 @@ async def main():
         result = await store.search('default', [1., 0., 0., 0.], 1)
         assert result == [('c1', 1.0)], result
         rows = await asyncio.to_thread(store._client.get, 'kb_chunks', ['c1'])
-        assert rows[0]['text'] == 'preserved', rows
+        assert rows[0]['doc_id'] == 'd1', rows
     finally:
         await store.close()
 

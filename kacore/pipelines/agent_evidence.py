@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from kacore.pipelines.deep_thinking_evidence import rank_candidates
+from kacore.pipelines.retrieval_orchestrator import SCOPE_DOCUMENT, RetrievalScope
 from kacore.retrieval_modes import MODE_DEEP_THINKING, MODE_DEFAULT, MODE_ENHANCED
 from kacore.utils.cutoff import adaptive_cutoff
 
@@ -19,7 +20,6 @@ if TYPE_CHECKING:
     from kacore.pipelines.retrieval_orchestrator import (
         RetrievalOrchestrator,
         RetrievalOutcome,
-        RetrievalScope,
     )
     from kacore.repository.reranker.base import Reranker
 
@@ -52,6 +52,7 @@ async def retrieve_many(
     """并行执行多查询召回；单查询失败跳过，全部失败才上抛。"""
     if not queries:
         return []
+    await retrieval.prefetch_query_embeddings(queries)
     outcomes = await asyncio.gather(
         *(
             retrieval.retrieve_with_outcome(
@@ -77,6 +78,43 @@ async def retrieve_many(
     if not results and failures:
         raise failures[0]
     return results
+
+
+async def retrieve_doc_searches(
+    retrieval: RetrievalOrchestrator,
+    collection: str,
+    requests: list[tuple[str, str, str]],
+    *,
+    top_k: int = 6,
+) -> tuple[list[tuple[str, RetrievalOutcome]], list[str]]:
+    """并行执行有界的单文档内定向检索（SCOPE_DOCUMENT）；单个失败跳过不中断主链。"""
+    if not requests:
+        return [], []
+    await retrieval.prefetch_query_embeddings([q for _cid, _did, q in requests])
+    raw = await asyncio.gather(
+        *(
+            retrieval.retrieve_with_outcome(
+                collection,
+                doc_query,
+                top_k,
+                RetrievalScope(scope_type=SCOPE_DOCUMENT, scope_key=doc_id),
+            )
+            for _cid, doc_id, doc_query in requests
+        ),
+        return_exceptions=True,
+    )
+    outcomes: list[tuple[str, RetrievalOutcome]] = []
+    top_hits: list[str] = []
+    for (_cid, _doc_id, doc_query), oc in zip(requests, raw):
+        if isinstance(oc, asyncio.CancelledError):
+            raise oc
+        if isinstance(oc, BaseException):
+            continue
+        outcomes.append((doc_query, oc))
+        for chunk in oc.chunks[:2]:
+            if chunk.chunk_id not in top_hits:
+                top_hits.append(chunk.chunk_id)
+    return outcomes, top_hits
 
 
 async def rank_pool(
@@ -231,5 +269,6 @@ __all__ = [
     "AgentEvidenceOrchestrator",
     "AgentEvidenceResult",
     "rank_pool",
+    "retrieve_doc_searches",
     "retrieve_many",
 ]

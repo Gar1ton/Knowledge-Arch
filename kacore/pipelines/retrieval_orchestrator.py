@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import functools
 import json
 import logging
 import re
@@ -9,7 +11,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from kacore.domain.citation import source_label
 from kacore.domain.models import DocumentChunk, DocumentLifecycle
+from kacore.managers.document_biblio import document_biblio
 from kacore.pipelines.evidence_cache import EmbeddingCacheKey, RetrievalCacheKey
 from kacore.pipelines.evidence_session import current_evidence_session
 from kacore.utils.search_text import fts_match_expression, query_terms
@@ -116,16 +120,18 @@ class RetrievalOrchestrator:
         return (await self.retrieve_with_outcome(collection, query, top_k, scope)).chunks
 
     async def document_labels(self, doc_ids: Iterable[str]) -> dict[str, str]:
-        """批量把 doc_id 解析为来源标签（文档标题），title 为空时回退 doc_id。
+        """批量把 doc_id 解析为来源标签：`标题 (作者, 年份; 出处)`，什么都没有时回退 doc_id。
 
-        供 deep thinking 合成/审计给每条证据标注来源文档、防跨文档知识串线。
-        DocumentChunk 只带 doc_id，故在调用点经 source_store 解析标题构造映射。
+        供 enhanced / deep thinking 合成与审计给每条证据标注来源文档、防跨文档知识串线：
+        只有标题时，同名或无意义文件名的文档分不清，模型也看不出证据出自谁、哪年、哪里（P40）。
+        DocumentChunk 只带 doc_id，故在调用点经 source_store 解析。
         """
         labels: dict[str, str] = {}
         for doc_id in {d for d in doc_ids if d}:
             doc = await self._source_store.get_document(doc_id)
-            title = (doc.title or "").strip() if doc else ""
-            labels[doc_id] = title or doc_id
+            title = (doc.title or "") if doc else ""
+            biblio = await document_biblio(self._source_store, doc) if doc else {}
+            labels[doc_id] = source_label(title, biblio) or doc_id
         return labels
 
     async def resolve_scope(self, scope: RetrievalScope | None) -> set[str] | None:
@@ -572,16 +578,10 @@ class RetrievalOrchestrator:
         - 无 scope：按 collection 的 tag 过滤；collection 为空 = 全局，不按集合过滤。
           两者都没有 doc 白名单，命中后剔除非 ACTIVE 文档（与词法通道同口径）。
         """
-        if self._config.get_vector_db_config().backend != "milvus":
-            return [], None
-        if not self._vector_store or not self._embedding_provider:
-            return [], "milvus_unavailable"
-        if not (
-            self._index_compatibility
-            and self._embedding_fingerprint
-            and self._index_compatibility.is_milvus_compatible(self._embedding_fingerprint)
-        ):
-            return [], "milvus_index_incompatible"
+        unavailable = self._dense_unavailable_reason()
+        if unavailable is not None:
+            return [], unavailable or None
+        assert self._vector_store is not None and self._embedding_provider is not None
         engines.append("milvus")
         try:
             session = current_evidence_session.get()
@@ -592,8 +592,13 @@ class RetrievalOrchestrator:
                     EmbeddingCacheKey(query, self._embedding_fingerprint or ""),
                     lambda: self._embedding_provider.embed_query(query),
                 )
+            # 集合覆盖整个库时按集合过滤不排除任何行，却让 Milvus Lite 逐行求过滤式
+            # （FRAMES 9 万块：335 ms 对 76 ms），这时不带过滤。
+            tag = "" if allowed_doc_ids is not None else collection
+            if tag and not await self._library_has_other_collections(tag):
+                tag = ""
             vec_results = await self._vector_store.search(
-                collection="" if allowed_doc_ids is not None else collection,
+                collection=tag,
                 query_vector=query_vector,
                 top_k=pool_k,
                 **({"exclude_chunk_ids": exclude_chunk_ids} if exclude_chunk_ids else {}),
@@ -610,6 +615,62 @@ class RetrievalOrchestrator:
             logger.error("Milvus dense search failed: %s", exc)
             return [], f"milvus_error: {exc}"
         return chunks, None if chunks else "milvus_no_hits"
+
+    def _dense_unavailable_reason(self) -> str | None:
+        """向量通道能否用：None = 能用；"" = 后端不是 Milvus；否则是回退原因。"""
+        if self._config.get_vector_db_config().backend != "milvus":
+            return ""
+        if not self._vector_store or not self._embedding_provider:
+            return "milvus_unavailable"
+        if not (
+            self._index_compatibility
+            and self._embedding_fingerprint
+            and self._index_compatibility.is_milvus_compatible(self._embedding_fingerprint)
+        ):
+            return "milvus_index_incompatible"
+        return None
+
+    async def prefetch_query_embeddings(self, queries: Iterable[str]) -> None:
+        """同一轮的多个查询一次请求算向量，存进本次问答的会话缓存。
+
+        之后各查询的检索从缓存取向量，不再各发一次请求。批量算失败时不缓存，
+        各查询照旧自己算（会话缓存不缓存失败）。
+        """
+        session = current_evidence_session.get()
+        if session is None or self._dense_unavailable_reason() is not None:
+            return
+        assert self._embedding_provider is not None
+        cache = session.cache.embedding
+        fingerprint = self._embedding_fingerprint or ""
+        missing = [
+            q for q in dict.fromkeys(queries) if EmbeddingCacheKey(q, fingerprint) not in cache
+        ]
+        if len(missing) < 2:
+            return
+        batch = asyncio.ensure_future(self._embedding_provider.embed_queries(missing))
+
+        async def vector(index: int) -> list[float]:
+            return (await batch)[index]
+
+        await asyncio.gather(
+            *(
+                cache.get_or_compute(
+                    EmbeddingCacheKey(q, fingerprint), functools.partial(vector, i)
+                )
+                for i, q in enumerate(missing)
+            ),
+            return_exceptions=True,
+        )
+
+    async def _library_has_other_collections(self, collection: str) -> bool:
+        """库里是否有不属于该集合的文档（决定向量检索要不要按集合过滤）。"""
+        db_conn = getattr(self._source_store, "_db", None)
+        if db_conn is None:
+            return True
+        async with db_conn.execute(  # type: ignore[attr-defined]
+            "SELECT 1 FROM documents WHERE collection IS NOT ? LIMIT 1", (collection,)
+        ) as cursor:
+            return await cursor.fetchone() is not None
 
     async def _keep_active_chunks(self, chunks: list[DocumentChunk]) -> list[DocumentChunk]:
         """只保留所属文档为 ACTIVE 的分块（detached 文档的向量仍在库里，检索时排除）。"""

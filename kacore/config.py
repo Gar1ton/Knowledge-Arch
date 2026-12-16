@@ -95,11 +95,11 @@ def _clamped_int(value: Any, default: int, low: int, high: int) -> int:
 
 @dataclass
 class SourceStoreConfig:
-    """源文档库配置。ocr_enabled 默认关，开启会引入额外 OCR/LLM 成本。"""
+    """源文档库配置。"""
 
     db_filename: str = "knowledge_repository.db"
     default_collection: str = "default"
-    ocr_enabled: bool = False
+    import_concurrency: int = 3
 
 
 TOOLS_SECTION = "external_tools"
@@ -249,10 +249,13 @@ class VectorDbConfig:
     # 以下为内部参数（不进设置界面）。索引默认 HNSW：Milvus Lite 的 FLAT 每次检索复制一份有效向量，
     # 52k×2048 维的库单次 +0.6G、并发即爆内存；HNSW 实测 top-10 与 FLAT 重合 99.5%
     # （KA_Benchmark，11-18）。
+    # ef 256（P37，12-15）：带过滤的检索（按集合 / 文档限定范围）要更宽的搜索才找得全——
+    # 全库副本按 1/7 文档过滤 recall@10 ef 64 为 0.91、256 为 0.985，不过滤的检索与中位耗时
+    # 不变；过滤与不过滤用同一个值。
     index_type: str = VECTOR_INDEX_HNSW
     hnsw_m: int = 16
     hnsw_ef_construction: int = 200
-    hnsw_ef_search: int = 64
+    hnsw_ef_search: int = 256
     # 同时在跑的向量检索上限（enhanced 一题会并行检索多个子查询）。
     search_concurrency: int = 4
 
@@ -312,7 +315,7 @@ class RerankConfig:
     model: str = DEFAULT_RERANK_MODEL
     device: str = "auto"
     batch_size: int = 32
-    max_candidates: int = 30
+    max_candidates: int = 32
     keep: int = 8
     # 仅 remote：来自「模型供应商」连接（由设置桥注入，密钥不写进任何文件）。
     base_url: str = ""
@@ -335,8 +338,8 @@ class DeepThinkingConfig:
     max_verify_rounds: int = 1  # verification 不合格后最多再补检的轮数。
     # 证据注入 prompt 的截断长度：SEA 求广度用中等 clip，VERIFY 审 final 求深度用大 clip。
     # 历史 bug：写死 320 而合成用全文，导致 VERIFY 对第 320 字后的断言系统性误判为「证据外」。
-    sea_evidence_clip: int = 700
-    verify_evidence_clip: int = 1500
+    sea_evidence_clip: int = 1600
+    verify_evidence_clip: int = 2400
     # per-aspect 排序：以每个 sub_query 的 rrf_score 为主信号，rerank 仅作可调加成；
     # 默认 0 = 纯 rrf（契合「未引入 rerank 模型」，无模型时不退化为候选插入顺序）。
     rerank_weight: float = 0.2
@@ -482,7 +485,6 @@ class Config:
             "source_store": {
                 "db_filename": source.db_filename,
                 "default_collection": source.default_collection,
-                "ocr_enabled": source.ocr_enabled,
             },
             "r2_sync": {
                 "enabled": r2.enabled,
@@ -648,7 +650,9 @@ class Config:
         return SourceStoreConfig(
             db_filename=s.get("db_filename", SourceStoreConfig.db_filename),
             default_collection=s.get("default_collection", SourceStoreConfig.default_collection),
-            ocr_enabled=bool(s.get("ocr_enabled", SourceStoreConfig.ocr_enabled)),
+            import_concurrency=max(
+                1, int(s.get("import_concurrency", SourceStoreConfig.import_concurrency))
+            ),
         )
 
     def get_r2_sync_config(self) -> R2SyncConfig:
