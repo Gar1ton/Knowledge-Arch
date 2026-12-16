@@ -64,6 +64,9 @@ class MockRetrieval:
         # 首轮的 sub_queries 会发起多次检索，个数随 PLAN 脚本变化。
         self.outcome_by_query: dict[str, RetrievalOutcome] = {}
 
+    async def prefetch_query_embeddings(self, queries):
+        return None
+
     async def retrieve_with_outcome(
         self, collection, query, top_k, scope=None, candidate_k=None, reranker=None
     ):
@@ -144,15 +147,51 @@ def test_parse_synth_check_empty_body_raises():
         parse_synth_check("   ")
     with pytest.raises(JsonContractError):
         parse_synth_check('===VERDICT===\n{"sufficient":true}')
+    with pytest.raises(JsonContractError):
+        parse_synth_check(
+            '===ANALYSIS===\nstep 1\n===ANSWER===\n\n===VERDICT===\n{"sufficient":true}'
+        )
+
+
+def test_parse_synth_check_strips_analysis_scratchpad():
+    raw = (
+        "===ANALYSIS===\n(1) Check numbers [1]\n(2) 2+3=5\n"
+        "===ANSWER===\nThe total is 5 [1].\n"
+        '===VERDICT===\n{"sufficient":true,"insufficiency_reasons":[],"corrective_queries":[]}'
+    )
+    res = parse_synth_check(raw)
+    assert res.answer == "The total is 5 [1]."
+    assert "2+3=5" in res.analysis
+    assert res.sufficient is True
+    # 无 verdict 时也剥离草稿本并保持 fail-open。
+    no_verdict = parse_synth_check("===ANALYSIS===\nstep\n===ANSWER===\nclean [1]")
+    assert no_verdict.answer == "clean [1]"
+    assert no_verdict.analysis == "step"
+    assert no_verdict.sufficient is False
+    # 无 ===ANSWER=== 但正文后混入 ===ANALYSIS=== 时剥离分析段且不泄漏标记。
+    trailing = parse_synth_check(
+        "Direct refusal [1].\n\n===ANALYSIS===\n1. list"
+        '\n===VERDICT===\n{"sufficient":true}'
+    )
+    assert trailing.answer == "Direct refusal [1]."
+    assert "===ANALYSIS===" not in trailing.answer
+    assert "1. list" in trailing.analysis
+    # 仅输出 ===ANALYSIS=== 截断无 ===ANSWER=== 时 fail-open 但剥掉裸标记。
+    truncated = parse_synth_check("===ANALYSIS===\npartial notes [1]")
+    assert truncated.answer == "partial notes [1]"
+    assert "===ANALYSIS===" not in truncated.answer
 
 
 def test_synth_check_system_embeds_verdict_contract():
     system = build_synth_check_system("zh", max_corrective_queries=3, lang="en")
+    assert "===ANALYSIS===" in system and "===ANSWER===" in system
     assert "===VERDICT===" in system
     assert '"sufficient"' in system
     assert "at most 3" in system
     assert "中文" in system  # answer_language 指令保留。
     assert "moderately detailed" in system
+    assert "Do NOT refuse merely because the combined" in system
+    assert "When evidence is incomplete, answer what the context supports" in system
     assert "Begin with a concise, direct answer" in system
     assert "do not force stock sections" in system
     assert "do not repeat the same citation" in system
@@ -375,3 +414,60 @@ async def test_retrieve_many_raises_when_all_subqueries_fail():
     retrieval.retrieve_with_outcome = broken
     with pytest.raises(RuntimeError):
         await orch._retrieve_many("col", ["q1", "q2"], None)
+
+
+@pytest.mark.asyncio
+async def test_section_path_included_in_enhanced_synth_prompt():
+    chunk_sec = DocumentChunk(
+        "c1", "doc1", 2, "Body text.", "h1",
+        {"section_path": ["doc1", "Finances"]},
+    )
+    orch, _retrieval, llm = _make(_outcome([chunk_sec]), [PLAN_OK, SYNTH_SUFFICIENT])
+    await orch.run("papers", "What is the endowment?", answer_language="en")
+    assert "Section: Finances" in llm.prompts[1]
+
+
+@pytest.mark.asyncio
+async def test_enhanced_corrective_executes_search_in_doc_action():
+    """P45 Phase 3：enhanced 纠偏阶段支持通过 search_in_doc actions 发起单文档定向检索。"""
+    calls: list[tuple[str, str | None, str | None]] = []
+
+    class _ScopedRetrieval:
+        async def prefetch_query_embeddings(self, queries):
+            return None
+
+        async def retrieve_with_outcome(
+            self, collection, query, top_k, scope=None, candidate_k=None
+        ):
+            st = scope.scope_type if scope else None
+            sk = scope.scope_key if scope else None
+            calls.append((query, st, sk))
+            if st == "document" and sk == "docA":
+                return _outcome([_chunk("c_in_doc", "docA")])
+            return _outcome([_chunk("c1", "docA")])
+
+        async def document_labels(self, doc_ids):
+            return {"docA": "Paper A"}
+
+    synth_with_doc_action = (
+        "draft [1]\n===VERDICT===\n"
+        '{"sufficient":false,"insufficiency_reasons":["missing detail"],'
+        '"corrective_queries":[],'
+        '"actions":[{"kind":"search_in_doc","source_id":"c1","query":"Table 2 F1",'
+        '"reason":"need F1 score"}]}'
+    )
+    from kacore.config import EnhancedRecallConfig
+    from kacore.pipelines.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
+    from kacore.repository.reranker.noop import NoopReranker
+
+    llm = ScriptedLLM([PLAN_OK, synth_with_doc_action, SYNTH_SUFFICIENT])
+    orch = EnhancedRecallOrchestrator(
+        retrieval_orchestrator=_ScopedRetrieval(),
+        reranker=NoopReranker(),
+        llm_adapter=llm,
+        er_config=EnhancedRecallConfig(max_sub_queries=2, wide_top_k=4, max_final_evidence=2),
+    )
+    res = await orch.run("papers", "What is the Table 2 F1?", answer_language="en")
+    assert res.verified is True
+    assert ("Table 2 F1", "document", "docA") in calls
+    assert "c_in_doc" in {c.chunk_id for c in res.evidence}

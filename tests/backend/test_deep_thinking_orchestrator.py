@@ -95,6 +95,9 @@ class MockRetrieval:
         # 记录每次 document_labels 实际请求的 doc_id（验证跨轮缓存只查缺失项）。
         self.label_requests: list[list[str]] = []
 
+    async def prefetch_query_embeddings(self, queries):
+        return None
+
     async def retrieve_with_outcome(self, collection, query, top_k, scope=None):
         self.queries.append(query)
         return self._outcome
@@ -109,6 +112,9 @@ class SequenceRetrieval:
     def __init__(self, outcomes: list[RetrievalOutcome]) -> None:
         self._outcomes = list(outcomes)
         self.queries: list[str] = []
+
+    async def prefetch_query_embeddings(self, queries):
+        return None
 
     async def retrieve_with_outcome(self, collection, query, top_k, scope=None):
         self.queries.append(query)
@@ -857,28 +863,89 @@ def test_verify_prompt_respects_clip_param():
 async def test_synthesize_answer_deep_style_selects_deep_system():
     from kacore.pipelines.answer_synthesis import synthesize_answer
 
-    llm = ScriptedLLM(["ans"])
-    await synthesize_answer(llm, "q", [_chunk("c1")], "en", style="deep")
+    llm = ScriptedLLM(["===ANALYSIS===\ncheck 1+1=2\n===ANSWER===\nDeep final [1]."])
+    res = await synthesize_answer(llm, "q", [_chunk("c1")], "en", style="deep")
+    assert res.text == "Deep final [1]."
+    assert "===ANALYSIS===" in llm.system_prompts[0]
+    assert "===ANSWER===" in llm.system_prompts[0]
     assert "mechanism" in llm.system_prompts[0].lower()
     assert "Begin with a concise, direct answer" in llm.system_prompts[0]
     assert "or begin with an inventory" in llm.system_prompts[0]
     assert "do not repeat the same citation" in llm.system_prompts[0]
-    llm2 = ScriptedLLM(["ans"])
-    await synthesize_answer(llm2, "q", [_chunk("c1")], "en")
+    # 无 ===ANSWER=== 标记时：若正文后混入 ===ANALYSIS=== 仍剥离后方分析且不漏标记；
+    # 截断只剩 ===ANALYSIS=== 时 fail-open 同时去掉裸标记；default style 不剥离也不注入草稿契约。
+    llm2 = ScriptedLLM(["===ANALYSIS===\nkept in default\n===ANSWER===\nans"])
+    res2 = await synthesize_answer(llm2, "q", [_chunk("c1")], "en")
+    assert "===ANALYSIS===" not in llm2.system_prompts[0]
+    assert "kept in default" in res2.text
     assert "mechanism" not in llm2.system_prompts[0].lower()
+
+    llm3 = ScriptedLLM(["Direct answer [1].\n\n===ANALYSIS===\n1. extra notes"])
+    res3 = await synthesize_answer(llm3, "q", [_chunk("c1")], "en", style="deep")
+    assert res3.text == "Direct answer [1]."
+    assert "===ANALYSIS===" not in res3.text
+
+    llm4 = ScriptedLLM(["===ANALYSIS===\ntruncated scratchpad [1]"])
+    res4 = await synthesize_answer(llm4, "q", [_chunk("c1")], "en", style="deep")
+    assert res4.text == "truncated scratchpad [1]"
+    assert "===ANALYSIS===" not in res4.text
+
+    llm5 = ScriptedLLM(["===ANALYSIS===\np1\n===ANSWER===\nFinal [1].\n===ANALYSIS===\ntrailing"])
+    res5 = await synthesize_answer(llm5, "q", [_chunk("c1")], "en", style="deep")
+    assert res5.text == "Final [1]."
+    assert "===ANALYSIS===" not in res5.text
 
 
 def test_deep_system_checks_premises_before_hedged_inference():
-    """P32 P5c：先核对前提（矛盾先指出、假定的来源不存在就直说）；有据推断只在前提成立时适用。
-    """
+    """P32/P44：先核对前提（矛盾指出、关键环节缺失直说）；前提成立时允许跨来源串联与计算。"""
     from kacore.pipelines.answer_synthesis import _SYNTH_SYSTEM_DEEP
 
     en, zh = _SYNTH_SYSTEM_DEEP["en"], _SYNTH_SYSTEM_DEEP["zh"]
-    assert en.index("check the question's premises") < en.index("do NOT refuse with 'no evidence'")
+    assert en.index("check the question's premises") < en.index("do NOT refuse merely because")
     assert "Only when the premises hold" in en
-    assert "state plainly that the context does not contain it" in en
-    assert zh.index("核对问题的前提") < zh.index("不要以「没有证据」拒答")
-    assert "只有前提成立时" in zh and "直接说明资料中没有" in zh
+    assert "genuinely absent from the context" in en
+    assert "chain those facts across passages or sources" in en
+    assert zh.index("核对问题的前提") < zh.index("不要仅仅因为")
+    assert "只有前提成立时" in zh and "确实缺失" in zh and "跨段落/跨来源串联" in zh
+
+
+def test_deep_warning_prefix_distinguishes_incomplete_and_unverified():
+    """P45：未通过校验（missing）/ 证据不全（仅 notes）/ 尚未完成校验（两者皆空）三态文案分离。"""
+    from types import SimpleNamespace
+
+    from kacore.pipelines.answer_flow import deep_warning_prefix
+
+    hard = deep_warning_prefix(
+        SimpleNamespace(degraded=False, verified=False, verify_missing=["缺 A"], verify_notes=[]),
+        "zh",
+        "问题",
+    )
+    incomplete_zh = deep_warning_prefix(
+        SimpleNamespace(degraded=False, verified=False, verify_missing=[], verify_notes=["缺口 1"]),
+        "zh",
+        "问题",
+    )
+    incomplete_en = deep_warning_prefix(
+        SimpleNamespace(degraded=False, verified=False, verify_missing=[], verify_notes=["gap 1"]),
+        "en",
+        "Question",
+    )
+    unverified_zh = deep_warning_prefix(
+        SimpleNamespace(degraded=False, verified=False, verify_missing=[], verify_notes=[]),
+        "zh",
+        "问题",
+    )
+    unverified_en = deep_warning_prefix(
+        SimpleNamespace(degraded=False, verified=False, verify_missing=[], verify_notes=[]),
+        "en",
+        "Question",
+    )
+    assert "未完全通过证据校验" in hard
+    assert "当前检索到的证据不够完整" in incomplete_zh and "1 项信息缺口" in incomplete_zh
+    assert "retrieved evidence is incomplete" in incomplete_en
+    assert "1 information gap" in incomplete_en
+    assert "尚未完成证据校验" in unverified_zh
+    assert "has not completed evidence verification" in unverified_en
 
 
 @pytest.mark.asyncio
@@ -1013,3 +1080,370 @@ async def test_gather_round_raises_when_all_subqueries_fail_without_baseline():
         await orch._gather_round(
             "col", "main q", ["q1", "q2"], None, [], {}, set(), include_baseline=None
         )
+
+
+@pytest.mark.asyncio
+async def test_verify_rounds_recorded_in_evidence_trace():
+    """Phase 0：verify 闭环的每轮草稿、判定、补检词与采用标志记入 evidence_trace。"""
+    outcome = _outcome([_chunk("c1"), _chunk("c2")])
+    # 1 轮通过
+    orch1 = _make_verify(outcome, [PLAN_1ITEM, SEA_SUFFICIENT, "答案A [1]", VERIFY_OK])
+    res1 = await orch1.run("papers", "综述", answer_language="zh")
+    assert len(res1.evidence_trace["verify_rounds"]) == 1
+    vr1 = res1.evidence_trace["verify_rounds"][0]
+    assert vr1["round"] == 1
+    assert vr1["draft_head"] == "答案A [1]"
+    assert vr1["supported"] is True and vr1["complete"] is True and vr1["qualified"] is True
+    assert vr1["kept"] is True and vr1["recheck_queries"] == []
+
+    # 2 轮重写：第二稿多一条硬缺失 → kept=False（沿用第一稿）
+    orch2 = _make_verify(
+        outcome, [PLAN_1ITEM, SEA_SUFFICIENT, "草稿1 [1]", VERIFY_BAD, "草稿2 [1]", VERIFY_ONE_HARD]
+    )
+    res2 = await orch2.run("papers", "综述", answer_language="zh")
+    rounds = res2.evidence_trace["verify_rounds"]
+    assert len(rounds) == 2
+    assert rounds[0]["kept"] is True and rounds[0]["recheck_queries"] == ["缺X"]
+    assert rounds[1]["kept"] is False and rounds[1]["hard_missing"] == ["断言A无证据"]
+
+    # verify_enabled=False 时不输出 verify_rounds
+    orch_off = _make(outcome, [PLAN_1ITEM, SEA_SUFFICIENT])
+    res_off = await orch_off.run("papers", "综述")
+    assert "verify_rounds" not in res_off.evidence_trace
+    assert res_off.evidence_trace["rerank_fallbacks"] == 0
+
+
+@pytest.mark.asyncio
+async def test_late_round_and_verify_recheck_not_starved_past_12_queries():
+    """Phase 2：历史 query 数超过 deep_keep(12) 时，第 4 轮与校验补检的新块仍能进入 evidence。"""
+    plan_4 = (
+        '{"checklist":[{"id":"c1","text":"A","critical":false}],'
+        '"sub_queries":["r1q1","r1q2","r1q3","r1q4"]}'
+    )
+
+    def _sea(queries: list[str], *, suff: bool = False) -> str:
+        qs = ",".join(f'{{"query":"{q}","type":"keyword"}}' for q in queries)
+        return (
+            f'{{"satisfied_ids":[],"gaps":["gap"],"conflicting_chunk_ids":[],'
+            f'"sufficient":{str(suff).lower()},"next_sub_queries":[{qs}]}}'
+        )
+
+    class _PerQueryRetrieval:
+        def __init__(self) -> None:
+            self.idx = 0
+
+        async def prefetch_query_embeddings(self, queries):
+            return None
+
+        async def retrieve_with_outcome(self, collection, query, top_k, scope=None):
+            if query == "verify_hit_q":
+                return _outcome([_doc_chunk("late_verify_hit", "doc_late")])
+            if query == "r4q4":
+                return _outcome([_doc_chunk("late_r4_hit", "doc_r4")])
+            self.idx += 1
+            return _outcome([_doc_chunk(f"c{self.idx}", f"d{self.idx}")])
+
+        async def document_labels(self, doc_ids):
+            return {d: d for d in doc_ids if d}
+
+    responses = [
+        plan_4,
+        _sea(["r2q1", "r2q2", "r2q3", "r2q4"]),
+        _sea(["r3q1", "r3q2", "r3q3", "r3q4"]),
+        _sea(["r4q1", "r4q2", "r4q3", "r4q4"]),
+        _sea([], suff=True),
+        "draft1 [1]",
+        '{"supported":false,"complete":false,"info_gaps":["verify_hit_q"]}',
+        "draft2 [1]",
+        VERIFY_OK,
+    ]
+    orch = DeepThinkingOrchestrator(
+        retrieval_orchestrator=_PerQueryRetrieval(),
+        reranker=NoopReranker(),
+        llm_adapter=ScriptedLLM(responses),
+        dt_config=DeepThinkingConfig(
+            max_rounds=4,
+            max_sub_queries=4,
+            wide_top_k=5,
+            deep_keep=4,
+            max_final_evidence=4,
+            verify_enabled=True,
+            max_verify_rounds=1,
+            json_max_retries=1,
+        ),
+    )
+    result = await orch.run("papers", "q0")
+    final_ids = {c.chunk_id for c in result.evidence}
+    assert "late_verify_hit" in final_ids
+    assert "late_r4_hit" in result.evidence_trace["seen_chunk_ids"]
+
+
+@pytest.mark.asyncio
+async def test_sea_supported_and_requested_reads_prioritized_in_final():
+    """Phase 2：SEA 确认 supported 的支撑块与 requested_reads 在收尾阶段优先保留。"""
+    chunks = [_doc_chunk(f"c{i}", f"d{i}") for i in range(6)]
+    retrieval = SequenceRetrieval([
+        _outcome([chunks[0]]),
+        _outcome([chunks[1], chunks[2], chunks[3], chunks[4], chunks[5]]),
+    ])
+    sea_with_support_and_action = (
+        '{"coverage":[{"checklist_id":"c1","status":"supported",'
+        '"supporting_chunk_ids":["c5"]}],"satisfied_ids":["c1"],"gaps":[],'
+        '"conflicting_chunk_ids":[],"sufficient":true,'
+        '"actions":[{"kind":"expand_after","source_id":"c4","reason":"need tail"}]}'
+    )
+    orch = DeepThinkingOrchestrator(
+        retrieval_orchestrator=retrieval,
+        reranker=NoopReranker(),
+        llm_adapter=ScriptedLLM([PLAN_1ITEM, sea_with_support_and_action]),
+        dt_config=DeepThinkingConfig(
+            max_rounds=1,
+            max_sub_queries=2,
+            wide_top_k=10,
+            deep_keep=10,
+            max_final_evidence=2,
+            verify_enabled=False,
+        ),
+    )
+    result = await orch.run("papers", "q0")
+    final_ids = {c.chunk_id for c in result.evidence}
+    assert final_ids == {"c4", "c5"}
+
+
+@pytest.mark.asyncio
+async def test_section_path_included_in_sea_and_verify_prompts():
+    """Phase 3：chunk 含 section_path 时，SEA 与 VERIFY 提示词均携带节路径而不改原文。"""
+    chunk_sec = DocumentChunk(
+        "c1", "doc1", 2, "Some body text.", "h1",
+        {"section_path": ["doc1", "Methods", "Ablation"]},
+    )
+    llm = ScriptedLLM([PLAN_1ITEM, SEA_SUFFICIENT, "answer [1]", VERIFY_OK])
+    orch = DeepThinkingOrchestrator(
+        retrieval_orchestrator=MockRetrieval(_outcome([chunk_sec])),
+        reranker=NoopReranker(),
+        llm_adapter=llm,
+        dt_config=DeepThinkingConfig(
+            max_rounds=1, max_sub_queries=2, wide_top_k=5, json_max_retries=1, verify_enabled=True
+        ),
+    )
+    await orch.run("papers", "Question", answer_language="en")
+    sea_prompt = llm.prompts[1]
+    verify_prompt = llm.prompts[3]
+    assert "Section: Methods > Ablation" in sea_prompt
+    assert "Section: Methods > Ablation" in verify_prompt
+
+
+@pytest.mark.asyncio
+async def test_verify_refusal_does_not_overwrite_non_contradicted_draft1():
+    """P44：同为不合格时，空洞拒答（Draft 2）不得覆写无矛盾的正面作答（Draft 1）。"""
+    responses = [
+        PLAN_1ITEM,
+        SEA_SUFFICIENT,
+        "The combined total is 42 [1].",
+        '{"supported":false,"complete":true,"is_refusal":false,'
+        '"unsupported_claims":["inferred link"],"info_gaps":["missing bridge"]}',
+        "The context does not contain enough information to answer [1].",
+        '{"supported":true,"complete":false,"is_refusal":true,"info_gaps":[]}',
+    ]
+    orch = _make(
+        _outcome([_chunk("c1")]),
+        responses,
+        verify_enabled=True,
+        max_verify_rounds=1,
+        max_rounds=1,
+    )
+    result = await orch.run("papers", "Question", answer_language="en")
+    assert result.answer == "The combined total is 42 [1]."
+    rounds = result.evidence_trace["verify_rounds"]
+    assert len(rounds) == 2
+    assert rounds[0]["is_refusal"] is False and rounds[0]["kept"] is True
+    assert rounds[1]["is_refusal"] is True and rounds[1]["kept"] is False
+
+
+@pytest.mark.asyncio
+async def test_verify_allows_corrected_math_and_contradicted_premise_refusal():
+    """P44：Draft 1 存在算术/自相矛盾时允许 Draft 2 替换；反驳前提的合格拒答也允许替换。"""
+    math_fix = [
+        PLAN_1ITEM,
+        SEA_SUFFICIENT,
+        "The sum is 5 [1].",
+        '{"supported":false,"complete":true,"is_refusal":false,'
+        '"contradictions":["2+2 equals 4, not 5"],"info_gaps":["check arithmetic"]}',
+        "The sum is 4 [1].",
+        '{"supported":true,"complete":true,"is_refusal":false}',
+    ]
+    orch1 = _make(
+        _outcome([_chunk("c1")]),
+        math_fix,
+        verify_enabled=True,
+        max_verify_rounds=1,
+        max_rounds=1,
+    )
+    res1 = await orch1.run("papers", "What is 2+2?", answer_language="en")
+    assert res1.answer == "The sum is 4 [1]."
+    assert res1.verified is True
+
+    premise_refusal = [
+        PLAN_1ITEM,
+        SEA_SUFFICIENT,
+        "Partial draft [1].",
+        '{"supported":false,"complete":false,"is_refusal":false,"info_gaps":["check year"]}',
+        "The evidence directly contradicts the premise: it happened in 2020 [1].",
+        '{"supported":true,"complete":true,"is_refusal":true}',
+    ]
+    orch2 = _make(
+        _outcome([_chunk("c1")]),
+        premise_refusal,
+        verify_enabled=True,
+        max_verify_rounds=1,
+        max_rounds=1,
+    )
+    res2 = await orch2.run("papers", "Why did it happen in 2018?", answer_language="en")
+    assert "contradicts the premise" in res2.answer
+    assert res2.verified is True
+
+
+@pytest.mark.asyncio
+async def test_verify_empty_recheck_short_circuits_refusal():
+    """P44：补检未引入任何新入围证据且上一稿为无硬违规的拒答时，直接短路结束，不再重合成。"""
+    llm = ScriptedLLM([
+        PLAN_1ITEM,
+        SEA_SUFFICIENT,
+        "Insufficient evidence to answer [1].",
+        '{"supported":true,"complete":false,"is_refusal":true,"info_gaps":["missing fact"]}',
+    ])
+    orch = DeepThinkingOrchestrator(
+        retrieval_orchestrator=MockRetrieval(_outcome([_chunk("c1")])),
+        reranker=NoopReranker(),
+        llm_adapter=llm,
+        dt_config=DeepThinkingConfig(
+            max_rounds=1,
+            max_sub_queries=2,
+            wide_top_k=5,
+            json_max_retries=1,
+            verify_enabled=True,
+            max_verify_rounds=1,
+        ),
+    )
+    result = await orch.run("papers", "Question", answer_language="en")
+    assert result.answer == "Insufficient evidence to answer [1]."
+    assert llm.calls == 4
+    assert len(result.evidence_trace["verify_rounds"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_sea_search_in_doc_runs_scoped_even_without_corpus_queries():
+    """P45 Phase 3：SEA 仅给 search_in_doc（next_sub_queries 为空）时触发单文档定向检索。"""
+    calls: list[tuple[str, str | None, str | None]] = []
+
+    class _ScopedRetrieval:
+        async def prefetch_query_embeddings(self, queries):
+            return None
+
+        async def retrieve_with_outcome(self, collection, query, top_k, scope=None):
+            st = scope.scope_type if scope else None
+            sk = scope.scope_key if scope else None
+            calls.append((query, st, sk))
+            if st == "document" and sk == "docA":
+                return _outcome([_doc_chunk("docA_detail", "docA")])
+            return _outcome([_doc_chunk("c1", "docA"), _doc_chunk("c2", "docB")])
+
+        async def document_labels(self, doc_ids):
+            return {"docA": "Target Paper", "docB": "Other Paper"}
+
+    sea_doc_only = (
+        '{"coverage":[],"satisfied_ids":[],"gaps":["exact metric"],'
+        '"conflicting_chunk_ids":[],"sufficient":false,"next_sub_queries":[],'
+        '"actions":[{"kind":"search_in_doc","source_id":"c1","query":"Table 3 accuracy",'
+        '"reason":"missing metric"}]}'
+    )
+    llm = ScriptedLLM([
+        PLAN_1ITEM,
+        sea_doc_only,
+        SEA_SUFFICIENT,
+        "Found 94.2% in Table 3 [1].",
+        VERIFY_OK,
+    ])
+    orch = DeepThinkingOrchestrator(
+        retrieval_orchestrator=_ScopedRetrieval(),
+        reranker=NoopReranker(),
+        llm_adapter=llm,
+        dt_config=DeepThinkingConfig(
+            max_rounds=3,
+            max_sub_queries=2,
+            wide_top_k=5,
+            deep_keep=4,
+            max_final_evidence=2,
+            verify_enabled=True,
+            json_max_retries=1,
+        ),
+    )
+    res = await orch.run("papers", "What is the Table 3 accuracy?", answer_language="en")
+    assert res.answer == "Found 94.2% in Table 3 [1]."
+    assert ("Table 3 accuracy", "document", "docA") in calls
+    assert "docA_detail" in {c.chunk_id for c in res.evidence}
+
+
+@pytest.mark.asyncio
+async def test_verify_matched_gap_triggers_scoped_doc_search_and_ignores_survey_gap():
+    """P45 Phase 3：VERIFY 缺口标题匹配文档时并跑 SCOPE_DOCUMENT，综述缺口不锁定文档。"""
+    calls: list[tuple[str, str | None, str | None]] = []
+
+    class _VerifyScopedRetrieval:
+        async def prefetch_query_embeddings(self, queries):
+            return None
+
+        async def retrieve_with_outcome(self, collection, query, top_k, scope=None):
+            st = scope.scope_type if scope else None
+            sk = scope.scope_key if scope else None
+            calls.append((query, st, sk))
+            if st == "document" and sk == "docNBA":
+                return _outcome([_doc_chunk("nba_seed", "docNBA")])
+            return _outcome([_doc_chunk("c_nba", "docNBA"), _doc_chunk("c_other", "docOther")])
+
+        async def document_labels(self, doc_ids):
+            return {"docNBA": "2019-20 NBA season (Wikipedia)", "docOther": "Basketball rules"}
+
+    llm_matched = ScriptedLLM([
+        PLAN_1ITEM,
+        SEA_SUFFICIENT,
+        "Cannot determine top seed [1].",
+        '{"supported":true,"complete":false,"is_refusal":true,'
+        '"info_gaps":["2019-20 NBA season Western Conference top seed"]}',
+        "The Los Angeles Lakers were the top seed [1].",
+        VERIFY_OK,
+    ])
+    orch1 = DeepThinkingOrchestrator(
+        retrieval_orchestrator=_VerifyScopedRetrieval(),
+        reranker=NoopReranker(),
+        llm_adapter=llm_matched,
+        dt_config=DeepThinkingConfig(
+            max_rounds=1, max_sub_queries=2, wide_top_k=5, deep_keep=4,
+            max_final_evidence=2, verify_enabled=True, max_verify_rounds=1, json_max_retries=1,
+        ),
+    )
+    res1 = await orch1.run("papers", "NBA top seed", answer_language="en")
+    assert res1.answer == "The Los Angeles Lakers were the top seed [1]."
+    assert any(st == "document" and sk == "docNBA" for _q, st, sk in calls)
+
+    calls.clear()
+    llm_survey = ScriptedLLM([
+        PLAN_1ITEM,
+        SEA_SUFFICIENT,
+        "Partial survey [1].",
+        '{"supported":false,"complete":false,"is_refusal":false,'
+        '"info_gaps":["Compare all multi-agent planning benchmarks across papers"]}',
+        "Complete survey [1].",
+        VERIFY_OK,
+    ])
+    orch2 = DeepThinkingOrchestrator(
+        retrieval_orchestrator=_VerifyScopedRetrieval(),
+        reranker=NoopReranker(),
+        llm_adapter=llm_survey,
+        dt_config=DeepThinkingConfig(
+            max_rounds=1, max_sub_queries=2, wide_top_k=5, deep_keep=4,
+            max_final_evidence=2, verify_enabled=True, max_verify_rounds=1, json_max_retries=1,
+        ),
+    )
+    await orch2.run("papers", "Survey planning benchmarks", answer_language="en")
+    assert all(st != "document" for _q, st, _sk in calls)

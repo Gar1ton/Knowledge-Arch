@@ -786,3 +786,96 @@ async def test_dense_subtree_scope_reaches_child_collection_documents(sqlite_sto
     assert vectors.calls[0]["collection"] == ""
     assert vectors.calls[0]["allowed_doc_ids"] == frozenset({"doc-c"})
     assert [c.chunk_id for c in result.chunks] == ["doc-c:0"]
+
+
+async def _single_doc_per_collection(store, collections: list[str]) -> None:
+    for col in collections:
+        doc_id = f"doc-{col}"
+        await store.add_document(
+            SourceDocument(doc_id, doc_id, f"{doc_id}.pdf", "application/pdf", 1, doc_id, col)
+        )
+        await store.replace_chunks(
+            doc_id, [DocumentChunk(f"{doc_id}:0", doc_id, 0, "no lexical token", f"h-{doc_id}")]
+        )
+
+
+@pytest.mark.asyncio
+async def test_dense_skips_collection_filter_when_the_collection_is_the_whole_library(
+    sqlite_store,
+):
+    """库里只有这一个集合：按集合过滤不排除任何行，向量检索不带过滤（结果相同，省逐行求值）。"""
+    await _single_doc_per_collection(sqlite_store, ["papers"])
+    vectors = RecordingVectorStore([("doc-papers:0", 0.9)])
+
+    result = await _dense_orchestrator(sqlite_store, vectors).retrieve_with_outcome(
+        "papers", "semantic only", top_k=3
+    )
+
+    assert vectors.calls[0]["collection"] == ""
+    assert [c.chunk_id for c in result.chunks] == ["doc-papers:0"]
+
+
+@pytest.mark.asyncio
+async def test_dense_keeps_collection_filter_when_other_collections_exist(sqlite_store):
+    await _single_doc_per_collection(sqlite_store, ["papers", "default"])
+    vectors = RecordingVectorStore([("doc-papers:0", 0.9)])
+
+    await _dense_orchestrator(sqlite_store, vectors).retrieve_with_outcome(
+        "papers", "semantic only", top_k=3
+    )
+
+    assert vectors.calls[0]["collection"] == "papers"
+
+
+class CountingEmbeddingProvider:
+    def __init__(self, fail_batch: bool = False) -> None:
+        self.single: list[str] = []
+        self.batches: list[list[str]] = []
+        self.fail_batch = fail_batch
+
+    async def embed_query(self, text: str) -> list[float]:
+        self.single.append(text)
+        return [float(len(text)), 0.0, 0.0, 0.0]
+
+    async def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        self.batches.append(list(texts))
+        if self.fail_batch:
+            raise RuntimeError("batch down")
+        return [[float(len(t)), 0.0, 0.0, 0.0] for t in texts]
+
+
+class VectorRecordingStore(RecordingVectorStore):
+    async def search(self, collection, query_vector, top_k, filter_metadata=None, **kwargs):
+        self.calls.append({"vector": list(query_vector)})
+        return self.results[:top_k]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fail_batch", [False, True])
+async def test_round_queries_are_embedded_in_one_request(sqlite_store, fail_batch):
+    """同一轮的查询先一次请求算向量，各检索从会话缓存取；批量失败时各查询照旧自己算。"""
+    from kacore.pipelines.evidence_session import EvidenceSession, current_evidence_session
+
+    await _single_doc_per_collection(sqlite_store, ["papers"])
+    embedder = CountingEmbeddingProvider(fail_batch=fail_batch)
+    vectors = VectorRecordingStore([("doc-papers:0", 0.9)])
+    orchestrator = RetrievalOrchestrator(
+        source_store=sqlite_store,
+        config=Config({"vector_db": {"backend": "milvus"}}),
+        vector_store=vectors,  # type: ignore[arg-type]
+        embedding_provider=embedder,  # type: ignore[arg-type]
+        index_compatibility=CompatibleIndex(),  # type: ignore[arg-type]
+        embedding_fingerprint="fp",
+    )
+    queries = ["a", "bb", "a", "ccc"]
+    token = current_evidence_session.set(EvidenceSession())
+    try:
+        await orchestrator.prefetch_query_embeddings(queries)
+        for q in dict.fromkeys(queries):
+            await orchestrator.retrieve_with_outcome("papers", q, top_k=3)
+    finally:
+        current_evidence_session.reset(token)
+
+    assert embedder.batches == [["a", "bb", "ccc"]]
+    assert embedder.single == (["a", "bb", "ccc"] if fail_batch else [])
+    assert [c["vector"][0] for c in vectors.calls] == [1.0, 2.0, 3.0]

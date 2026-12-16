@@ -7,12 +7,15 @@
 
 from __future__ import annotations
 
+from ka_server.allocator import release_idle_memory_promptly
 from ka_server.bytecode_cache import redirect_bytecode_cache
 
 # 必须早于任何依赖导入：之后的每次 import 才会把字节码写进用户缓存目录。
 redirect_bytecode_cache()
+# 同理须早于 pyarrow 加载：mimalloc 只在加载时读环境变量（见 allocator.py）。
+release_idle_memory_promptly()
 
 APP_NAME = "Knowledge Arch"
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.1.0"
 
 __all__ = ["APP_NAME", "APP_VERSION"]

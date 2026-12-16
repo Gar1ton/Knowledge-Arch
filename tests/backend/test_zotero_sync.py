@@ -21,8 +21,8 @@ from kacore.pipelines.zotero_sync_pipeline import ZoteroSyncPipeline
 from kacore.repository.source_store.memory import InMemorySourceDocumentStore
 from kacore.zotero_sync_job import ZoteroSyncJob
 
-_pdf_available = importlib.util.find_spec("pymupdf4llm") is not None
-pytestmark = pytest.mark.skipif(not _pdf_available, reason="pymupdf4llm not installed")
+_pdf_available = importlib.util.find_spec("pymupdf") is not None
+pytestmark = pytest.mark.skipif(not _pdf_available, reason="pymupdf not installed")
 
 LIB = "1"
 ITEM = "ITEMAAAA"

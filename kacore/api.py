@@ -18,7 +18,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 # 问答链路的异常定义在 answer_errors（P34 移出）；这里再导出，web 层与测试照旧从 kacore.api 导入。
 from kacore.answer_errors import (  # noqa: F401
@@ -68,6 +68,7 @@ from kacore.ingest_job import (
     INGEST_SUCCESS,
     IngestJob,
 )
+from kacore.managers.document_biblio import document_biblio
 from kacore.milvus_build import (
     MILVUS_BUILD_ERROR,
     MILVUS_BUILD_PARTIAL,
@@ -121,6 +122,7 @@ logger = logging.getLogger("KnowledgeRepositoryApi")
 
 # 旧版删除集合时收容孤儿文档的系统集合；现在孤儿文档进默认集合，启动时把它并回默认集合。
 SYSTEM_COLLECTION_UNCATEGORIZED = "_uncategorized"
+_T = TypeVar("_T")
 MILVUS_INDEX_MAX_ATTEMPTS = 3
 MILVUS_INDEX_RETRY_DELAYS = (0.5, 1.5)
 ZOTERO_SERVER_KEY_SECRET = "zotero.server_api_key"
@@ -309,6 +311,13 @@ def _console_scope_state_dict(state: ConsoleScopeState) -> dict[str, Any]:
     }
 
 
+def _map_doc_collections(store: Any, chunks: list[DocumentChunk], collection: str) -> None:
+    """写向量前登记这些分块所属文档的集合（向量库按集合过滤检索时用）。"""
+    if hasattr(store, "set_doc_collection_mapping"):
+        for doc_id in sorted({chunk.doc_id for chunk in chunks}):
+            store.set_doc_collection_mapping(doc_id, collection)
+
+
 def _assert_doc_writable(doc: SourceDocument) -> None:
     """service 层只读强制：Zotero 同步来源禁止用户侧修改/删除（review #7）。"""
     if doc.read_only or doc.origin is DocumentOrigin.ZOTERO:
@@ -318,7 +327,7 @@ def _assert_doc_writable(doc: SourceDocument) -> None:
         )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
 
     from kacore.adapters.llm import LLMAdapter
     from kacore.ask_progress import ProgressStore
@@ -388,7 +397,7 @@ def _extract_raw_doc_text(doc: SourceDocument) -> str | None:
     """读取制品包内的干净 Markdown（clean.md），供 LightRAG 使用（避免双重切块）。
 
     与 Milvus 路径（预切 chunk）完全分离：LightRAG 拿到连续的 clean.md 文本后由其内部切块器
-    决定粒度，且 clean.md 已由 PyMuPDF4LLM 清洗（无可见页码/页眉页脚噪声），实体边界更干净。
+    决定粒度，且 clean.md 已由 PyMuPDF 抽取并清洗（无可见页码/页眉页脚噪声），实体边界更干净。
 
     降级策略：制品包缺 markdown_rel_path / clean.md 不存在 → 返回 None，
     由调用方回退到 chunk 拼接路径。不再回退 fitz 手写抽取。
@@ -977,13 +986,14 @@ class KnowledgeRepositoryApi(
         """取单个文档；不存在返回 None。"""
         return await self._source_store.get_document(doc_id)
 
-    @serialized_processing
     async def list_document_chunks(self, doc_id: str) -> list[DocumentChunk]:
-        """列出单个文档的本地文本分块，供管理端展示摘要统计。"""
-        chunks = await self._source_store.list_chunks(doc_id)
-        return await self._ensure_document_chunks_current(doc_id, chunks)
+        """列出单个文档的本地文本分块，供管理端展示摘要统计。
 
-    @serialized_processing
+        只读、不取处理锁（P38）：导入或重建持锁期间照常可读。旧分块不在读时重切——
+        启动时 `mark_stale_processing_documents_needs_reindex` 已把它们排进重建，重建时重切。
+        """
+        return await self._source_store.list_chunks(doc_id)
+
     async def get_document_markdown_content(self, doc_id: str) -> str | None:
         """读取文档制品包中的 clean.md；文档不存在返回 None。"""
         doc = await self._source_store.get_document(doc_id)
@@ -997,7 +1007,6 @@ class KnowledgeRepositoryApi(
             raise FileNotFoundError(f"Markdown artifact not found for {doc_id}: {rel_path}")
         return await asyncio.to_thread(artifact_path.read_text, encoding="utf-8")
 
-    @serialized_processing
     async def get_document_footnotes(self, doc_id: str) -> list[dict[str, Any]] | None:
         """显式读取所有脚注（含无正文页面）；不触发重建，找不到文档返回 None。"""
         from dataclasses import asdict
@@ -1015,7 +1024,6 @@ class KnowledgeRepositoryApi(
         _, notes = await asyncio.to_thread(load_provenance, path.parent)
         return [asdict(note) for note in notes]
 
-    @serialized_processing
     async def _load_fulltext_document(self, doc_id: str) -> tuple[SourceDocument, str]:
         """读出文档实体与整篇 clean.md；任一环节缺失统一转成可分类的领域异常。
 
@@ -1066,7 +1074,6 @@ class KnowledgeRepositoryApi(
             estimated_tokens=_est_context_tokens(content[:requested_chars]),
         )
 
-    @serialized_processing
     async def get_document_markdown_page(
         self,
         doc_id: str,
@@ -1252,52 +1259,9 @@ class KnowledgeRepositoryApi(
                 return candidate
         return None
 
-    async def get_zotero_item_meta(self, library_id: str, item_key: str) -> dict[str, Any] | None:
-        """返回某 Zotero 条目的归一化引用字段（供文档界面一等展示）。"""
-        if not library_id or not item_key:
-            return None
-        item = await self._source_store.get_zotero_item(library_id, item_key)
-        if item is None:
-            return None
-        return {
-            "item_type": item.item_type,
-            "creators": item.creators,
-            "year": item.year,
-            "venue": item.venue,
-            "doi": item.doi,
-            "url": item.url,
-            "abstract": item.abstract,
-        }
-
-    async def document_biblio_meta(self, doc: SourceDocument) -> dict[str, Any]:
-        """文档的书目字段（标题以外）：文档列表与回答引用用同一份。见 `_document_biblio_meta`。"""
-        return await self._document_biblio_meta(doc)
-
-    async def _document_biblio_meta(self, doc: SourceDocument | None) -> dict[str, Any]:
-        """取文档的归一化书目字段；Zotero 与本地文档同构。
-
-        Zotero 走 `zotero_items` 镜像表，本地文档走 `local_meta`——`update_document_meta` 的写入
-        白名单与 `get_zotero_item_meta` 的返回字段同名，二者可直接互换（`web/server.py` 的
-        `_document_dict` 早已按此假设把两者都塞进同一个 `zotero_meta` 键）。
-
-        Zotero 文档的 `creators`/`year` 为空时，回退读 `doc.local_meta`——那是同步管线用
-        `kacore.managers.ingest_manager.resolve_filename_biblio_hint()` 从文件名（如
-        `Author (Year) - Title.pdf`）确定性提取的猜测（典型来源：无 parent item 的独立附件，
-        Zotero 本身在 schema 上就没有 creators 字段）。Zotero 权威数据永远优先，hint 只补空；
-        两者都缺失才真正返回空 dict，由 Harvard 渲染层降级为 `Anon.` / `n.d.`——不是在这里编造。
-        """
-        if doc is None:
-            return {}
-        if doc.origin is DocumentOrigin.ZOTERO:
-            meta = await self.get_zotero_item_meta(doc.library_id, doc.zotero_item_key)
-            merged = dict(meta) if meta else {}
-            hint = doc.local_meta or {}
-            if not merged.get("creators") and hint.get("creators"):
-                merged["creators"] = hint["creators"]
-            if not merged.get("year") and hint.get("year"):
-                merged["year"] = hint["year"]
-            return merged
-        return dict(doc.local_meta or {})
+    async def document_biblio_meta(self, doc: SourceDocument | None) -> dict[str, Any]:
+        """文档的书目字段（标题以外）：文档列表与回答引用用同一份。见 `document_biblio`。"""
+        return await document_biblio(self._source_store, doc)
 
     async def _build_document_source_entry(
         self,
@@ -1317,7 +1281,7 @@ class KnowledgeRepositoryApi(
         """
         if doc_id not in doc_cache:
             doc_cache[doc_id] = await self.get_document(doc_id)
-            meta_cache[doc_id] = await self._document_biblio_meta(doc_cache[doc_id])
+            meta_cache[doc_id] = await self.document_biblio_meta(doc_cache[doc_id])
         doc = doc_cache[doc_id]
         biblio = meta_cache.get(doc_id) or {}
         creators = biblio.get("creators") or []
@@ -1377,15 +1341,13 @@ class KnowledgeRepositoryApi(
     async def count_document_chunks(self, doc_id: str) -> int:
         """文档当前落盘的分块数；只读、不取处理锁、不触发旧分块重切（供文档列表）。
 
-        列表若走 `list_document_chunks`（持 `serialized_processing`），向量重建或同步摄入持锁期间
-        整个列表请求会排队到前端超时；旧分块的重切留到打开文档或重建清洗时再做。
+        旧分块的重切只在重建清洗时做（读操作一律不取处理锁，见 P38）。
         """
         return len(await self._source_store.list_chunks(doc_id))
 
     async def get_lightrag_index_status(self, doc_id: str) -> dict[str, str] | None:
         return await self._source_store.get_lightrag_index_status(doc_id)
 
-    @serialized_processing
     async def register_document(
         self,
         *,
@@ -1400,6 +1362,8 @@ class KnowledgeRepositoryApi(
         """登记一个原件（生成 doc_id），返回 doc_id。
 
         预览级登记：仅写入源库元数据。v0.3.0 起本操作委派 ingest_manager（含 PyMuPDF 抽取/分块）。
+        不整体持处理锁（P38）：解析在锁外、子进程里进行，多篇上传可同时解析；
+        `ingest()` 写库与下面的建索引各自取锁。
         """
         auto_index = True
         if self._config:
@@ -1458,43 +1422,8 @@ class KnowledgeRepositoryApi(
                 msg="Document parsed; updating the search index",
                 metadata={"doc_id": doc_id},
             )
-            # 同步写入 Milvus 向量库（仅在 auto_index_enabled=True 时执行）
-            if auto_index and self._config and self._milvus_index_is_compatible():
-                vdb = self._config.get_vector_db_config()
-                if vdb.backend == "milvus" and self._vector_store and self._embedding_provider:
-                    try:
-                        await self._index_document_chunks_with_retry(
-                            doc_id, collection, context="auto upload"
-                        )
-                        await self._clear_document_needs_reindex(doc_id)
-                    except Exception as exc:
-                        logger.error(
-                            "Milvus indexing failed after retries for %s: %s",
-                            doc_id,
-                            exc,
-                            exc_info=True,
-                        )
-                        await self._mark_document_needs_reindex(doc_id)
-                        self._runtime_events.emit(
-                            category="ingest",
-                            operation="document_ingest",
-                            status="error",
-                            level="ERROR",
-                            msg="Document ingested, but automatic Milvus indexing failed",
-                            metadata={
-                                "operation_id": job.job_id,
-                                "doc_id": doc_id,
-                                "phase": INGEST_STAGE_INDEXING,
-                                "error": str(exc),
-                            },
-                        )
-            elif not auto_index or (
-                self._config
-                and self._config.get_vector_db_config().backend == "milvus"
-                and not self._milvus_index_is_compatible()
-            ):
-                await self._mark_document_needs_reindex(doc_id)
-            await self._mark_lightrag_pending(doc_id, collection)
+            # 同步写入 Milvus 向量库（仅在 auto_index_enabled=True 时执行；嵌入计算在锁外完成）
+            await self._index_uploaded_document(job, doc_id, collection, auto_index)
             job.finish(INGEST_SUCCESS)
             self._runtime_events.finish(
                 operation_id=job.job_id,
@@ -1505,7 +1434,107 @@ class KnowledgeRepositoryApi(
             )
             logger.info("Document ingest done: doc_id=%s title=%r", doc_id, title)
             return doc_id
+        return await self._register_document_without_ingest(
+            title=title, file_path=file_path, content_type=content_type,
+            size_bytes=size_bytes, content_hash=content_hash, collection=collection, tags=tags,
+        )
 
+    async def _index_uploaded_document(
+        self, job: IngestJob, doc_id: str, collection: str, auto_index: bool
+    ) -> None:
+        """上传后的建索引与标记：先在锁外计算嵌入向量，再拿处理锁写向量库与更新状态（P38）。"""
+        if auto_index and self._config and self._milvus_index_is_compatible():
+            vdb = self._config.get_vector_db_config()
+            if vdb.backend == "milvus" and self._vector_store and self._embedding_provider:
+                try:
+                    chunks = await self._source_store.list_chunks(doc_id)
+                    embeddings = (
+                        await self._embed_chunks_with_retry(
+                            chunks, context=f"auto upload: doc={doc_id}"
+                        )
+                        if chunks
+                        else []
+                    )
+                    async with self._processing_lock:
+                        committed = await self._commit_uploaded_document_vectors(
+                            doc_id, chunks, embeddings, collection
+                        )
+                        if committed:
+                            await self._mark_lightrag_pending(doc_id, collection)
+                except Exception as exc:
+                    logger.error(
+                        "Milvus indexing failed after retries for %s: %s",
+                        doc_id,
+                        exc,
+                        exc_info=True,
+                    )
+                    async with self._processing_lock:
+                        if await self._source_store.get_document(doc_id) is not None:
+                            await self._mark_document_needs_reindex(doc_id)
+                            await self._mark_lightrag_pending(doc_id, collection)
+                    self._runtime_events.emit(
+                        category="ingest",
+                        operation="document_ingest",
+                        status="error",
+                        level="ERROR",
+                        msg="Document ingested, but automatic Milvus indexing failed",
+                        metadata={
+                            "operation_id": job.job_id,
+                            "doc_id": doc_id,
+                            "phase": INGEST_STAGE_INDEXING,
+                            "error": str(exc),
+                        },
+                    )
+                return
+        async with self._processing_lock:
+            if not auto_index or (
+                self._config
+                and self._config.get_vector_db_config().backend == "milvus"
+                and not self._milvus_index_is_compatible()
+            ):
+                await self._mark_document_needs_reindex(doc_id)
+            await self._mark_lightrag_pending(doc_id, collection)
+
+    async def _commit_uploaded_document_vectors(
+        self,
+        doc_id: str,
+        chunks: list[DocumentChunk],
+        embeddings: list[list[float]],
+        collection: str,
+    ) -> bool:
+        """拿锁校验文档与分块未在计算向量期间变更后写入向量库（调用方持处理锁）。"""
+        if await self._source_store.get_document(doc_id) is None:
+            return False
+        current_chunks = await self._source_store.list_chunks(doc_id)
+        if [c.chunk_id for c in current_chunks] != [c.chunk_id for c in chunks]:
+            return True
+        if not chunks:
+            if self._vector_store is not None:
+                await self._vector_store.retain_document_chunks(doc_id, frozenset())
+        else:
+            await self._upsert_vectors_with_retry(
+                chunks, embeddings, collection=collection, context=f"auto upload: doc={doc_id}"
+            )
+            if self._vector_store is not None:
+                await self._vector_store.retain_document_chunks(
+                    doc_id, frozenset(c.chunk_id for c in chunks)
+                )
+        await self._clear_document_needs_reindex(doc_id)
+        return True
+
+    @serialized_processing
+    async def _register_document_without_ingest(
+        self,
+        *,
+        title: str,
+        file_path: str,
+        content_type: str,
+        size_bytes: int,
+        content_hash: str,
+        collection: str,
+        tags: list[str] | None,
+    ) -> str:
+        """没有 ingest_manager 时（测试 / 极简装配）只登记元数据。"""
         doc_id = uuid.uuid4().hex
         await self._source_store.add_document(
             SourceDocument(
@@ -1609,7 +1638,12 @@ class KnowledgeRepositoryApi(
                 cleaned["creators"] = []
         if "year" in cleaned:
             cleaned["year"] = str(cleaned["year"] or "").strip()
-        doc.local_meta = cleaned
+        # 只换书目字段，处理状态（processing_version、图数量、扫描页……）原样保留：整个替换掉会让
+        # 改过书目的文档在下次启动时被当成旧版本重新处理（P40）。
+        doc.local_meta = {
+            **{k: v for k, v in (doc.local_meta or {}).items() if k not in allowed},
+            **cleaned,
+        }
         if "title" in cleaned and cleaned["title"]:
             doc.title = str(cleaned["title"])
         doc.updated_at = _now()
@@ -1860,17 +1894,14 @@ class KnowledgeRepositoryApi(
             "full_text_used": False,
         }
 
-    @serialized_processing
     async def get_chunk_context(
         self, doc_id: str, chunk_id: str, window: int = 2
     ) -> dict:
         """返回指定 chunk 及其前后 window 个相邻 chunk（按 ordinal 排序）。
 
-        与 `list_document_chunks()` 保持一致：读到旧 schema 的 chunk 时自动重切一次并
-        持久化（`chunk_needs_rebuild` 判据 + `replace_chunks` 落盘），此后同一文档的
-        chunks 已是新 schema，后续调用不会重复重切。
+        与 `list_document_chunks()` 一致：只读、不取处理锁、不在读时重切旧分块（P38）。
         """
-        all_chunks = await self._ensure_document_chunks_current(doc_id)
+        all_chunks = await self._source_store.list_chunks(doc_id)
         all_chunks.sort(key=lambda c: c.ordinal)
         matched_idx = next(
             (i for i, c in enumerate(all_chunks) if c.chunk_id == chunk_id), None
@@ -4456,24 +4487,13 @@ class KnowledgeRepositoryApi(
         )
         return count
 
-    async def _upsert_milvus_chunks_with_retry(
-        self, chunks: list[DocumentChunk], *, collection: str, context: str
-    ) -> int:
-        if not self._vector_store or not self._embedding_provider:
-            raise RuntimeError("VectorStore or EmbeddingProvider is not configured.")
-
-        doc_ids = sorted({chunk.doc_id for chunk in chunks})
-        if hasattr(self._vector_store, "set_doc_collection_mapping"):
-            for doc_id in doc_ids:
-                self._vector_store.set_doc_collection_mapping(doc_id, collection)
-
+    async def _run_milvus_op_with_retry(
+        self, op: Callable[[], Awaitable[_T]], *, context: str
+    ) -> _T:
         last_exc: Exception | None = None
         for attempt in range(1, MILVUS_INDEX_MAX_ATTEMPTS + 1):
             try:
-                embeddings = await self._embedding_provider.embed_documents(
-                    [chunk.text for chunk in chunks]
-                )
-                await self._vector_store.upsert_chunks(chunks, embeddings)
+                result = await op()
                 if attempt > 1:
                     logger.info(
                         "Milvus indexing retry succeeded on attempt %d/%d: %s",
@@ -4481,7 +4501,7 @@ class KnowledgeRepositoryApi(
                         MILVUS_INDEX_MAX_ATTEMPTS,
                         context,
                     )
-                return len(chunks)
+                return result
             except Exception as exc:
                 last_exc = exc
                 if attempt >= MILVUS_INDEX_MAX_ATTEMPTS:
@@ -4500,6 +4520,53 @@ class KnowledgeRepositoryApi(
                 await asyncio.sleep(delay)
 
         raise RuntimeError(f"Milvus indexing failed after retries ({context}): {last_exc}")
+
+    async def _embed_chunks_with_retry(
+        self, chunks: list[DocumentChunk], *, context: str
+    ) -> list[list[float]]:
+        if not self._embedding_provider:
+            raise RuntimeError("EmbeddingProvider is not configured.")
+        provider = self._embedding_provider
+        texts = [chunk.text for chunk in chunks]
+        return await self._run_milvus_op_with_retry(
+            lambda: provider.embed_documents(texts),
+            context=context,
+        )
+
+    async def _upsert_vectors_with_retry(
+        self,
+        chunks: list[DocumentChunk],
+        embeddings: list[list[float]],
+        *,
+        collection: str,
+        context: str,
+    ) -> int:
+        if not self._vector_store:
+            raise RuntimeError("VectorStore is not configured.")
+        store = self._vector_store
+        _map_doc_collections(store, chunks, collection)
+
+        async def _write() -> int:
+            await store.upsert_chunks(chunks, embeddings)
+            return len(chunks)
+
+        return await self._run_milvus_op_with_retry(_write, context=context)
+
+    async def _upsert_milvus_chunks_with_retry(
+        self, chunks: list[DocumentChunk], *, collection: str, context: str
+    ) -> int:
+        if not self._vector_store or not self._embedding_provider:
+            raise RuntimeError("VectorStore or EmbeddingProvider is not configured.")
+        store = self._vector_store
+        provider = self._embedding_provider
+        _map_doc_collections(store, chunks, collection)
+
+        async def _embed_and_upsert() -> int:
+            embeddings = await provider.embed_documents([chunk.text for chunk in chunks])
+            await store.upsert_chunks(chunks, embeddings)
+            return len(chunks)
+
+        return await self._run_milvus_op_with_retry(_embed_and_upsert, context=context)
 
     async def _mark_lightrag_pending(self, doc_id: str, collection: str) -> None:
         await self._source_store.set_lightrag_index_status(doc_id, collection, "pending")

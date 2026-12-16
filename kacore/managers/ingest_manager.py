@@ -1,4 +1,4 @@
-"""本地文档摄入管理器（制品包模型 + PyMuPDF4LLM 清洗内核）。
+"""本地文档摄入管理器（制品包模型 + PyMuPDF 抽取清洗内核）。
 
 职责：把一个 PDF/文本原件转为「制品包」——在 `data_dir/library/<document_id>/` 下集中存放
 original.pdf / clean.md（无可见页码）/ pages.json（页→字符偏移）/ meta.json（归一化 + 原始元数据），
@@ -15,10 +15,11 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
+import os
 import secrets
 import shutil
-import warnings
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -52,16 +53,20 @@ from kacore.managers.chunking import (
     build_structural_chunk_spans,
     normalize_anchor_label,
 )
-from kacore.managers.figure_detection import detect_figures_in_file
+from kacore.managers.extraction_pool import run_in_subprocess, worker_count
+from kacore.managers.figure_detection import collect_logo_digests, detect_figures_in_file
 from kacore.managers.markdown_extractor import (
     MarkdownArtifact,
     PageSpan,
+    build_pdf_artifact,
     build_single_page_artifact,
     clean_raw_pages,
     extract_pdf_markdown,
+    extract_pdf_raw_pages,
     join_cleaned_markdown_pages,
     post_clean_markdown_pages,
 )
+from kacore.managers.pdf_dict_extractor import compute_pdf_header_map
 from kacore.utils.processing_lock import (
     ProcessingLock,
     complete_thread_call,
@@ -107,6 +112,25 @@ def _is_pdf_file(path: Path) -> bool:
         return False
 
 
+_logger = logging.getLogger("IngestManager")
+
+
+def _write_text_atomic(path: Path, text: str) -> None:
+    """先写临时文件再整体替换：读操作不取处理锁（P38），不能让它读到写了一半的制品。"""
+    temporary = path.with_name(f"{path.name}.tmp")
+    temporary.write_text(text, encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def _write_pages_json(path: Path, artifact: MarkdownArtifact) -> None:
+    """把每页在 clean.md 里的字符区间原子写进 pages.json。"""
+    payload = [
+        {"page": s.page, "markdown_start_char": s.start, "markdown_end_char": s.end}
+        for s in artifact.page_spans
+    ]
+    _write_text_atomic(path, json.dumps(payload, ensure_ascii=False, indent=2))
+
+
 def _artifact_meta(artifact: MarkdownArtifact) -> dict[str, Any]:
     """随文档处理写进 local_meta 的找图摘要（界面提示「N 页没有文字层」用）。"""
     return {
@@ -132,7 +156,7 @@ def resolve_filename_biblio_hint(filename: str) -> tuple[str | None, dict[str, A
     供本地上传与 Zotero 同步共用（两者都可能拿不到权威书目元数据，参见
     `kacore.domain.filename_biblio` 的 docstring）。`biblio_hint` 与
     `KnowledgeRepositoryApi.update_document_meta` 白名单同名（`creators`/`year`），
-    落进 `SourceDocument.local_meta` 后由 `_document_biblio_meta()` 按「权威数据优先，
+    落进 `SourceDocument.local_meta` 后由 `document_biblio()` 按「权威数据优先，
     此 hint 只补空」的规则合并，绝不覆盖真实书目数据。
     """
     parsed = parse_filename_biblio(filename)
@@ -140,6 +164,91 @@ def resolve_filename_biblio_hint(filename: str) -> tuple[str | None, dict[str, A
         return None, None
     hint: dict[str, Any] = {"creators": list(parsed.authors), "year": parsed.year}
     return parsed.title, hint
+
+
+# 至少这么多页才在子进程池里按页切段并行；短文档一次子进程完成，不额外起进程。
+SHARD_MIN_PAGES = 24
+SHARD_TARGET_PAGES = 12
+
+
+@dataclass
+class _PdfShardPlan:
+    """长 PDF 的轻量全局侦察结果（跨页 logo 哈希 + 标题字号表），供分片子进程共享。"""
+
+    page_count: int
+    logos: set[bytes]
+    hdr_info: Any
+
+
+def _detect_figures_safely(
+    path: Path,
+    doc_id: str,
+    *,
+    pages: list[int] | None = None,
+    logos: set[bytes] | None = None,
+) -> FigureScan | None:
+    try:
+        return detect_figures_in_file(str(path), doc_id, pages=pages, logos=logos)
+    except Exception as exc:
+        _logger.warning("Figure detection failed for %s: %s", doc_id or path.name, exc)
+        return None
+
+
+def extract_artifact(path: Path, doc_id: str = "") -> MarkdownArtifact:
+    """PDF → PyMuPDF 抽取清洗 + 本地找图；其余按 UTF-8 文本 → 单页纯文本制品。
+
+    模块级纯函数：在解析子进程里运行（参数与返回值可 pickle）。
+    是不是 PDF 只看原件内容（`_is_pdf_file`）：原件统一存为 `original.pdf`，
+    按后缀或声明的 content_type 判断会把 .md / .txt 送进 PDF 抽取器（中文正文全丢）。
+    """
+    if not _is_pdf_file(path):
+        return build_single_page_artifact(path.read_text(encoding="utf-8", errors="replace"))
+    # 先找图：图内文字的位置要在抽正文前遮掉（L2），找图失败则照旧抽正文、没有空位。
+    scan = _detect_figures_safely(path, doc_id)
+    artifact = extract_pdf_markdown(str(path), figure_scan=scan)
+    if scan is not None:
+        artifact.figures = scan.figures
+        artifact.scanned_pages = scan.scanned_pages
+    return artifact
+
+
+def _extract_or_plan_artifact(
+    path: Path, doc_id: str, shard_min_pages: int
+) -> MarkdownArtifact | _PdfShardPlan:
+    """短文档 / 非 PDF 直接返回完整制品；长 PDF 只算一次全局 logo 与字号表后按页分片。"""
+    if shard_min_pages > 0 and _is_pdf_file(path):
+        import pymupdf
+
+        with pymupdf.open(str(path)) as doc:
+            page_count = len(doc)
+            if page_count >= shard_min_pages:
+                return _PdfShardPlan(
+                    page_count=page_count,
+                    logos=collect_logo_digests(doc),
+                    hdr_info=compute_pdf_header_map(doc),
+                )
+    return extract_artifact(path, doc_id)
+
+
+def _extract_pdf_shard(
+    path: Path,
+    doc_id: str,
+    page_indices: list[int],
+    logos: set[bytes],
+    hdr_info: Any,
+) -> tuple[list[int], list[str], dict[str, Any], list[DocumentFigure], list[int]]:
+    """在干净子进程里解析长 PDF 的一段页码（先找图、后遮罩并抽原始页 Markdown）。"""
+    scan = _detect_figures_safely(path, doc_id, pages=page_indices, logos=logos)
+    page_numbers, raw_pages, pdf_metadata = extract_pdf_raw_pages(
+        str(path), figure_scan=scan, pages=page_indices, hdr_info=hdr_info
+    )
+    return (
+        page_numbers,
+        raw_pages,
+        pdf_metadata,
+        scan.figures if scan is not None else [],
+        scan.scanned_pages if scan is not None else [],
+    )
 
 
 class IngestManager(BaseIngestManager):
@@ -161,9 +270,12 @@ class IngestManager(BaseIngestManager):
         self._library_dir = self._data_dir / "library"
         self._library_dir.mkdir(parents=True, exist_ok=True)
 
+    def set_import_concurrency(self, value: int) -> None:
+        """设置页热更新解析并行数（不重启立即生效）。"""
+        self._config.import_concurrency = max(1, int(value))
+
     # ── 公开入口：本地上传 ────────────────────────────────────────
 
-    @serialized_processing
     async def ingest(
         self,
         *,
@@ -177,6 +289,7 @@ class IngestManager(BaseIngestManager):
         """登记一个本地上传原件，返回 document_id。
 
         本地上传以 Zotero 格式镜像（LOCAL 库 + 合成 key），origin=LOCAL 可编辑。
+        先在锁外解析（子进程，多篇可同时进行），处理锁只套写库与写制品包（P38）。
         """
         self.logger.info(
             "Ingest start: title=%r collection=%r size=%d", title, collection, size_bytes
@@ -194,6 +307,38 @@ class IngestManager(BaseIngestManager):
         guessed_title, biblio_hint = resolve_filename_biblio_hint(title)
         resolved_title = guessed_title or title
 
+        artifact = await self._extract_artifact(source_path, document_id)
+        async with self._processing_lock:
+            await self._register_local_upload(
+                document_id=document_id,
+                item_key=item_key,
+                attachment_key=attachment_key,
+                title=resolved_title,
+                content_type=content_type,
+                source_path=source_path,
+                collection=collection,
+                tags=tags,
+                biblio_hint=biblio_hint,
+                artifact=artifact,
+            )
+        return document_id
+
+    async def _register_local_upload(
+        self,
+        *,
+        document_id: str,
+        item_key: str,
+        attachment_key: str,
+        title: str,
+        content_type: str,
+        source_path: Path,
+        collection: str,
+        tags: list[str] | None,
+        biblio_hint: dict[str, Any] | None,
+        artifact: MarkdownArtifact,
+    ) -> None:
+        """写 Zotero 镜像行并把已解析的制品落盘入库（调用方持处理锁）。"""
+        resolved_title = title
         # 本地上传同样写入 Zotero 镜像（origin=local），使作用域检索/同步一视同仁。
         await self._source_store.upsert_zotero_library(
             ZoteroLibrary(library_id=LOCAL_LIBRARY_ID, library_type="LOCAL", name="Local uploads")
@@ -230,8 +375,8 @@ class IngestManager(BaseIngestManager):
             collection=collection,
             tags=list(tags or []),
             biblio_hint=biblio_hint,
+            artifact=artifact,
         )
-        return document_id
 
     # ── 可复用：把一个附件原件处理为制品包 ────────────────────────
 
@@ -255,6 +400,7 @@ class IngestManager(BaseIngestManager):
         biblio_hint: dict[str, Any] | None = None,
         last_synced_at: datetime | None = None,
         link_original: bool = False,
+        artifact: MarkdownArtifact | None = None,
     ) -> SourceDocument:
         """把 src_path 处理为 document_id 的制品包并持久化（document + chunks + page_chunks）。
 
@@ -266,7 +412,7 @@ class IngestManager(BaseIngestManager):
         biblio_hint：调用方（`ingest()` / Zotero 同步管线）算好的书目猜测（形如
         `{"creators": [...], "year": "..."}`，见 `resolve_filename_biblio_hint()`），本方法
         只负责原样存进 `local_meta`，不关心它是怎么算出来的——是否采信、如何与权威数据合并，
-        由 `KnowledgeRepositoryApi._document_biblio_meta()` 决定。
+        由 `kacore.managers.document_biblio.document_biblio()` 决定。
         """
         bundle_dir = self._library_dir / document_id
         bundle_dir.mkdir(parents=True, exist_ok=True)
@@ -285,21 +431,14 @@ class IngestManager(BaseIngestManager):
             # 表现为前端 /active 轮询超时、进度弹窗忽隐忽现）。
             content_bytes, file_hash = await asyncio.to_thread(self._read_and_hash, source_pdf)
 
-            # 1) 抽取干净 Markdown + 页面字符偏移
-            artifact = await asyncio.to_thread(
-                self._extract_artifact, source_pdf, document_id
-            )
+            # 1) 抽取干净 Markdown + 页面字符偏移（上传路径已在锁外解析好，直接用）
+            if artifact is None:
+                artifact = await self._extract_artifact(source_pdf, document_id)
 
             # 2) 落盘 clean.md / pages.json / meta.json
             await complete_thread_call(save_provenance, bundle_dir, artifact)
-            (bundle_dir / _ARTIFACT_MD).write_text(artifact.clean_markdown, encoding="utf-8")
-            pages_payload = [
-                {"page": s.page, "markdown_start_char": s.start, "markdown_end_char": s.end}
-                for s in artifact.page_spans
-            ]
-            (bundle_dir / _ARTIFACT_PAGES).write_text(
-                json.dumps(pages_payload, ensure_ascii=False, indent=2), encoding="utf-8"
-            )
+            _write_text_atomic(bundle_dir / _ARTIFACT_MD, artifact.clean_markdown)
+            _write_pages_json(bundle_dir / _ARTIFACT_PAGES, artifact)
             meta_payload = {
                 "document_id": document_id,
                 "library_id": library_id,
@@ -314,8 +453,8 @@ class IngestManager(BaseIngestManager):
             }
             if meta_extra:
                 meta_payload.update(meta_extra)
-            (bundle_dir / _ARTIFACT_META).write_text(
-                json.dumps(meta_payload, ensure_ascii=False, indent=2), encoding="utf-8"
+            _write_text_atomic(
+                bundle_dir / _ARTIFACT_META, json.dumps(meta_payload, ensure_ascii=False, indent=2)
             )
 
             # 3) clean.md 上的字符区间分块（offset 不变量）+ 图块
@@ -417,16 +556,9 @@ class IngestManager(BaseIngestManager):
         doc.needs_reindex = True
         doc.local_meta = {**doc.local_meta, "processing_pending": True}
         await self._source_store.update_document(doc)
-        clean_path.write_text(artifact.clean_markdown, encoding="utf-8")
+        _write_text_atomic(clean_path, artifact.clean_markdown)
         if pages_path is not None:
-            pages_payload = [
-                {"page": s.page, "markdown_start_char": s.start, "markdown_end_char": s.end}
-                for s in artifact.page_spans
-            ]
-            pages_path.write_text(
-                json.dumps(pages_payload, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
+            _write_pages_json(pages_path, artifact)
 
         chunks = await asyncio.to_thread(
             self._chunk_artifact,
@@ -484,20 +616,14 @@ class IngestManager(BaseIngestManager):
         await self._source_store.update_document(doc)
 
         # 重新提取：原件按内容分流（真 PDF 走 PDF 抽取，名为 original.pdf 的文本副本按文本）。
-        artifact = await asyncio.to_thread(self._extract_artifact, source_pdf, doc_id)
+        artifact = await self._extract_artifact(source_pdf, doc_id)
 
         # 覆写制品包中的派生文件。
         bundle_dir = self._library_dir / doc_id
         bundle_dir.mkdir(parents=True, exist_ok=True)
         await complete_thread_call(save_provenance, bundle_dir, artifact)
-        (bundle_dir / _ARTIFACT_MD).write_text(artifact.clean_markdown, encoding="utf-8")
-        pages_payload = [
-            {"page": s.page, "markdown_start_char": s.start, "markdown_end_char": s.end}
-            for s in artifact.page_spans
-        ]
-        (bundle_dir / _ARTIFACT_PAGES).write_text(
-            json.dumps(pages_payload, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        _write_text_atomic(bundle_dir / _ARTIFACT_MD, artifact.clean_markdown)
+        _write_pages_json(bundle_dir / _ARTIFACT_PAGES, artifact)
 
         # 重新分块并替换 SQLite 中的 chunks（含图块）。
         figures = [] if recover_text else await self._merged_figures(doc_id, artifact)
@@ -689,38 +815,57 @@ class IngestManager(BaseIngestManager):
         content_bytes = path.read_bytes()
         return content_bytes, hashlib.sha256(content_bytes).hexdigest()
 
-    def _extract_artifact(self, path: Path, doc_id: str = "") -> MarkdownArtifact:
-        """PDF → PyMuPDF4LLM 清洗 + 本地找图；其余按 UTF-8 文本 → 单页纯文本制品。
+    async def _extract_artifact(self, path: Path, doc_id: str = "") -> MarkdownArtifact:
+        """在解析子进程里跑抽取；长 PDF 自动按页分片并行（P38 I4）。
 
-        是不是 PDF 只看原件内容（`_is_pdf_file`）：原件统一存为 `original.pdf`，
-        按后缀或声明的 content_type 判断会把 .md / .txt 送进 PDF 抽取器（中文正文全丢）。
+        见 `extraction_pool`：不抢事件循环的 GIL，多篇与单篇长文档都可并行解析。
         """
-        if self._config.ocr_enabled:
-            warnings.warn(
-                "OCR/LLM extraction is enabled which may incur substantial computation/API costs.",
-                UserWarning,
-                stacklevel=2,
+        configured = getattr(self._config, "import_concurrency", None)
+        workers = worker_count(configured)
+        min_pages = SHARD_MIN_PAGES if workers > 1 else 0
+        first = await run_in_subprocess(
+            _extract_or_plan_artifact, path, doc_id, min_pages, max_workers=workers
+        )
+        if isinstance(first, MarkdownArtifact):
+            return first
+
+        n_shards = min(workers, max(1, first.page_count // SHARD_TARGET_PAGES))
+        shards = [
+            list(range(i * first.page_count // n_shards, (i + 1) * first.page_count // n_shards))
+            for i in range(n_shards)
+        ]
+        results = await asyncio.gather(*(
+            run_in_subprocess(
+                _extract_pdf_shard,
+                path,
+                doc_id,
+                shard,
+                first.logos,
+                first.hdr_info,
+                max_workers=workers,
             )
-        if _is_pdf_file(path):
-            # 先找图：图内文字的位置要在抽正文前遮掉（L2），找图失败则照旧抽正文、没有空位。
-            scan: FigureScan | None = None
-            try:
-                scan = detect_figures_in_file(str(path), doc_id)
-            except Exception as exc:
-                self.logger.warning("Figure detection failed for %s: %s", doc_id or path.name, exc)
-            else:
-                self.logger.debug(
-                    "Figure detection %s: %d figures, %d masked lines, scanned pages %s, %.2fs",
-                    doc_id or path.name, len(scan.figures),
-                    sum(len(v) for v in scan.masked_lines.values()), scan.scanned_pages,
-                    scan.seconds,
-                )
-            artifact = extract_pdf_markdown(str(path), figure_scan=scan)
-            if scan is not None:
-                artifact.figures = scan.figures
-                artifact.scanned_pages = scan.scanned_pages
-            return artifact
-        return build_single_page_artifact(path.read_text(encoding="utf-8", errors="replace"))
+            for shard in shards
+        ))
+        page_numbers: list[int] = []
+        raw_pages: list[str] = []
+        pdf_metadata: dict[str, Any] = {}
+        figures: list[DocumentFigure] = []
+        scanned_pages: list[int] = []
+        for pnums, rpages, meta, figs, scanned in results:
+            page_numbers.extend(pnums)
+            raw_pages.extend(rpages)
+            if meta and not pdf_metadata:
+                pdf_metadata = meta
+            figures.extend(figs)
+            scanned_pages.extend(scanned)
+        return await asyncio.to_thread(
+            build_pdf_artifact,
+            page_numbers,
+            raw_pages,
+            pdf_metadata,
+            figures=figures,
+            scanned_pages=scanned_pages,
+        )
 
     # ── clean.md 字符区间分块 ─────────────────────────────────────
 

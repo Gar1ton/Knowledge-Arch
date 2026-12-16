@@ -289,3 +289,18 @@ async def test_connection_probe_uses_production_validation(http):
     assert bad["status"] == "error"
     assert (await api.test_embedding_connection("not-a-url", "alias"))["status"] == "error"
     assert (await api.test_embedding_connection("https://example.org", ""))["status"] == "error"
+
+
+async def test_queries_share_one_request_with_the_same_payload_as_single_queries(http, tmp_path):
+    """一轮的多个查询一次请求算完；请求体和逐条 embed_query 的一样，只是 input 多条。"""
+    queue, calls = http
+    queue.append(response([[1, 0], [0, 1], [1, 1]]))
+    queue.append(response([[1, 0]]))
+    provider = ExternalEmbeddingProvider("https://example.org/v1", "multimodal-alias")
+    cached = CachedEmbeddingProvider(provider, str(tmp_path / "cache.db"))
+
+    assert await cached.embed_queries(["a", "b", "c"]) == [[1, 0], [0, 1], [1, 1]]
+    assert await cached.embed_query("a") == [1, 0]
+    assert len(calls) == 2
+    assert calls[0][1]["json"] == {**calls[1][1]["json"], "input": ["a", "b", "c"]}
+    assert not (tmp_path / "cache.db").exists()  # 查询不进磁盘缓存

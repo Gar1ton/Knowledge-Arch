@@ -17,6 +17,9 @@ class RecordingRetrieval:
     def __init__(self) -> None:
         self.calls: list[dict] = []
 
+    async def prefetch_query_embeddings(self, queries):
+        return None
+
     async def retrieve_with_outcome(
         self,
         collection: str,

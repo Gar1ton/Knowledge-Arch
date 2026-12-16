@@ -263,8 +263,8 @@ def test_deep_thinking_and_rerank_defaults_without_st(monkeypatch: pytest.Monkey
     assert d.wide_top_k == 24
     assert d.gap_ratio_threshold == 0.5
     # v0.25.9 新增字段默认值。
-    assert d.sea_evidence_clip == 700
-    assert d.verify_evidence_clip == 1500
+    assert d.sea_evidence_clip == 1600
+    assert d.verify_evidence_clip == 2400
     assert d.rerank_weight == 0.2
     assert d.deep_keep == 12
     assert d.max_discovered_per_round == 3

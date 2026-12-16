@@ -73,7 +73,7 @@ def test_dependency_statuses_cover_all_optional(monkeypatch: pytest.MonkeyPatch)
 def test_pipeline_has_ordered_stages_with_zotero_first(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_modules(
         monkeypatch,
-        {"pymupdf4llm", "sentence_transformers", "pymilvus", "lightrag", "boto3"},
+        {"pymupdf", "sentence_transformers", "pymilvus", "lightrag", "boto3"},
     )
     ids = [s["id"] for s in detect_pipeline(_cfg(dim=384))]
     assert ids == [
@@ -87,14 +87,14 @@ def test_external_stage_is_off_only_when_every_tool_is_disabled(
 ) -> None:
     from kacore.adapters.tools.registry import builtin_specs
 
-    _patch_modules(monkeypatch, {"pymupdf4llm"})
+    _patch_modules(monkeypatch, {"pymupdf"})
     assert _stage(detect_pipeline(_cfg(dim=384)), "external")["status"] == STATUS_READY
     off = {"external_tools": {f"{s.name}.enabled": False for s in builtin_specs()}}
     assert _stage(detect_pipeline(_cfg(off, dim=384)), "external")["status"] == STATUS_OFF
 
 
 def test_zotero_stage_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_modules(monkeypatch, {"pymupdf4llm"})
+    _patch_modules(monkeypatch, {"pymupdf"})
     z = _stage(detect_pipeline(_cfg(dim=384)), "zotero")
     assert z["status"] == STATUS_OFF
     enabled = _stage(detect_pipeline(_cfg({"zotero_sync": {"enabled": True}}, dim=384)), "zotero")
@@ -169,7 +169,7 @@ def test_milvus_install_specs_carry_milvus_lite_explicitly() -> None:
     assert MILVUS_LITE_PIP_SPEC in specs
     # milvus-lite 3.x 的 search 要求 pymilvus>=2.6（2.5.x 会抛 function_score）。
     assert ">=2.6" in MILVUS_PIP_SPEC
-    assert ">=3.0" in MILVUS_LITE_PIP_SPEC
+    assert ">=3.2.2" in MILVUS_LITE_PIP_SPEC  # 3.2.2 起 HNSW 的 ef 才交到索引（P37）
 
 
 def test_non_milvus_install_specs_stay_single() -> None:

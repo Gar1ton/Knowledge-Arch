@@ -21,13 +21,17 @@ verified 语义：直接取「最后一次实际执行的 SYNTH+CHECK 自检」�
 """
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
 from kacore.domain.deep_thinking import Checklist, DeepThinkingOutcome, RoundTrace
 from kacore.pipelines.agent_evidence import (
     rank_pool as rank_agent_pool,
+)
+from kacore.pipelines.agent_evidence import (
+    retrieve_doc_searches,
 )
 from kacore.pipelines.agent_evidence import (
     retrieve_many as retrieve_agent_many,
@@ -113,6 +117,7 @@ class EnhancedRecallOrchestrator:
         checklist = Checklist()
         trace: list[RoundTrace] = []
         total_tokens = 0
+        labels_cache: dict[str, str] = {}
 
         # 阶段1：PLAN-lite（1 次 LLM）。LLM 异常 → 降级单轮 baseline；JSON 坏 → 用原 query。
         _progress("enhanced_plan", 10, live_detail("plan", checklist, trace))
@@ -146,12 +151,12 @@ class EnhancedRecallOrchestrator:
         # 阶段2：并行混合检索 + 合并池重排 + cutoff（0 次 LLM）。
         _progress("enhanced_retrieve", 30, live_detail("round", checklist, trace))
         query_outcomes = await self._retrieve_many(collection, queries, scope)
-        evidence, kept_ids = await self._rank_pool(query_outcomes)
+        evidence, kept_ids = await self._rank_pool(query_outcomes, labels_cache=labels_cache)
         base_mode = MODE_ENHANCED
 
         # 阶段3：SYNTH+CHECK（1 次 LLM）。LLM 异常 → answer=None，api.ask 兜底合成。
         _progress("enhanced_synthesize", 60, live_detail("round", checklist, trace))
-        labels = await self._retrieval.document_labels(c.doc_id for c in evidence)
+        labels = await self._labels((c.doc_id for c in evidence), labels_cache)
         synth: SynthCheckResult | None = None
         synth_calls = 0
         if evidence:
@@ -214,13 +219,24 @@ class EnhancedRecallOrchestrator:
         # 阶段5：一轮纠正检索（0 次 LLM）→ 重合成（1 次 LLM，复用 SYNTH+CHECK 契约，
         # 产出纠偏后的真实充分性判定，而不是纯文本重写）。
         corrective = synth.corrective_queries[: self._cfg.max_corrective_queries]
+        doc_searches = session.drain_doc_searches(limit=2) if session is not None else []
         _progress("enhanced_corrective", 78, live_detail("round", checklist, trace))
-        query_outcomes.extend(await self._retrieve_many(collection, corrective, scope))
+        corpus_task = self._retrieve_many(collection, corrective, scope)
+        doc_task = retrieve_doc_searches(self._retrieval, collection, doc_searches, top_k=4)
+        corpus_outcomes, (doc_outcomes, top_doc_hits) = await asyncio.gather(
+            corpus_task, doc_task
+        )
+        query_outcomes.extend(corpus_outcomes)
+        query_outcomes.extend(doc_outcomes)
+        if session is not None and top_doc_hits:
+            session.mark_doc_search_hits(top_doc_hits)
         # 首轮答案的 [n] 是按**纠正前**证据池编号的；重合成失败时必须连同证据池一起回滚，
         # 否则返回的答案与证据错位。v1.1.0 起 [n] 会被改写成含作者姓名的 Harvard 短引，
         # 错位不再只是「点错来源卡片」，而是正文明文把 A 的结论归给 B。
         first_round_evidence, first_round_kept_ids = evidence, kept_ids
-        evidence, kept_ids = await self._rank_pool(query_outcomes)
+        evidence, kept_ids = await self._rank_pool(
+            query_outcomes, prioritize_recent=True, labels_cache=labels_cache
+        )
         _progress("enhanced_resynthesize", 88, live_detail("finalize", checklist, trace))
         answer = synth.answer
         # 默认沿用首轮已知的充分性判定；只有纠偏轮成功产出新 verdict 才覆盖——绝不能把
@@ -229,7 +245,7 @@ class EnhancedRecallOrchestrator:
         resynth_reasons = synth.insufficiency_reasons
         resynth_calls = 0
         try:
-            labels = await self._retrieval.document_labels(c.doc_id for c in evidence)
+            labels = await self._labels((c.doc_id for c in evidence), labels_cache)
             resynth, resynth_calls, resynth_tokens = await llm_json_call(
                 self._llm,
                 build_synth_check_prompt(final_question, evidence, labels, lang=lang),
@@ -294,8 +310,20 @@ class EnhancedRecallOrchestrator:
             candidate_k=self._cfg.candidate_k,
         )
 
+    async def _labels(
+        self, doc_ids: Iterable[str], cache: dict[str, str]
+    ) -> dict[str, str]:
+        missing = [d for d in {x for x in doc_ids if x} if d not in cache]
+        if missing:
+            cache.update(await self._retrieval.document_labels(missing))
+        return cache
+
     async def _rank_pool(
-        self, query_outcomes: list[tuple[str, RetrievalOutcome]]
+        self,
+        query_outcomes: list[tuple[str, RetrievalOutcome]],
+        *,
+        prioritize_recent: bool = False,
+        labels_cache: dict[str, str] | None = None,
     ) -> tuple[list[DocumentChunk], list[str]]:
         """合并各 query 候选池：anchor pinned 前置无条件保留，非 pinned 经
         rank_candidates（rrf×cross-encoder 混合）+ adaptive_cutoff，总量截 max_final_evidence。
@@ -304,12 +332,17 @@ class EnhancedRecallOrchestrator:
         if session is not None:
             # 传入的是累积列表，只吸收新增轮次；同轮的 seen 在 gather 后才变更。
             session.absorb(query_outcomes[len(session.outcomes):])
+            cache = labels_cache if labels_cache is not None else {}
+            doc_labels = await self._labels((c.doc_id for c in session.chunks.values()), cache)
+            store = getattr(self._retrieval, "_source_store", None)
             final = await session.select(
                 self._reranker, limit=self._cfg.max_final_evidence,
                 weight=self._cfg.rerank_weight,
                 pinned=set(session.requested_reads),
+                prioritize_recent=prioritize_recent,
+                doc_labels=doc_labels,
+                source_store=store,
             )
-            store = getattr(self._retrieval, "_source_store", None)
             if store is not None:
                 final = await session.expand(final, store, limit=self._cfg.max_final_evidence)
             return final, [c.chunk_id for c in final]

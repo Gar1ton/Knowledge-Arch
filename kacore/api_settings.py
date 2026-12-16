@@ -100,6 +100,11 @@ class SettingsApiMixin:
             self._apply_rerank_runtime_config()
         if change.changed and key == "flow.vector_store.auto_rebuild" and value:
             self._notify_auto_reindex()
+        if change.changed and key == "flow.import.max_concurrency":
+            manager = getattr(self, "_ingest_manager", None)
+            updater = getattr(manager, "set_import_concurrency", None)
+            if callable(updater):
+                updater(int(value))
         logger.info("update_setting ok: %s consequence=%s", key, consequence)
         return {
             "status": "success",

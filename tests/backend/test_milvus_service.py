@@ -136,7 +136,8 @@ async def test_real_store_releases_original_manager_after_replacement(
             results = await reopened.search("default", [1.0, 0.0, 0.0, 0.0], top_k=1)
             assert results[0][0] == "c1"
             data = reopened._client.get("kb_chunks", ids=["c1"])
-            assert data[0]["text"] == "preserved text"
+            assert data[0]["doc_id"] == "d1"
+            assert "text" not in data[0]  # 正文只在 SQLite（P36 P3）
         finally:
             await reopened.close()
     finally:

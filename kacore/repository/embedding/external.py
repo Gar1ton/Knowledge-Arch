@@ -95,6 +95,10 @@ class ExternalEmbeddingProvider(EmbeddingProvider):
         res = await self.embed_documents([text])
         return res[0] if res else []
 
+    async def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        # 查询与文档在远端走同一个接口（embed_query 就是单条的 embed_documents），一次请求算完。
+        return await self.embed_documents(texts)
+
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []

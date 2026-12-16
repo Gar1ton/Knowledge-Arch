@@ -18,6 +18,14 @@ class EmbeddingProvider(ABC):
         """将单个查询文本转换为稠密向量。"""
         ...
 
+    async def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        """把多个查询各自转成向量。
+
+        默认逐条调用；能一次请求算多条的实现（远端 API）覆盖它，省下请求次数。远端批量算的
+        向量可能与逐条算的有微小数值差别（实测余弦 ≥ 0.9998），用户 12-15 接受。
+        """
+        return [await self.embed_query(text) for text in texts]
+
     @abstractmethod
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:
         """批量将文档分块文本转换为稠密向量列表。"""
