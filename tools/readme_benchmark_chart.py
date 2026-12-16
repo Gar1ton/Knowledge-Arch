@@ -1,6 +1,6 @@
 """生成 README「评测结果」的学术风格双语图表（`assets/benchmark-zh.svg` / `-en.svg`）。
 
-数据来源：KA_Benchmark s03 / s04 已完成批次（KA `d91a642`，v3.1.0，2026-12-16 核对）。
+数据来源：KA_Benchmark s03 / s04 已完成批次（KA `d91a642`，v3.1.0-preview.1，2026-12-16 核对）。
 改数字只改下方数据常量，然后运行：
 
     python tools/readme_benchmark_chart.py
@@ -56,13 +56,13 @@ QASA_ROWS: list[tuple[str, float, float, float, float, float]] = [
 
 COPY: dict[str, dict[str, Any]] = {
     "zh": {
-        "aria": "Knowledge Arch v3.1.0 评测结果",
-        "title": "Knowledge Arch v3.1.0 评测结果",
+        "aria": "Knowledge Arch v3.1.0-preview.1 评测结果",
+        "title": "Knowledge Arch v3.1.0-preview.1 评测结果",
         "subtitle": (
             "黑盒 HTTP 版本横评 · 回答模型 arc:chat · 盲评模型 arc:nexus（均关思考） · KA d91a642"
         ),
         "leg_prev": "上一轮评测",
-        "leg_curr": "v3.1.0",
+        "leg_curr": "v3.1.0-preview.1",
         "leg_ref": "外部论文参照（仅看量级）",
         "frames_head": "FRAMES · 知识类多跳问答",
         "frames_sub": "824 题全量 · 3,338 篇库 · 对照上次评测 KA b37ba0c",
@@ -106,14 +106,14 @@ COPY: dict[str, dict[str, Any]] = {
         ),
     },
     "en": {
-        "aria": "Knowledge Arch v3.1.0 benchmark results",
-        "title": "Knowledge Arch v3.1.0 — Benchmark Evaluation",
+        "aria": "Knowledge Arch v3.1.0-preview.1 benchmark results",
+        "title": "Knowledge Arch v3.1.0-preview.1 — Benchmarks",
         "subtitle": (
             "Black-box HTTP comparison · arc:chat answering · "
             "arc:nexus blind judge (thinking off) · KA d91a642"
         ),
         "leg_prev": "Previous",
-        "leg_curr": "v3.1.0",
+        "leg_curr": "v3.1.0-preview.1",
         "leg_ref": "Paper ref (scale only)",
         "frames_head": "FRAMES · Knowledge-Intensive Multi-Hop QA",
         "frames_sub": "824 full questions · 3,338-article library · vs. KA b37ba0c",
@@ -202,13 +202,13 @@ def _header(t: dict[str, Any]) -> tuple[list[str], float]:
 
     # 右上角图例（水平一行，右对齐）
     ly = 41.0
-    ref_w = 128 if t["leg_ref"].isascii() else 136
-    curr_w = 42
-    prev_w = 54 if t["leg_prev"].isascii() else 64
+    ref_w = 114 if t["leg_ref"].isascii() else 132
+    curr_w = 90
+    prev_w = 50 if t["leg_prev"].isascii() else 60
 
     x_ref_line = X_RIGHT - ref_w - 18
-    x_curr_box = x_ref_line - 14 - curr_w - 14
-    x_prev_box = x_curr_box - 14 - prev_w - 14
+    x_curr_box = x_ref_line - 12 - curr_w - 14
+    x_prev_box = x_curr_box - 12 - prev_w - 14
 
     out.append(
         f'<rect class="bar-prev" x="{x_prev_box:.1f}" y="{ly - 7.5:.1f}" '

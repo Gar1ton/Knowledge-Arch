@@ -8,7 +8,7 @@
 
 *PDF 原件库 · Zotero 同步 · 六档检索问答 · Harvard 引用 · LightRAG 图谱 · Notion / R2*
 
-[![version](https://img.shields.io/badge/版本-v3.1.0-blueviolet)](https://github.com/Gar1ton/Knowledge-Arch/releases)
+[![version](https://img.shields.io/badge/版本-v3.1.0--preview.1-blueviolet)](https://github.com/Gar1ton/Knowledge-Arch/releases)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
 [![en](https://img.shields.io/badge/English-README.md-blue)](README.md)
 
@@ -109,10 +109,10 @@ Knowledge Arch 以 PDF 等原件为中心管理学术资料：上传与清洗、
 
 ## 评测结果
 
-> 以下结果测于 **v3.1.0** 开发期（KA commit `d91a642`，含 P36–P51 抽取、检索与问答链路改进；2026-12-16 核对）。各系列内只有 KA 版本一个变量：题集切片、范围、档位、评审提示与评审模型均与上一轮一致。回答模型为 `arc:chat`（关闭思考，KA 各档与 `closed_book` 相同），盲评模型为 `arc:nexus`（关闭思考）。表中 `*` 表示同题配对 bootstrap 95% 置信区间不含 0。
+> 以下结果测于 **v3.1.0-preview.1**（KA commit `d91a642`，含 P36–P51 抽取、检索与问答链路改进；2026-12-16 核对）。各系列内只有 KA 版本一个变量：题集切片、范围、档位、评审提示与评审模型均与上一轮一致。回答模型为 `arc:chat`（关闭思考，KA 各档与 `closed_book` 相同），盲评模型为 `arc:nexus`（关闭思考）。表中 `*` 表示同题配对 bootstrap 95% 置信区间不含 0。
 
 <p align="center">
-  <img src="./assets/benchmark-zh.svg" width="840" alt="Knowledge Arch v3.1.0 在 FRAMES、MultiHop-RAG 与 QASA 上的评测结果总览" />
+  <img src="./assets/benchmark-zh.svg" width="840" alt="Knowledge Arch v3.1.0-preview.1 在 FRAMES、MultiHop-RAG 与 QASA 上的评测结果总览" />
 </p>
 
 - **多跳深度推演显著跃升（FRAMES）**：在 824 题全量多跳问答上，`deep_thinking` 准确率由 `61.8%` 提升至 **`74.5%`**（**`+12.6%*`**，`[+9.6, +15.6]`），金标文章覆盖升至 `91%`；`enhanced` 升至 `62.4%`（`+3.0`）。
@@ -160,7 +160,7 @@ Knowledge Arch 以 PDF 等原件为中心管理学术资料：上传与清洗、
 ### 口径说明与待补项目
 
 - **评测定位**：以上数字首先是 **KA 版本间横评**；外部论文数据因回答模型、评审模型与语料规模不同，仅作量级参考。
-- **待补（进行中）**：**ResearchQA**（切片 1 单篇 / 全库，v3.1.0 复测中）、**QASA 第 3 片**（剩余 458 题）、**ScholarQA-Multi**（108 题，文献库构建中）。待全部跑完后补充。
+- **待补（进行中）**：**ResearchQA**（切片 1 单篇 / 全库，v3.1.0-preview.1 复测中）、**QASA 第 3 片**（剩余 458 题）、**ScholarQA-Multi**（108 题，文献库构建中）。待全部跑完后补充。
 - **未参评档位**：LightRAG 两档（`graph_mixed` / `graph_only`）本轮未参与评测。
 
 ## 偏好设置与可选组件

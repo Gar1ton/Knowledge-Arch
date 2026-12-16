@@ -8,7 +8,7 @@
 
 *PDF Originals · Zotero Sync · 6-Mode Cited Q&A · Harvard Citations · LightRAG Graph · Notion / R2*
 
-[![version](https://img.shields.io/badge/version-v3.1.0-blueviolet)](https://github.com/Gar1ton/Knowledge-Arch/releases)
+[![version](https://img.shields.io/badge/version-v3.1.0--preview.1-blueviolet)](https://github.com/Gar1ton/Knowledge-Arch/releases)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
 [![zh](https://img.shields.io/badge/中文-README__ZH.md-red)](README_ZH.md)
 
@@ -109,10 +109,10 @@ The top bar switches between **Workspace** and **Data Flow**. The Data Flow page
 
 ## Benchmarks
 
-> Measured on the **v3.1.0** release candidate (KA commit `d91a642`, including the P36–P51 extraction, retrieval, and ask-pipeline improvements; verified 2026-12-16). Within each series the KA version is the only variable: question slices, scopes, modes, grading prompts, and judge model match the prior round. Answering uses `arc:chat` (thinking off, shared across KA and `closed_book`) and blind judging uses `arc:nexus` (thinking off). `*` marks a paired per-question bootstrap 95% CI excluding 0.
+> Measured on **v3.1.0-preview.1** (KA commit `d91a642`, including the P36–P51 extraction, retrieval, and ask-pipeline improvements; verified 2026-12-16). Within each series the KA version is the only variable: question slices, scopes, modes, grading prompts, and judge model match the prior round. Answering uses `arc:chat` (thinking off, shared across KA and `closed_book`) and blind judging uses `arc:nexus` (thinking off). `*` marks a paired per-question bootstrap 95% CI excluding 0.
 
 <p align="center">
-  <img src="./assets/benchmark-en.svg" width="840" alt="Knowledge Arch v3.1.0 benchmark overview across FRAMES, MultiHop-RAG, and QASA" />
+  <img src="./assets/benchmark-en.svg" width="840" alt="Knowledge Arch v3.1.0-preview.1 benchmark overview across FRAMES, MultiHop-RAG, and QASA" />
 </p>
 
 - **Major multi-hop gain (FRAMES)**: Across all 824 questions, `deep_thinking` accuracy jumps from `61.8%` to **`74.5%`** (**`+12.6%*`**, `[+9.6, +15.6]`), with gold-article coverage rising to `91%`; `enhanced` improves to `62.4%` (`+3.0`).
@@ -160,7 +160,7 @@ Compared against v2.1.2 KA `38446f4` (spans P30–P51 cumulative changes; gains 
 ### Methodology, Comparability & Pending Evaluations
 
 - **Cross-version focus**: These numbers primarily compare **KA versions head-to-head** under identical slices, scopes, modes, grading prompts, and judge model. External paper numbers differ in model and corpus scale and serve only as order-of-magnitude references.
-- **Pending (in progress)**: **ResearchQA** (slice 1 single-paper & full-library re-evaluation for v3.1.0), **QASA slice 3** (remaining 458 questions), and **ScholarQA-Multi** (108 questions, corpus indexing). Results will be added once complete.
+- **Pending (in progress)**: **ResearchQA** (slice 1 single-paper & full-library re-evaluation for v3.1.0-preview.1), **QASA slice 3** (remaining 458 questions), and **ScholarQA-Multi** (108 questions, corpus indexing). Results will be added once complete.
 - **Not evaluated**: LightRAG modes (`graph_mixed` / `graph_only`) were not evaluated in this round.
 
 ## Preferences & Optional Components
