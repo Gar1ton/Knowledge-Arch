@@ -16,6 +16,6 @@ redirect_bytecode_cache()
 release_idle_memory_promptly()
 
 APP_NAME = "Knowledge Arch"
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.1.0"
 
 __all__ = ["APP_NAME", "APP_VERSION"]
