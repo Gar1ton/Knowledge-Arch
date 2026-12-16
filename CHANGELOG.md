@@ -8,7 +8,7 @@
 
 ### 变更 (Changed)
 
-- **文档与版本：中英文 README 更新 v3.1.0 评测结果与可视化图表，定版 `v3.1.0`。** 重绘 `assets/benchmark-zh.svg` 与 `assets/benchmark-en.svg`（`tools/readme_benchmark_chart.py`，多面板卡片布局，含 KPI 摘要、FRAMES 824 题全量对照、MultiHop-RAG 852 题事实正确性与官方 Hits@4 双子图、QASA 917 题引用 F1 与证据命中双子图，亮/暗主题自适应）；更新 `README_ZH.md`、`README.md` 评测结果小节与版本徽章，写清口径与待补项目（ResearchQA 切片 1、QASA 第 3 片、ScholarQA-Multi）；版本号在 `ka_server/__init__.py`、`desktop/src-tauri/tauri.conf.json`、`desktop/src-tauri/Cargo.toml`、`desktop/src-tauri/Cargo.lock`、`desktop/package.json`、`desktop/package-lock.json`、`web/frontend/package.json`、`web/frontend/package-lock.json` 同步升至 `3.1.0`。
+- **文档与版本：中英文 README 更新 v3.1.0 评测结果与可视化图表，定版 `v3.1.0`。** 重绘 `assets/benchmark-zh.svg` 与 `assets/benchmark-en.svg`（`tools/readme_benchmark_chart.py`，严肃学术单画布 A/B/C 分栏排版，含 FRAMES 824 题全量对照、MultiHop-RAG 852 题事实正确性与官方 Hits@4 双子图、QASA 917 题引用 F1 与证据命中双子图，亮/暗主题自适应）；更新 `README_ZH.md`、`README.md` 评测结果小节与版本徽章，写清口径与待补项目（ResearchQA 切片 1、QASA 第 3 片、ScholarQA-Multi）；版本号在 `ka_server/__init__.py`、`desktop/src-tauri/tauri.conf.json`、`desktop/src-tauri/Cargo.toml`、`desktop/src-tauri/Cargo.lock`、`desktop/package.json`、`desktop/package-lock.json`、`web/frontend/package.json`、`web/frontend/package-lock.json` 同步升至 `3.1.0`。
 
 - **拒答/证据不全告警对齐、运行期表头补全与有界文内定向检索 `search_in_doc`（P45）。** 在零重建索引、且不损伤跨文档综述广度的前提下，进一步打通拆分表格与长文档内关键细节召回：
   - *拒答与证据不全语义对齐*（`kacore/pipelines/answer_flow.py`、`answer_synthesis.py`）：`deep_warning_prefix` 明确区分「未通过校验（硬缺失）」「当前证据不够完整（仅 `info_gaps` / `notes`）」「尚未完成证据校验」三态文案；`_ENHANCED_INTRO` 补入证据不全先答已支持部分与跨段串联计算规则，`_DEEP_INTRO` 在明确指出缺失后允许简述资料实际涉及的相关内容。

@@ -112,7 +112,7 @@ The top bar switches between **Workspace** and **Data Flow**. The Data Flow page
 > Measured on the **v3.1.0** release candidate (KA commit `d91a642`, including the P36–P51 extraction, retrieval, and ask-pipeline improvements; verified 2026-12-16). Within each series the KA version is the only variable: question slices, scopes, modes, grading prompts, and judge model match the prior round. Answering uses `arc:chat` (thinking off, shared across KA and `closed_book`) and blind judging uses `arc:nexus` (thinking off). `*` marks a paired per-question bootstrap 95% CI excluding 0.
 
 <p align="center">
-  <img src="./assets/benchmark-en.svg" width="860" alt="Knowledge Arch v3.1.0 benchmark overview across FRAMES, MultiHop-RAG, and QASA" />
+  <img src="./assets/benchmark-en.svg" width="840" alt="Knowledge Arch v3.1.0 benchmark overview across FRAMES, MultiHop-RAG, and QASA" />
 </p>
 
 - **Major multi-hop gain (FRAMES)**: Across all 824 questions, `deep_thinking` accuracy jumps from `61.8%` to **`74.5%`** (**`+12.6%*`**, `[+9.6, +15.6]`), with gold-article coverage rising to `91%`; `enhanced` improves to `62.4%` (`+3.0`).

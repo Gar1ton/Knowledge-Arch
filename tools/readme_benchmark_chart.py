@@ -1,18 +1,16 @@
-"""生成 README「评测结果」的高信息密度双语图表（`assets/benchmark-zh.svg` / `-en.svg`）。
+"""生成 README「评测结果」的学术风格双语图表（`assets/benchmark-zh.svg` / `-en.svg`）。
 
-数据来源：KA_Benchmark s03 / s04 已完成批次（KA `d91a642`，v3.1.0 候选，2026-12-16 核对），
-与 `KA_Benchmark/data/handoff_ka_readme.md` 及对应批次 `report.html` 一致。
+数据来源：KA_Benchmark s03 / s04 已完成批次（KA `d91a642`，v3.1.0，2026-12-16 核对）。
 改数字只改下方数据常量，然后运行：
 
     python tools/readme_benchmark_chart.py
 
-设计要点：
-- 三大已完成评测套件同屏呈现：FRAMES（全量 824 题）、MultiHop-RAG（切片 1，852 题，
-  含事实正确性与官方 Hits@4 双子图）、QASA / ScholarQABench（已完成 917 / 1,375 题，
-  含引用 F1 与证据命中双子图）。
-- 前后版本对照采用「上细下粗」双层横条 + 右侧对齐数值/显著性胶囊，避免图内文字碰撞。
-- 外部论文数字以虚线标尺注明「仅看量级」，未完成评测在页脚明确标注「待补」。
-- 静态 SVG，自带亮 / 暗两套高对比度主题（`prefers-color-scheme: dark`）与独立背景板。
+风格约定（严肃学术 / 技术报告风）：
+- 单画布分区排版，用细横线与 A / B / C 分栏标号组织，无嵌套圆角卡片、无营销风 KPI 贴片或胶囊标签。
+- 克制配色：中性纸白 / 炭黑底板 + 学术群青蓝主色 + 暖灰基线 + 暗绿纯文本显著差值 + 细虚线外部参照。
+- 三大已完成评测套件完整呈现（FRAMES 824 题、MultiHop-RAG 852 题双子图、QASA 917 题双子图），
+  页脚以学术图注写明口径与待补项目。
+- 静态 SVG，自带亮 / 暗两套高对比主题（`prefers-color-scheme: dark`）。
 """
 
 from __future__ import annotations
@@ -58,58 +56,38 @@ QASA_ROWS: list[tuple[str, float, float, float, float, float]] = [
 
 COPY: dict[str, dict[str, Any]] = {
     "zh": {
-        "aria": "Knowledge Arch v3.1.0 评测结果总览",
-        "title": "Knowledge Arch v3.1.0 · 评测结果",
+        "aria": "Knowledge Arch v3.1.0 评测结果",
+        "title": "Knowledge Arch v3.1.0 评测结果",
         "subtitle": (
-            "黑盒 HTTP 横评 · 回答 arc:chat · 盲评 arc:nexus（均关思考） · KA d91a642"
+            "黑盒 HTTP 版本横评 · 回答模型 arc:chat · 盲评模型 arc:nexus（均关思考） · KA d91a642"
         ),
         "leg_prev": "上一轮评测",
         "leg_curr": "v3.1.0",
-        "leg_ref": "论文量级参照",
-        "kpi": [
-            (
-                "FRAMES · deep_thinking",
-                "74.5%",
-                "+12.6%*",
-                "多跳准确率 · 824 题全量 · 覆盖 91%",
-                "blue",
-            ),
-            (
-                "MultiHop-RAG · deep_thinking",
-                "4.10 / 5",
-                "+0.53*",
-                "事实正确性 · 官方 Hits@4 达 0.80",
-                "blue",
-            ),
-            (
-                "QASA · 单篇学术问答",
-                "77.2",
-                "Cite F1",
-                "default 引用最佳 · deep 证据命中 79.4%",
-                "teal",
-            ),
-        ],
+        "leg_ref": "外部论文参照（仅看量级）",
         "frames_head": "FRAMES · 知识类多跳问答",
         "frames_sub": "824 题全量 · 3,338 篇库 · 对照上次评测 KA b37ba0c",
         "frames_col_metric": "准确率 (%)",
         "frames_col_val": "旧 → 新",
-        "frames_col_delta": "变化",
+        "frames_col_delta": "配对差",
         "frames_col_cov": "金标覆盖",
         "frames_ref_multi": "论文多步 66%",
-        "frames_ref_oracle": "论文 Oracle 72.9%",
-        "mhr_fa_head": "MultiHop-RAG · 事实正确性 (1–5)",
-        "mhr_fa_sub": "切片 1 · 852 题 · 对照 v2.1.2 (38446f4)",
-        "mhr_h4_head": "MultiHop-RAG · 官方检索 Hits@4",
-        "mhr_h4_sub": "各档返回 6 / 12 / 18 块 · 档位间非完全同口径",
+        "frames_ref_oracle": "Oracle 72.9%",
+        "mhr_head": "MultiHop-RAG · 跨文档新闻问答",
+        "mhr_sub": "切片 1 · 852 题 · 609 篇新闻 · 对照 v2.1.2 (38446f4)",
+        "mhr_fa_col": "事实正确性（1–5 分）",
+        "mhr_h4_col": "官方检索 Hits@4（返回 6 / 12 / 18 块）",
         "mhr_ref_paper": "论文最佳 0.66",
-        "mhr_evid_note": "证据命中：default 47.1%* · enhanced 57.6%* · deep 60.5%*",
+        "mhr_evid_note": (
+            "证据命中：default 47.1%* · enhanced 57.6%* · "
+            "deep_thinking 60.5%*（相对 v2.1.2 均显著提升）"
+        ),
         "qasa_head": "QASA (ScholarQABench) · 单篇学术问答",
         "qasa_sub": "新接入 · 已完成 917 / 1,375 题（切片 1–2 · 单篇范围）",
         "qasa_left_col": "引用质量 Cite F1（AutoAIS · 0–100）",
         "qasa_right_col": "证据命中率（% · 单篇检索）",
         "qasa_base_note": (
             "无引用基线 ROUGE-L：closed_book 5.7 · fulltext 13.5"
-            "（KA 答长段落、金标中位 25 词，故 ROUGE-L 偏低；单篇范围不可与开放检索论文直接比）"
+            "（KA 答长段落、金标中位 25 词，故 ROUGE-L 偏低；单篇范围不可与开放检索论文直比）"
         ),
         "mode": {
             "closed_book": "closed_book",
@@ -118,71 +96,49 @@ COPY: dict[str, dict[str, Any]] = {
             "deep_thinking": "deep_thinking",
         },
         "foot1": (
-            "* = 同题配对 bootstrap 95% 区间不含 0。"
-            "外部论文参照（FRAMES Gemini-Pro-1.5 / MultiHop-RAG voyage-02）"
-            "模型与语料不同，仅看量级。LightRAG 两档本轮未评。"
+            "注：* 表示同题配对 bootstrap 95% 置信区间不含 0。"
+            "外部参照（FRAMES Gemini-Pro-1.5 / MultiHop-RAG voyage-02）"
+            "模型与语料不同，仅作量级参考。"
         ),
-        "pending_tag": "待补",
         "foot2": (
-            "ResearchQA 切片 1 单篇 / 全库（评测中）"
-            " · QASA 第 3 片（458 题） · ScholarQA-Multi（108 题，建库中）"
+            "待补：ResearchQA 切片 1 单篇 / 全库（复测中） · QASA 第 3 片（458 题） · "
+            "ScholarQA-Multi（108 题，建库中）。LightRAG 两档本轮未评。"
         ),
     },
     "en": {
-        "aria": "Knowledge Arch v3.1.0 benchmark results overview",
-        "title": "Knowledge Arch v3.1.0 · Benchmarks",
+        "aria": "Knowledge Arch v3.1.0 benchmark results",
+        "title": "Knowledge Arch v3.1.0 — Benchmark Evaluation",
         "subtitle": (
-            "Black-box HTTP eval · arc:chat answering · "
+            "Black-box HTTP comparison · arc:chat answering · "
             "arc:nexus blind judge (thinking off) · KA d91a642"
         ),
         "leg_prev": "Previous",
         "leg_curr": "v3.1.0",
-        "leg_ref": "Paper ref (scale)",
-        "kpi": [
-            (
-                "FRAMES · deep_thinking",
-                "74.5%",
-                "+12.6%*",
-                "Multi-hop accuracy · 824 full Qs · 91% cov",
-                "blue",
-            ),
-            (
-                "MultiHop-RAG · deep_thinking",
-                "4.10 / 5",
-                "+0.53*",
-                "Factual accuracy · Official Hits@4 0.80",
-                "blue",
-            ),
-            (
-                "QASA · Single-Paper QA",
-                "77.2",
-                "Cite F1",
-                "Best on default · deep Evid. Hit 79.4%",
-                "teal",
-            ),
-        ],
+        "leg_ref": "Paper ref (scale only)",
         "frames_head": "FRAMES · Knowledge-Intensive Multi-Hop QA",
-        "frames_sub": "824 full questions · 3,338-article library · vs. prior KA b37ba0c",
+        "frames_sub": "824 full questions · 3,338-article library · vs. KA b37ba0c",
         "frames_col_metric": "Accuracy (%)",
         "frames_col_val": "Old → New",
         "frames_col_delta": "Delta",
         "frames_col_cov": "Gold Cov",
-        "frames_ref_multi": "Paper multi-step 66%",
-        "frames_ref_oracle": "Paper Oracle 72.9%",
-        "mhr_fa_head": "MultiHop-RAG · Factual Accuracy (1–5)",
-        "mhr_fa_sub": "Slice 1 · 852 Qs · vs. v2.1.2 (38446f4)",
-        "mhr_h4_head": "MultiHop-RAG · Official Hits@4",
-        "mhr_h4_sub": "6 / 12 / 18 chunks per mode (not strictly apples-to-apples)",
+        "frames_ref_multi": "Multi-step 66%",
+        "frames_ref_oracle": "Oracle 72.9%",
+        "mhr_head": "MultiHop-RAG · Cross-Document News QA",
+        "mhr_sub": "Slice 1 · 852 questions · 609 articles · vs. v2.1.2 (38446f4)",
+        "mhr_fa_col": "Factual Accuracy (1–5)",
+        "mhr_h4_col": "Official Hits@4 (6 / 12 / 18 chunks per mode)",
         "mhr_ref_paper": "Paper best 0.66",
-        "mhr_evid_note": "Evidence Hit: default 47.1%* · enhanced 57.6%* · deep 60.5%*",
-        "qasa_head": "QASA (ScholarQABench) · Single-Paper QA",
-        "qasa_sub": "New · 917 / 1,375 Qs completed (slices 1–2 · single-paper)",
+        "mhr_evid_note": (
+            "Evidence Hit: default 47.1%* · enhanced 57.6%* · deep_thinking 60.5%* "
+            "(all significant gains vs. v2.1.2)"
+        ),
+        "qasa_head": "QASA (ScholarQABench) · Single-Paper Scientific QA",
+        "qasa_sub": "Newly added · 917 / 1,375 questions completed (slices 1–2 · single-paper)",
         "qasa_left_col": "Citation Quality · Cite F1 (AutoAIS · 0–100)",
         "qasa_right_col": "Evidence Hit Rate (% · single-paper)",
         "qasa_base_note": (
             "No-citation ROUGE-L baselines: closed_book 5.7 · fulltext 13.5 "
-            "(KA writes long paragraphs vs. 25-word median gold; "
-            "single-paper scope != open retrieval)"
+            "(KA writes long paragraphs vs. 25-word median gold; single-paper != open retrieval)"
         ),
         "mode": {
             "closed_book": "closed_book",
@@ -191,21 +147,19 @@ COPY: dict[str, dict[str, Any]] = {
             "deep_thinking": "deep_thinking",
         },
         "foot1": (
-            "* = paired bootstrap 95% CI excludes 0 · "
-            "Paper refs (Gemini-Pro-1.5 / voyage-02) differ in model & corpus (scale only) · "
-            "LightRAG not evaluated."
+            "Note: * denotes paired per-question bootstrap 95% CI excluding 0. "
+            "Paper refs (FRAMES Gemini-Pro-1.5 / MultiHop-RAG voyage-02) differ in model & corpus."
         ),
-        "pending_tag": "Pending",
         "foot2": (
-            "ResearchQA slice 1 single-paper & full-library (running) · "
-            "QASA slice 3 (458 Qs) · ScholarQA-Multi (108 Qs)"
+            "Pending: ResearchQA slice 1 single-paper & full-library (running) · "
+            "QASA slice 3 (458 Qs) · ScholarQA-Multi (108 Qs). LightRAG modes not evaluated."
         ),
     },
 }
 
-W = 860
-PAD = 24
-INNER_W = W - PAD * 2  # 812
+W = 840
+PAD = 28
+X_RIGHT = W - PAD  # 812
 
 
 def esc(s: str) -> str:
@@ -216,146 +170,87 @@ def fmt_sign(v: float, fmt: str = ".1f", suffix: str = "") -> str:
     return f"{v:+{fmt}}{suffix}".replace("-", "−")
 
 
-def rbar(x: float, y: float, w: float, h: float, cls: str, r: float = 3.5) -> str:
-    """右端圆角横条，左端贴坐标轴为直角。"""
+def bar(x: float, y: float, w: float, h: float, cls: str) -> str:
+    """克制平直条形（极微圆角 1px），符合学术出版图表风格。"""
     w = max(w, 1.0)
-    r = min(r, w, h / 2)
-    e = x + w
     return (
-        f'<path class="{cls}" d="M{x:.1f},{y:.1f} H{e - r:.1f} '
-        f'Q{e:.1f},{y:.1f} {e:.1f},{y + r:.1f} V{y + h - r:.1f} '
-        f'Q{e:.1f},{y + h:.1f} {e - r:.1f},{y + h:.1f} H{x:.1f} Z"/>'
+        f'<rect class="{cls}" x="{x:.1f}" y="{y:.1f}" '
+        f'width="{w:.1f}" height="{h:.1f}" rx="1"/>'
     )
 
 
-def pill(
-    cx: float, cy: float, w: float, h: float, text: str, bg_cls: str, txt_cls: str
-) -> str:
-    x = cx - w / 2
-    y = cy - h / 2
-    return (
-        f'<rect class="{bg_cls}" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" '
-        f'rx="{h / 2:.1f}"/>'
-        f'<text class="{txt_cls}" x="{cx:.1f}" y="{cy + 3.8:.1f}" text-anchor="middle">'
-        f"{esc(text)}</text>"
-    )
-
-
-def _line(cls: str, x1: float, y1: float, x2: float, y2: float) -> str:
+def line(cls: str, x1: float, y1: float, x2: float, y2: float) -> str:
     return (
         f'<line class="{cls}" x1="{x1:.1f}" y1="{y1:.1f}" '
         f'x2="{x2:.1f}" y2="{y2:.1f}"/>'
     )
 
 
-def _header(t: dict[str, Any]) -> tuple[list[str], float]:
-    out: list[str] = [
-        f'<text class="title" x="{PAD}" y="46">{esc(t["title"])}</text>',
-        f'<text class="subtitle" x="{PAD}" y="66">{esc(t["subtitle"])}</text>',
+def panel_header(tag: str, title: str, sub: str, y: float) -> list[str]:
+    return [
+        f'<text class="panel-tag" x="{PAD}" y="{y:.1f}">{esc(tag)}</text>',
+        f'<text class="panel-head" x="{PAD + 20}" y="{y:.1f}">{esc(title)}</text>',
+        f'<text class="panel-sub" x="{X_RIGHT}" y="{y:.1f}" text-anchor="end">{esc(sub)}</text>',
     ]
 
-    ly = 41.0
-    rx_end = W - PAD
-    ref_w = 78 if t["leg_ref"].isascii() else 76
-    curr_w = 46
-    prev_w = 60 if t["leg_prev"].isascii() else 68
 
-    x_ref_line = rx_end - ref_w - 18
+def _header(t: dict[str, Any]) -> tuple[list[str], float]:
+    out: list[str] = [
+        f'<text class="title" x="{PAD}" y="44">{esc(t["title"])}</text>',
+        f'<text class="subtitle" x="{PAD}" y="64">{esc(t["subtitle"])}</text>',
+    ]
+
+    # 右上角图例（水平一行，右对齐）
+    ly = 41.0
+    ref_w = 128 if t["leg_ref"].isascii() else 136
+    curr_w = 42
+    prev_w = 54 if t["leg_prev"].isascii() else 64
+
+    x_ref_line = X_RIGHT - ref_w - 18
     x_curr_box = x_ref_line - 14 - curr_w - 14
     x_prev_box = x_curr_box - 14 - prev_w - 14
 
     out.append(
-        f'<rect class="bar-prev" x="{x_prev_box:.1f}" y="{ly - 8:.1f}" '
-        f'width="11" height="8" rx="2"/>'
+        f'<rect class="bar-prev" x="{x_prev_box:.1f}" y="{ly - 7.5:.1f}" '
+        f'width="12" height="7" rx="1"/>'
     )
     out.append(
-        f'<text class="legend" x="{x_prev_box + 15:.1f}" y="{ly:.1f}">'
+        f'<text class="legend" x="{x_prev_box + 16:.1f}" y="{ly:.1f}">'
         f'{esc(t["leg_prev"])}</text>'
     )
     out.append(
-        f'<rect class="bar-curr" x="{x_curr_box:.1f}" y="{ly - 8:.1f}" '
-        f'width="11" height="8" rx="2"/>'
+        f'<rect class="bar-curr" x="{x_curr_box:.1f}" y="{ly - 7.5:.1f}" '
+        f'width="12" height="7" rx="1"/>'
     )
     out.append(
-        f'<text class="legend" x="{x_curr_box + 15:.1f}" y="{ly:.1f}">'
+        f'<text class="legend" x="{x_curr_box + 16:.1f}" y="{ly:.1f}">'
         f'{esc(t["leg_curr"])}</text>'
     )
-    out.append(_line("ref-line", x_ref_line, ly - 4, x_ref_line + 14, ly - 4))
+    out.append(line("ref-line", x_ref_line, ly - 4, x_ref_line + 14, ly - 4))
     out.append(
         f'<text class="legend" x="{x_ref_line + 18:.1f}" y="{ly:.1f}">'
         f'{esc(t["leg_ref"])}</text>'
     )
-    return out, 84.0
-
-
-def _kpi_strip(t: dict[str, Any], y0: float) -> tuple[list[str], float]:
-    out: list[str] = []
-    gap = 12.0
-    cw = (INNER_W - gap * 2) / 3
-    ch = 78.0
-    for i, (kicker, big, badge, foot, tone) in enumerate(t["kpi"]):
-        x = PAD + i * (cw + gap)
-        out.append(
-            f'<rect class="card" x="{x:.1f}" y="{y0:.1f}" '
-            f'width="{cw:.1f}" height="{ch:.1f}" rx="10"/>'
-        )
-        accent_cls = "accent-teal" if tone == "teal" else "accent-blue"
-        out.append(
-            f'<rect class="{accent_cls}" x="{x + 14:.1f}" y="{y0:.1f}" '
-            f'width="36" height="3" rx="1.5"/>'
-        )
-        out.append(
-            f'<text class="kpi-kicker" x="{x + 14:.1f}" y="{y0 + 21:.1f}">'
-            f"{esc(kicker)}</text>"
-        )
-        out.append(
-            f'<text class="kpi-val" x="{x + 14:.1f}" y="{y0 + 50:.1f}">'
-            f"{esc(big)}</text>"
-        )
-
-        pill_w = max(58.0, len(badge) * 7.4 + 16)
-        pill_cx = x + cw - 14 - pill_w / 2
-        bg_c = "pill-teal-bg" if tone == "teal" else "pill-pos-bg"
-        tx_c = "pill-teal-txt" if tone == "teal" else "pill-pos-txt"
-        out.append(pill(pill_cx, y0 + 42.5, pill_w, 21, badge, bg_c, tx_c))
-
-        out.append(
-            f'<text class="kpi-foot" x="{x + 14:.1f}" y="{y0 + 68:.1f}">'
-            f"{esc(foot)}</text>"
-        )
-
-    return out, y0 + ch + 14.0
+    out.append(line("rule-heavy", PAD, 78, X_RIGHT, 78))
+    return out, 102.0
 
 
 def _panel_frames(t: dict[str, Any], y0: float) -> tuple[list[str], float]:
-    out: list[str] = []
-    ph = 204.0
-    out.append(
-        f'<rect class="card" x="{PAD}" y="{y0:.1f}" '
-        f'width="{INNER_W}" height="{ph:.1f}" rx="10"/>'
-    )
-    out.append(
-        f'<text class="panel-head" x="{PAD + 16}" y="{y0 + 24:.1f}">'
-        f'{esc(t["frames_head"])}</text>'
-    )
-    out.append(
-        f'<text class="panel-sub" x="{W - PAD - 16}" y="{y0 + 24:.1f}" '
-        f'text-anchor="end">{esc(t["frames_sub"])}</text>'
-    )
+    out = panel_header("A", t["frames_head"], t["frames_sub"], y0)
 
-    label_x = PAD + 118
-    x0 = PAD + 130
-    x1 = PAD + 558
-    col_val_x = PAD + 572
-    col_delta_cx = PAD + 694
-    col_cov_x = W - PAD - 16
+    label_x = PAD + 110       # 138
+    x0 = PAD + 122            # 150 (0%)
+    x1 = PAD + 536            # 564 (100%), width = 414
+    col_val_x = PAD + 646     # 674 (right-aligned old->new)
+    col_delta_x = PAD + 716   # 744 (right-aligned delta)
+    col_cov_x = X_RIGHT       # 812 (right-aligned cov)
 
     def sx(pct: float) -> float:
         return x0 + (pct / 100.0) * (x1 - x0)
 
-    hdr_y = y0 + 46.0
-    plot_top = y0 + 54.0
-    row_h = 31.0
+    hdr_y = y0 + 26.0
+    plot_top = y0 + 34.0
+    row_h = 30.0
     plot_bot = plot_top + row_h * len(FRAMES_ROWS)
 
     out.append(
@@ -363,12 +258,12 @@ def _panel_frames(t: dict[str, Any], y0: float) -> tuple[list[str], float]:
         f'{esc(t["frames_col_metric"])}</text>'
     )
     out.append(
-        f'<text class="col-head" x="{col_val_x:.1f}" y="{hdr_y:.1f}">'
-        f'{esc(t["frames_col_val"])}</text>'
+        f'<text class="col-head" x="{col_val_x:.1f}" y="{hdr_y:.1f}" '
+        f'text-anchor="end">{esc(t["frames_col_val"])}</text>'
     )
     out.append(
-        f'<text class="col-head" x="{col_delta_cx:.1f}" y="{hdr_y:.1f}" '
-        f'text-anchor="middle">{esc(t["frames_col_delta"])}</text>'
+        f'<text class="col-head" x="{col_delta_x:.1f}" y="{hdr_y:.1f}" '
+        f'text-anchor="end">{esc(t["frames_col_delta"])}</text>'
     )
     out.append(
         f'<text class="col-head" x="{col_cov_x:.1f}" y="{hdr_y:.1f}" '
@@ -377,7 +272,7 @@ def _panel_frames(t: dict[str, Any], y0: float) -> tuple[list[str], float]:
 
     for tick in (0, 25, 50, 75, 100):
         tx = sx(tick)
-        out.append(_line("axis" if tick == 0 else "grid", tx, plot_top, tx, plot_bot))
+        out.append(line("axis" if tick == 0 else "grid", tx, plot_top, tx, plot_bot))
         out.append(
             f'<text class="tick" x="{tx:.1f}" y="{plot_bot + 14:.1f}" '
             f'text-anchor="middle">{tick}%</text>'
@@ -385,12 +280,12 @@ def _panel_frames(t: dict[str, Any], y0: float) -> tuple[list[str], float]:
 
     rx_multi = sx(66.0)
     rx_oracle = sx(72.9)
-    out.append(_line("ref-line", rx_multi, plot_top - 2, rx_multi, plot_bot))
+    out.append(line("ref-line", rx_multi, plot_top - 2, rx_multi, plot_bot))
     out.append(
         f'<text class="ref-lbl" x="{rx_multi - 5:.1f}" y="{hdr_y:.1f}" '
         f'text-anchor="end">{esc(t["frames_ref_multi"])}</text>'
     )
-    out.append(_line("ref-line", rx_oracle, plot_top - 2, rx_oracle, plot_bot))
+    out.append(line("ref-line", rx_oracle, plot_top - 2, rx_oracle, plot_bot))
     out.append(
         f'<text class="ref-lbl" x="{rx_oracle + 5:.1f}" y="{hdr_y:.1f}">'
         f'{esc(t["frames_ref_oracle"])}</text>'
@@ -400,7 +295,7 @@ def _panel_frames(t: dict[str, Any], y0: float) -> tuple[list[str], float]:
         ry = plot_top + idx * row_h
         cy = ry + row_h / 2
         if idx > 0:
-            out.append(_line("row-sep", PAD + 14, ry, W - PAD - 14, ry))
+            out.append(line("row-sep", PAD, ry, X_RIGHT, ry))
 
         lbl_cls = "mode-strong" if mode == "deep_thinking" else "mode"
         out.append(
@@ -408,31 +303,29 @@ def _panel_frames(t: dict[str, Any], y0: float) -> tuple[list[str], float]:
             f'text-anchor="end">{esc(t["mode"][mode])}</text>'
         )
 
-        out.append(rbar(x0, ry + 5.5, sx(old_v) - x0, 6.5, "bar-prev", r=2.0))
+        out.append(bar(x0, ry + 5.5, sx(old_v) - x0, 6.0, "bar-prev"))
         if mode == "closed_book":
             curr_cls = "bar-base"
         elif mode == "deep_thinking":
             curr_cls = "bar-hero"
         else:
             curr_cls = "bar-curr"
-        out.append(rbar(x0, ry + 14.0, sx(new_v) - x0, 11.5, curr_cls, r=3.0))
+        out.append(bar(x0, ry + 13.5, sx(new_v) - x0, 10.5, curr_cls))
 
         val_cls = "val-strong" if sig else "val"
         out.append(
-            f'<text x="{col_val_x:.1f}" y="{cy + 4:.1f}">'
+            f'<text x="{col_val_x:.1f}" y="{cy + 4:.1f}" text-anchor="end">'
             f'<tspan class="val-old">{old_v:.1f}</tspan>'
             f'<tspan class="arrow"> → </tspan>'
             f'<tspan class="{val_cls}">{new_v:.1f}%</tspan></text>'
         )
 
         d_txt = fmt_sign(delta, ".1f", "%") + ("*" if sig else "")
-        if sig:
-            out.append(pill(col_delta_cx, cy, 62.0, 19.0, d_txt, "pill-pos-bg", "pill-pos-txt"))
-        else:
-            out.append(
-                f'<text class="delta-muted" x="{col_delta_cx:.1f}" y="{cy + 4:.1f}" '
-                f'text-anchor="middle">{esc(d_txt)}</text>'
-            )
+        d_cls = "delta-pos" if sig else "delta-muted"
+        out.append(
+            f'<text class="{d_cls}" x="{col_delta_x:.1f}" y="{cy + 4:.1f}" '
+            f'text-anchor="end">{esc(d_txt)}</text>'
+        )
 
         if old_cov is None or new_cov is None:
             out.append(
@@ -446,131 +339,114 @@ def _panel_frames(t: dict[str, Any], y0: float) -> tuple[list[str], float]:
             )
         else:
             out.append(
-                f'<text class="val-cov-up" x="{col_cov_x:.1f}" y="{cy + 4:.1f}" '
+                f'<text class="val-strong" x="{col_cov_x:.1f}" y="{cy + 4:.1f}" '
                 f'text-anchor="end">{old_cov}→{new_cov}%</text>'
             )
 
-    return out, y0 + ph + 14.0
+    sep_y = plot_bot + 30.0
+    out.append(line("rule", PAD, sep_y, X_RIGHT, sep_y))
+    return out, sep_y + 26.0
 
 
 def _panel_multihop(t: dict[str, Any], y0: float) -> tuple[list[str], float]:
-    out: list[str] = []
-    gap = 12.0
-    cw = (INNER_W - gap) / 2
-    ch = 218.0
+    out = panel_header("B", t["mhr_head"], t["mhr_sub"], y0)
 
-    # ── 左子卡：事实正确性 (1–5) ──
-    lx = float(PAD)
-    out.append(
-        f'<rect class="card" x="{lx:.1f}" y="{y0:.1f}" '
-        f'width="{cw:.1f}" height="{ch:.1f}" rx="10"/>'
-    )
-    out.append(
-        f'<text class="panel-head" x="{lx + 16:.1f}" y="{y0 + 24:.1f}">'
-        f'{esc(t["mhr_fa_head"])}</text>'
-    )
-    out.append(
-        f'<text class="panel-sub" x="{lx + 16:.1f}" y="{y0 + 41:.1f}">'
-        f'{esc(t["mhr_fa_sub"])}</text>'
-    )
+    mid_x = W / 2.0  # 420
+    hdr_y = y0 + 26.0
+    top = y0 + 36.0
+    row_h = 30.0
 
-    l_lbl_x = lx + 102
-    l_x0 = lx + 110
-    l_x1 = lx + 258
-    l_val_x = lx + 266
-    l_pill_cx = lx + 362
+    # ── 左半：事实正确性 (1–5) ──
+    l_lbl_x = PAD + 94       # 122
+    l_x0 = PAD + 104         # 132
+    l_x1 = PAD + 242         # 270 (width 138)
+    l_val_x = PAD + 328      # 356 (right-aligned)
+    l_del_x = mid_x - 14     # 406 (right-aligned, 50px gap for +0.53*)
 
     def lsx(score: float) -> float:
         return l_x0 + (score - 1.0) / 4.0 * (l_x1 - l_x0)
 
-    l_top = y0 + 54.0
-    row_h = 32.0
-    l_bot = l_top + row_h * len(MHR_FA_ROWS)
-
+    l_bot = top + row_h * len(MHR_FA_ROWS)
+    out.append(
+        f'<text class="col-head" x="{l_x0:.1f}" y="{hdr_y:.1f}">'
+        f'{esc(t["mhr_fa_col"])}</text>'
+    )
     for v in (1, 2, 3, 4, 5):
         tx = lsx(v)
-        out.append(_line("axis" if v == 1 else "grid", tx, l_top, tx, l_bot))
+        out.append(line("axis" if v == 1 else "grid", tx, top, tx, l_bot))
         out.append(
-            f'<text class="tick" x="{tx:.1f}" y="{l_bot + 15:.1f}" '
+            f'<text class="tick" x="{tx:.1f}" y="{l_bot + 14:.1f}" '
             f'text-anchor="middle">{v}</text>'
         )
 
     for idx, (mode, old_s, new_s, delta, sig) in enumerate(MHR_FA_ROWS):
-        ry = l_top + idx * row_h
+        ry = top + idx * row_h
         cy = ry + row_h / 2
         if idx > 0:
-            out.append(_line("row-sep", lx + 14, ry, lx + cw - 14, ry))
+            out.append(line("row-sep", PAD, ry, mid_x - 16, ry))
         lbl_cls = "mode-strong" if mode == "deep_thinking" else "mode"
         out.append(
             f'<text class="{lbl_cls}" x="{l_lbl_x:.1f}" y="{cy + 4:.1f}" '
             f'text-anchor="end">{esc(t["mode"][mode])}</text>'
         )
-        out.append(rbar(l_x0, ry + 6.0, lsx(old_s) - l_x0, 6.5, "bar-prev", r=2.0))
+        out.append(bar(l_x0, ry + 5.5, lsx(old_s) - l_x0, 6.0, "bar-prev"))
         if mode == "closed_book":
             curr_cls = "bar-base"
         elif mode == "deep_thinking":
             curr_cls = "bar-hero"
         else:
             curr_cls = "bar-curr"
-        out.append(rbar(l_x0, ry + 14.5, lsx(new_s) - l_x0, 11.5, curr_cls, r=3.0))
+        out.append(bar(l_x0, ry + 13.5, lsx(new_s) - l_x0, 10.5, curr_cls))
 
         val_cls = "val-strong" if sig else "val"
         out.append(
-            f'<text x="{l_val_x:.1f}" y="{cy + 4:.1f}">'
+            f'<text x="{l_val_x:.1f}" y="{cy + 4:.1f}" text-anchor="end">'
             f'<tspan class="val-old">{old_s:.2f}</tspan>'
             f'<tspan class="arrow">→</tspan>'
             f'<tspan class="{val_cls}">{new_s:.2f}</tspan></text>'
         )
         d_txt = fmt_sign(delta, ".2f") + ("*" if sig else "")
-        if sig:
-            out.append(pill(l_pill_cx, cy, 50.0, 18.0, d_txt, "pill-pos-bg", "pill-pos-txt"))
-        else:
-            out.append(
-                f'<text class="delta-muted" x="{l_pill_cx:.1f}" y="{cy + 4:.1f}" '
-                f'text-anchor="middle">{esc(d_txt)}</text>'
-            )
+        d_cls = "delta-pos" if sig else "delta-muted"
+        out.append(
+            f'<text class="{d_cls}" x="{l_del_x:.1f}" y="{cy + 4:.1f}" '
+            f'text-anchor="end">{esc(d_txt)}</text>'
+        )
 
-    # ── 右子卡：官方 Hits@4 ──
-    rx = lx + cw + gap
-    out.append(
-        f'<rect class="card" x="{rx:.1f}" y="{y0:.1f}" '
-        f'width="{cw:.1f}" height="{ch:.1f}" rx="10"/>'
-    )
-    out.append(
-        f'<text class="panel-head" x="{rx + 16:.1f}" y="{y0 + 24:.1f}">'
-        f'{esc(t["mhr_h4_head"])}</text>'
-    )
-    out.append(
-        f'<text class="panel-sub" x="{rx + 16:.1f}" y="{y0 + 41:.1f}">'
-        f'{esc(t["mhr_h4_sub"])}</text>'
-    )
+    # 中间分隔竖线
+    out.append(line("rule", mid_x, hdr_y - 10, mid_x, l_bot + 16))
 
-    r_lbl_x = rx + 102
-    r_x0 = rx + 110
-    r_x1 = rx + 258
-    r_val_x = rx + 266
-    r_pill_cx = rx + 362
+    # ── 右半：官方 Hits@4 (0–1) ──
+    rx_base = mid_x + 16     # 436
+    r_lbl_x = rx_base + 92   # 528
+    r_x0 = rx_base + 102     # 538
+    r_x1 = rx_base + 240     # 676 (width 138)
+    r_val_x = rx_base + 328  # 764 (right-aligned)
+    r_del_x = X_RIGHT        # 812 (right-aligned, 48px gap for +0.39)
 
     def rsx(v: float) -> float:
         return r_x0 + v * (r_x1 - r_x0)
 
-    r_top = y0 + 68.0
-    r_row_h = 33.0
+    r_top = top + 16.0
+    r_row_h = 31.0
     r_bot = r_top + r_row_h * len(MHR_HITS4_ROWS)
 
+    out.append(
+        f'<text class="col-head" x="{r_x0:.1f}" y="{hdr_y:.1f}">'
+        f'{esc(t["mhr_h4_col"])}</text>'
+    )
     for v in (0.0, 0.25, 0.5, 0.75, 1.0):
         tx = rsx(v)
-        out.append(_line("axis" if v == 0.0 else "grid", tx, r_top, tx, r_bot))
+        out.append(line("axis" if v == 0.0 else "grid", tx, r_top, tx, r_bot))
         lbl = "0" if v == 0 else ("1" if v == 1 else f"{v:.2f}".rstrip("0"))
         out.append(
-            f'<text class="tick" x="{tx:.1f}" y="{r_bot + 15:.1f}" '
+            f'<text class="tick" x="{tx:.1f}" y="{r_bot + 14:.1f}" '
             f'text-anchor="middle">{lbl}</text>'
         )
 
     ref_x = rsx(0.66)
-    out.append(_line("ref-line", ref_x, r_top - 4, ref_x, r_bot))
+    out.append(line("ref-line", ref_x, r_top - 3, ref_x, r_bot))
     out.append(
-        f'<text class="ref-lbl" x="{ref_x:.1f}" y="{r_top - 7:.1f}" '
+        f'<text class="ref-lbl" x="{ref_x:.1f}" y="{r_top - 6:.1f}" '
         f'text-anchor="middle">{esc(t["mhr_ref_paper"])}</text>'
     )
 
@@ -578,63 +454,58 @@ def _panel_multihop(t: dict[str, Any], y0: float) -> tuple[list[str], float]:
         ry = r_top + idx * r_row_h
         cy = ry + r_row_h / 2
         if idx > 0:
-            out.append(_line("row-sep", rx + 14, ry, rx + cw - 14, ry))
+            out.append(line("row-sep", rx_base, ry, X_RIGHT, ry))
         lbl_cls = "mode-strong" if mode == "deep_thinking" else "mode"
         out.append(
             f'<text class="{lbl_cls}" x="{r_lbl_x:.1f}" y="{cy + 4:.1f}" '
             f'text-anchor="end">{esc(t["mode"][mode])}</text>'
         )
-        out.append(rbar(r_x0, ry + 6.5, rsx(old_h) - r_x0, 6.5, "bar-prev", r=2.0))
+        out.append(bar(r_x0, ry + 6.0, rsx(old_h) - r_x0, 6.0, "bar-prev"))
         curr_cls = "bar-hero" if mode == "deep_thinking" else "bar-curr"
-        out.append(rbar(r_x0, ry + 15.0, rsx(new_h) - r_x0, 11.5, curr_cls, r=3.0))
+        out.append(bar(r_x0, ry + 14.0, rsx(new_h) - r_x0, 10.5, curr_cls))
 
         out.append(
-            f'<text x="{r_val_x:.1f}" y="{cy + 4:.1f}">'
+            f'<text x="{r_val_x:.1f}" y="{cy + 4:.1f}" text-anchor="end">'
             f'<tspan class="val-old">{old_h:.2f}</tspan>'
             f'<tspan class="arrow">→</tspan>'
             f'<tspan class="val-strong">{new_h:.2f}</tspan></text>'
         )
         out.append(
-            pill(r_pill_cx, cy, 46.0, 18.0, fmt_sign(delta, ".2f"), "pill-pos-bg", "pill-pos-txt")
+            f'<text class="delta-pos" x="{r_del_x:.1f}" y="{cy + 4:.1f}" '
+            f'text-anchor="end">{esc(fmt_sign(delta, ".2f"))}</text>'
         )
 
+    note_y = max(l_bot, r_bot) + 33.0
     out.append(
-        f'<text class="sub-foot" x="{rx + 16:.1f}" y="{y0 + ch - 13:.1f}">'
+        f'<text class="sub-foot" x="{PAD}" y="{note_y:.1f}">'
         f'{esc(t["mhr_evid_note"])}</text>'
     )
-    return out, y0 + ch + 14.0
+    sep_y = note_y + 14.0
+    out.append(line("rule", PAD, sep_y, X_RIGHT, sep_y))
+    return out, sep_y + 26.0
 
 
 def _panel_qasa(t: dict[str, Any], y0: float) -> tuple[list[str], float]:
-    out: list[str] = []
-    ph = 192.0
-    out.append(
-        f'<rect class="card" x="{PAD}" y="{y0:.1f}" '
-        f'width="{INNER_W}" height="{ph:.1f}" rx="10"/>'
-    )
-    out.append(
-        f'<text class="panel-head" x="{PAD + 16}" y="{y0 + 24:.1f}">'
-        f'{esc(t["qasa_head"])}</text>'
-    )
-    out.append(
-        f'<text class="panel-sub" x="{W - PAD - 16}" y="{y0 + 24:.1f}" '
-        f'text-anchor="end">{esc(t["qasa_sub"])}</text>'
-    )
+    out = panel_header("C", t["qasa_head"], t["qasa_sub"], y0)
 
-    hdr_y = y0 + 48.0
-    top = y0 + 56.0
+    mid_x = W / 2.0  # 420
+    hdr_y = y0 + 26.0
+    top = y0 + 35.0
     row_h = 28.0
     bot = top + row_h * len(QASA_ROWS)
 
-    l_lbl_x = PAD + 102
-    l_x0 = PAD + 110
-    l_x1 = PAD + 266
-    l_val_x = PAD + 274
+    # 左半：Cite F1 (0–100)
+    l_lbl_x = PAD + 94       # 122
+    l_x0 = PAD + 104         # 132
+    l_x1 = PAD + 258         # 286 (width 154)
+    l_val_x = PAD + 268      # 296
 
-    r_lbl_x = PAD + 506
-    r_x0 = PAD + 514
-    r_x1 = PAD + 670
-    r_val_x = PAD + 678
+    # 右半：Evidence Hit (0–100%)
+    rx_base = mid_x + 16     # 436
+    r_lbl_x = rx_base + 92   # 528
+    r_x0 = rx_base + 102     # 538
+    r_x1 = rx_base + 256     # 692 (width 154)
+    r_val_x = rx_base + 266  # 702
 
     out.append(
         f'<text class="col-head" x="{l_x0:.1f}" y="{hdr_y:.1f}">'
@@ -644,20 +515,18 @@ def _panel_qasa(t: dict[str, Any], y0: float) -> tuple[list[str], float]:
         f'<text class="col-head" x="{r_x0:.1f}" y="{hdr_y:.1f}">'
         f'{esc(t["qasa_right_col"])}</text>'
     )
-
-    mid_x = PAD + INNER_W / 2 - 4
-    out.append(_line("row-sep", mid_x, hdr_y - 10, mid_x, bot + 16))
+    out.append(line("rule", mid_x, hdr_y - 10, mid_x, bot + 16))
 
     for tick in (0, 25, 50, 75, 100):
         lx_t = l_x0 + (tick / 100.0) * (l_x1 - l_x0)
         rx_t = r_x0 + (tick / 100.0) * (r_x1 - r_x0)
         cls = "axis" if tick == 0 else "grid"
-        out.append(_line(cls, lx_t, top, lx_t, bot))
+        out.append(line(cls, lx_t, top, lx_t, bot))
         out.append(
             f'<text class="tick" x="{lx_t:.1f}" y="{bot + 14:.1f}" '
             f'text-anchor="middle">{tick}</text>'
         )
-        out.append(_line(cls, rx_t, top, rx_t, bot))
+        out.append(line(cls, rx_t, top, rx_t, bot))
         out.append(
             f'<text class="tick" x="{rx_t:.1f}" y="{bot + 14:.1f}" '
             f'text-anchor="middle">{tick}%</text>'
@@ -667,59 +536,55 @@ def _panel_qasa(t: dict[str, Any], y0: float) -> tuple[list[str], float]:
         ry = top + idx * row_h
         cy = ry + row_h / 2
         if idx > 0:
-            out.append(_line("row-sep", PAD + 14, ry, mid_x - 10, ry))
-            out.append(_line("row-sep", mid_x + 12, ry, W - PAD - 14, ry))
+            out.append(line("row-sep", PAD, ry, mid_x - 16, ry))
+            out.append(line("row-sep", rx_base, ry, X_RIGHT, ry))
 
-        l_mode_cls = "mode-strong" if mode == "default" else "mode"
+        # 左半：Cite F1
+        l_mcls = "mode-strong" if mode == "default" else "mode"
         out.append(
-            f'<text class="{l_mode_cls}" x="{l_lbl_x}" y="{cy + 4:.1f}" '
+            f'<text class="{l_mcls}" x="{l_lbl_x:.1f}" y="{cy + 4:.1f}" '
             f'text-anchor="end">{esc(t["mode"][mode])}</text>'
         )
         lw = (cf1 / 100.0) * (l_x1 - l_x0)
-        l_bar_cls = "bar-teal-hero" if mode == "default" else "bar-teal"
-        out.append(rbar(l_x0, cy - 6.5, lw, 13.0, l_bar_cls, r=3.5))
-        l_val_cls = "val-strong" if mode == "default" else "val"
+        out.append(bar(l_x0, cy - 5.5, lw, 11.0, "bar-hero" if mode == "default" else "bar-curr"))
+        l_vcls = "val-strong" if mode == "default" else "val"
         out.append(
             f'<text x="{l_val_x:.1f}" y="{cy + 4:.1f}">'
-            f'<tspan class="{l_val_cls}">{cf1:.1f}</tspan>'
+            f'<tspan class="{l_vcls}">{cf1:.1f}</tspan>'
             f'<tspan class="muted-sm" dx="6">P {cprec:.1f} / R {crec:.1f}</tspan></text>'
         )
 
-        r_mode_cls = "mode-strong" if mode == "deep_thinking" else "mode"
+        # 右半：Evidence Hit
+        r_mcls = "mode-strong" if mode == "deep_thinking" else "mode"
         out.append(
-            f'<text class="{r_mode_cls}" x="{r_lbl_x}" y="{cy + 4:.1f}" '
+            f'<text class="{r_mcls}" x="{r_lbl_x:.1f}" y="{cy + 4:.1f}" '
             f'text-anchor="end">{esc(t["mode"][mode])}</text>'
         )
         rw = (ehit / 100.0) * (r_x1 - r_x0)
-        r_bar_cls = "bar-indigo-hero" if mode == "deep_thinking" else "bar-indigo"
-        out.append(rbar(r_x0, cy - 6.5, rw, 13.0, r_bar_cls, r=3.5))
-        r_val_cls = "val-strong" if mode == "deep_thinking" else "val"
+        r_bcls = "bar-sec-hero" if mode == "deep_thinking" else "bar-sec"
+        out.append(bar(r_x0, cy - 5.5, rw, 11.0, r_bcls))
+        r_vcls = "val-strong" if mode == "deep_thinking" else "val"
         out.append(
             f'<text x="{r_val_x:.1f}" y="{cy + 4:.1f}">'
-            f'<tspan class="{r_val_cls}">{ehit:.1f}%</tspan>'
+            f'<tspan class="{r_vcls}">{ehit:.1f}%</tspan>'
             f'<tspan class="muted-sm" dx="6">ROUGE-L {rouge:.1f}</tspan></text>'
         )
 
+    note_y = bot + 32.0
     out.append(
-        f'<text class="sub-foot" x="{PAD + 16}" y="{y0 + ph - 12:.1f}">'
-        f'{esc(t["qasa_base_note"])}</text>'
+        f'<text class="sub-foot" x="{PAD}" y="{note_y:.1f}">{esc(t["qasa_base_note"])}</text>'
     )
-    return out, y0 + ph + 14.0
+    sep_y = note_y + 14.0
+    out.append(line("rule-heavy", PAD, sep_y, X_RIGHT, sep_y))
+    return out, sep_y + 20.0
 
 
 def _footer(t: dict[str, Any], y0: float) -> tuple[list[str], float]:
-    out: list[str] = [
-        f'<text class="foot" x="{PAD}" y="{y0 + 12:.1f}">{esc(t["foot1"])}</text>',
+    out = [
+        f'<text class="foot" x="{PAD}" y="{y0:.1f}">{esc(t["foot1"])}</text>',
+        f'<text class="foot" x="{PAD}" y="{y0 + 17:.1f}">{esc(t["foot2"])}</text>',
     ]
-    tag = t["pending_tag"]
-    tag_w = 54.0 if tag.isascii() else 42.0
-    py = y0 + 31.0
-    out.append(pill(PAD + tag_w / 2, py - 3.5, tag_w, 18.0, tag, "pill-warn-bg", "pill-warn-txt"))
-    out.append(
-        f'<text class="foot" x="{PAD + tag_w + 8:.1f}" y="{py:.1f}">'
-        f'{esc(t["foot2"])}</text>'
-    )
-    return out, py + 20.0
+    return out, y0 + 38.0
 
 
 def render(lang: str) -> str:
@@ -727,8 +592,6 @@ def render(lang: str) -> str:
     parts: list[str] = []
 
     p, y = _header(t)
-    parts.extend(p)
-    p, y = _kpi_strip(t, y)
     parts.extend(p)
     p, y = _panel_frames(t, y)
     parts.extend(p)
@@ -744,85 +607,65 @@ def render(lang: str) -> str:
     font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei",
                  "Noto Sans CJK SC", sans-serif;
     font-variant-numeric: tabular-nums;
-    fill: #334155;
+    fill: #27272a;
   }
-  .bg { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1; }
-  .card { fill: #ffffff; stroke: #e2e8f0; stroke-width: 1; }
-  .title { font-size: 17.5px; font-weight: 700; fill: #0f172a; letter-spacing: -0.2px; }
-  .subtitle { font-size: 11.5px; fill: #64748b; }
-  .legend { font-size: 11px; fill: #475569; }
-  .accent-blue { fill: #2563eb; }
-  .accent-teal { fill: #0d9488; }
-  .kpi-kicker { font-size: 10.5px; font-weight: 600; fill: #64748b; }
-  .kpi-val { font-size: 21px; font-weight: 700; fill: #0f172a; letter-spacing: -0.3px; }
-  .kpi-foot { font-size: 10.5px; fill: #64748b; }
-  .panel-head { font-size: 13.5px; font-weight: 700; fill: #0f172a; }
-  .panel-sub { font-size: 11px; fill: #64748b; }
-  .col-head { font-size: 10.5px; font-weight: 600; fill: #64748b; }
-  .mode { font-size: 11.5px; fill: #475569; }
-  .mode-strong { font-size: 11.5px; font-weight: 700; fill: #0f172a; }
-  .val { font-size: 11.5px; font-weight: 600; fill: #1e293b; }
-  .val-strong { font-size: 11.5px; font-weight: 700; fill: #0f172a; }
-  .val-old { font-size: 11px; fill: #94a3b8; }
-  .val-cov-up { font-size: 11px; font-weight: 600; fill: #059669; }
-  .arrow { font-size: 10.5px; fill: #94a3b8; }
-  .delta-muted { font-size: 11px; fill: #64748b; }
-  .muted { font-size: 11px; fill: #64748b; }
-  .muted-sm { font-size: 10.5px; fill: #64748b; }
-  .tick { font-size: 10px; fill: #94a3b8; }
-  .sub-foot { font-size: 10.5px; fill: #64748b; }
-  .foot { font-size: 10.5px; fill: #64748b; }
-  .bar-prev { fill: #cbd5e1; }
-  .bar-base { fill: #64748b; }
-  .bar-curr { fill: #3b82f6; }
-  .bar-hero { fill: #1d4ed8; }
-  .bar-teal { fill: #14b8a6; }
-  .bar-teal-hero { fill: #0f766e; }
-  .bar-indigo { fill: #6366f1; }
-  .bar-indigo-hero { fill: #4338ca; }
-  .grid { stroke: #f1f5f9; stroke-width: 1; }
-  .axis { stroke: #cbd5e1; stroke-width: 1; }
-  .row-sep { stroke: #f1f5f9; stroke-width: 1; }
-  .ref-line { stroke: #d97706; stroke-width: 1.25; stroke-dasharray: 4 3; opacity: 0.85; }
-  .ref-lbl { font-size: 10px; font-weight: 600; fill: #b45309; }
-  .pill-pos-bg { fill: #dcfce7; }
-  .pill-pos-txt { font-size: 10.5px; font-weight: 700; fill: #15803d; }
-  .pill-teal-bg { fill: #ccfbf1; }
-  .pill-teal-txt { font-size: 10.5px; font-weight: 700; fill: #0f766e; }
-  .pill-warn-bg { fill: #fef3c7; }
-  .pill-warn-txt { font-size: 10px; font-weight: 700; fill: #b45309; }
+  .bg { fill: #fcfcfb; stroke: #deded9; stroke-width: 1; }
+  .title { font-size: 16.5px; font-weight: 700; fill: #111110; letter-spacing: -0.2px; }
+  .subtitle { font-size: 11px; fill: #63625e; }
+  .legend { font-size: 10.5px; fill: #4a4946; }
+  .rule-heavy { stroke: #c8c7c1; stroke-width: 1; }
+  .rule { stroke: #e6e5e0; stroke-width: 1; }
+  .panel-tag { font-size: 13.5px; font-weight: 700; fill: #111110; }
+  .panel-head { font-size: 13px; font-weight: 600; fill: #181817; }
+  .panel-sub { font-size: 10.5px; fill: #6f6e69; }
+  .col-head { font-size: 10.5px; font-weight: 600; fill: #575652; }
+  .mode { font-size: 11px; fill: #4a4946; }
+  .mode-strong { font-size: 11px; font-weight: 700; fill: #111110; }
+  .val { font-size: 11px; font-weight: 500; fill: #1f1f1d; }
+  .val-strong { font-size: 11px; font-weight: 700; fill: #111110; }
+  .val-old { font-size: 10.5px; fill: #8c8b85; }
+  .arrow { font-size: 10px; fill: #a1a09a; }
+  .delta-pos { font-size: 11px; font-weight: 700; fill: #1b5e3c; }
+  .delta-muted { font-size: 10.5px; fill: #7a7974; }
+  .muted { font-size: 10.5px; fill: #6f6e69; }
+  .muted-sm { font-size: 10px; fill: #73726d; }
+  .tick { font-size: 10px; fill: #8c8b85; }
+  .sub-foot { font-size: 10.5px; fill: #63625e; }
+  .foot { font-size: 10.5px; fill: #6f6e69; }
+  .bar-prev { fill: #d4d3cd; }
+  .bar-base { fill: #7d7c76; }
+  .bar-curr { fill: #2c5f8a; }
+  .bar-hero { fill: #183e63; }
+  .bar-sec { fill: #55738c; }
+  .bar-sec-hero { fill: #334e68; }
+  .grid { stroke: #ecebe6; stroke-width: 1; }
+  .axis { stroke: #b8b7b0; stroke-width: 1; }
+  .row-sep { stroke: #f2f1ec; stroke-width: 1; }
+  .ref-line { stroke: #9a5b3c; stroke-width: 1.1; stroke-dasharray: 3 3; }
+  .ref-lbl { font-size: 10px; font-weight: 600; fill: #8c4f32; }
   @media (prefers-color-scheme: dark) {
-    text { fill: #cbd5e1; }
-    .bg { fill: #0f172a; stroke: #1e293b; }
-    .card { fill: #151f32; stroke: #243247; }
-    .title, .kpi-val, .panel-head, .mode-strong, .val-strong { fill: #f8fafc; }
-    .subtitle, .kpi-kicker, .kpi-foot, .panel-sub, .col-head,
-    .muted, .muted-sm, .sub-foot, .foot, .delta-muted { fill: #94a3b8; }
-    .legend, .mode { fill: #cbd5e1; }
-    .val { fill: #e2e8f0; }
-    .val-old, .arrow, .tick { fill: #64748b; }
-    .val-cov-up { fill: #34d399; }
-    .accent-blue { fill: #60a5fa; }
-    .accent-teal { fill: #2dd4bf; }
-    .bar-prev { fill: #334155; }
-    .bar-base { fill: #64748b; }
-    .bar-curr { fill: #3b82f6; }
-    .bar-hero { fill: #60a5fa; }
-    .bar-teal { fill: #14b8a6; }
-    .bar-teal-hero { fill: #2dd4bf; }
-    .bar-indigo { fill: #6366f1; }
-    .bar-indigo-hero { fill: #818cf8; }
-    .grid { stroke: #1e293b; }
-    .axis { stroke: #334155; }
-    .row-sep { stroke: #1e293b; }
-    .ref-line { stroke: #f59e0b; opacity: 0.85; }
-    .ref-lbl { fill: #fbbf24; }
-    .pill-pos-bg { fill: rgba(16, 185, 129, 0.18); }
-    .pill-pos-txt { fill: #34d399; }
-    .pill-teal-bg { fill: rgba(45, 212, 191, 0.18); }
-    .pill-teal-txt { fill: #2dd4bf; }
-    .pill-warn-bg { fill: rgba(245, 158, 11, 0.18); }
-    .pill-warn-txt { fill: #fbbf24; }
+    text { fill: #d4d4cf; }
+    .bg { fill: #161615; stroke: #2c2c29; }
+    .title, .panel-tag, .panel-head, .mode-strong, .val-strong { fill: #f2f1ec; }
+    .subtitle, .panel-sub, .col-head, .muted, .muted-sm,
+    .sub-foot, .foot, .delta-muted { fill: #91908a; }
+    .legend, .mode { fill: #c2c1ba; }
+    .val { fill: #e2e1dc; }
+    .val-old, .arrow, .tick { fill: #6e6d68; }
+    .delta-pos { fill: #6bc497; }
+    .rule-heavy { stroke: #3a3a36; }
+    .rule { stroke: #272724; }
+    .bar-prev { fill: #3b3b37; }
+    .bar-base { fill: #6e6d67; }
+    .bar-curr { fill: #4f86b8; }
+    .bar-hero { fill: #78aee0; }
+    .bar-sec { fill: #6c8aa3; }
+    .bar-sec-hero { fill: #95b5cf; }
+    .grid { stroke: #222220; }
+    .axis { stroke: #474742; }
+    .row-sep { stroke: #1e1e1c; }
+    .ref-line { stroke: #c48866; }
+    .ref-lbl { fill: #d49b7a; }
   }"""
 
     h_int = int(round(h))
@@ -831,7 +674,7 @@ def render(lang: str) -> str:
         f'viewBox="0 0 {W} {h_int}" role="img" aria-label="{esc(t["aria"])}">\n'
         f"<title>{esc(t['aria'])}</title>\n"
         f"<style>{style}\n</style>\n"
-        f'<rect class="bg" x="0.5" y="0.5" width="{W - 1}" height="{h_int - 1}" rx="14"/>\n'
+        f'<rect class="bg" x="0.5" y="0.5" width="{W - 1}" height="{h_int - 1}" rx="6"/>\n'
         + "\n".join(parts)
         + "\n</svg>\n"
     )
