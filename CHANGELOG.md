@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 变更 (Changed)
+
+- **文档：用 KA_Benchmark 最终评测结果重写中英文 README 评测结果一节并重绘双语图表。** 基于 KA `d91a642`（含 P36–P51）最终汇总（`KA_Benchmark/docs/results/summary_s03_s04.json`）重写 `README_ZH.md`、`README.md` 的「评测结果 / Benchmarks」一节，补齐 ResearchQA（切片 1，1,036 题，单篇 / 全库 494 篇）、MultiHop-RAG（切片 1，852 题）、FRAMES（824 题全量）、新增幻觉率指标与 ScholarQABench（QASA 1,375 题全量 / Multi 108 题全量）及可比性口径说明；同步更新 `tools/readme_benchmark_chart.py` 并重绘 `assets/benchmark-zh.svg`、`assets/benchmark-en.svg`（A–E 五栏单画布）。不定版、不改动任何版本号。
+
 ## [v3.1.0-preview.1] — 2026-12-16
 
 ### 变更 (Changed)

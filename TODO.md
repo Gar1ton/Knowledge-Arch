@@ -1128,3 +1128,4 @@
   - [x] ② 测试：答案含 `[1]`、`[2]` 时 `answer_raw` 保留原标记、`answer` 是 Harvard 改写版；不可引用时两者相同。
   - 验证：新增 2 项测试、深度思考与全文测试各加一条断言；问答基准快照 34 个场景（各档位含图谱）只多出 `answer_raw` 一键，
     其余逐字不变（`KA_UPDATE_GOLDEN=1` 重录）；`web/server.py` 原样透传结果，无白名单。全量 pytest 1824 passed、ruff、mypy。
+- [x] 文档 · 用 KA_Benchmark 最终评测结果重写中英文 README 评测结果一节并重绘双语图表（`d91a642`，含 ResearchQA 单篇/全库、MultiHop-RAG、FRAMES、幻觉率与 ScholarQABench QASA/Multi 全量；不定版、只推 developer）。验证：`ruff check .`、`mypy`、全量 `pytest`（1809 passed, 19 skipped）通过。
