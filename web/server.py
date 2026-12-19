@@ -52,8 +52,9 @@ _TOKEN_KEY = web.AppKey("token", str)
 _ORIGINS_KEY = web.AppKey("allowed_origins", frozenset)
 _SHUTDOWN_KEY = web.AppKey("shutdown_callback", object)
 _APP_VERSION_KEY = web.AppKey("app_version", str)
-_CORS_ALLOW_HEADERS = "Authorization, Content-Type"
-_CORS_ALLOW_METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+_CORS_ALLOW_HEADERS = "Authorization, Content-Type, Range"
+_CORS_ALLOW_METHODS = "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS"
+_CORS_EXPOSE_HEADERS = "Accept-Ranges, Content-Range, Content-Length, Content-Disposition"
 _LOG_HANDLER_KEY = web.AppKey("log_handler", object)
 
 
@@ -183,6 +184,7 @@ def _cors_headers(origin: str) -> dict[str, str]:
         "Access-Control-Allow-Origin": origin,
         "Access-Control-Allow-Headers": _CORS_ALLOW_HEADERS,
         "Access-Control-Allow-Methods": _CORS_ALLOW_METHODS,
+        "Access-Control-Expose-Headers": _CORS_EXPOSE_HEADERS,
         "Access-Control-Max-Age": "600",
         "Vary": "Origin",
     }

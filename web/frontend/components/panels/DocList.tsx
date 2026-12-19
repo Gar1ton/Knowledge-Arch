@@ -3,7 +3,7 @@
  * 论文列表：中栏用两行（标题 / 作者 · 年份），阅读时左栏用一行。
  * 数据、查找词、排序、折叠的组都来自 `useCollectionDocs`，两处显示的是同一份。
  */
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ds/Icon";
 import { IconButton } from "@/components/ds/IconButton";
 import { Select } from "@/components/ds/Select";
@@ -131,7 +131,7 @@ export function DocListToolbar({
 
 // ─── Rows ─────────────────────────────────────────────────────
 
-function DocRowTwoLine({
+const DocRowTwoLine = React.memo(function DocRowTwoLine({
   doc,
   active,
   cursor,
@@ -141,11 +141,10 @@ function DocRowTwoLine({
   doc: KrDocument;
   active: boolean;
   cursor: boolean;
-  onOpen: () => void;
-  onNote?: () => void;
+  onOpen: (doc: KrDocument) => void;
+  onNote?: (docId: string) => void;
 }) {
   const { t } = useI18n();
-  const [hover, setHover] = useState(false);
   const byline = bylineOf(doc);
   const issue = docIssue(doc);
   const title = doc.title || doc.filename || t("panel_untitled");
@@ -154,15 +153,16 @@ function DocRowTwoLine({
       role="option"
       aria-selected={active}
       data-doc-id={doc.doc_id}
-      onClick={onOpen}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
+      className={active ? "doc-row doc-row--two doc-row--active" : "doc-row doc-row--two"}
+      onClick={() => onOpen(doc)}
       style={{
         padding: "7px 12px",
         cursor: "pointer",
         borderBottom: "1px solid color-mix(in srgb, var(--border) 60%, transparent)",
-        background: active ? "var(--select-bg)" : hover || cursor ? "var(--surface-hover)" : "transparent",
+        background: active ? "var(--select-bg)" : cursor ? "var(--surface-hover)" : undefined,
         boxShadow: cursor && !active ? "inset 2px 0 0 var(--accent)" : undefined,
+        contentVisibility: "auto",
+        containIntrinsicSize: "auto 52px",
       }}
     >
       <div
@@ -198,14 +198,14 @@ function DocRowTwoLine({
             {t(ISSUE_TEXT[issue])}
           </span>
         )}
-        {onNote && hover && (
+        {onNote && (
           <span
             role="button"
+            className="doc-row-note"
             title={t("documents_open_note")}
-            onClick={(e) => { e.stopPropagation(); onNote(); }}
+            onClick={(e) => { e.stopPropagation(); onNote(doc.doc_id); }}
             style={{
               flexShrink: 0,
-              display: "inline-flex",
               alignItems: "center",
               gap: 3,
               color: active ? "var(--select-muted)" : "var(--fg-subtle)",
@@ -219,9 +219,9 @@ function DocRowTwoLine({
       </div>
     </div>
   );
-}
+});
 
-function DocRowOneLine({
+const DocRowOneLine = React.memo(function DocRowOneLine({
   doc,
   active,
   cursor,
@@ -230,10 +230,9 @@ function DocRowOneLine({
   doc: KrDocument;
   active: boolean;
   cursor: boolean;
-  onOpen: () => void;
+  onOpen: (doc: KrDocument) => void;
 }) {
   const { t } = useI18n();
-  const [hover, setHover] = useState(false);
   const byline = bylineOf(doc);
   const issue = docIssue(doc);
   const title = doc.title || doc.filename || t("panel_untitled");
@@ -242,9 +241,8 @@ function DocRowOneLine({
       role="option"
       aria-selected={active}
       data-doc-id={doc.doc_id}
-      onClick={onOpen}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
+      className={active ? "doc-row doc-row--one doc-row--active" : "doc-row doc-row--one"}
+      onClick={() => onOpen(doc)}
       title={[title, byline, issue ? t(ISSUE_TEXT[issue]) : null].filter(Boolean).join("\n")}
       style={{
         display: "flex",
@@ -256,8 +254,10 @@ function DocRowOneLine({
         cursor: "pointer",
         fontSize: 12.5,
         fontWeight: active ? 600 : 400,
-        background: active ? "var(--select-bg)" : hover || cursor ? "var(--bg-inset)" : "transparent",
+        background: active ? "var(--select-bg)" : cursor ? "var(--bg-inset)" : undefined,
         color: active ? "var(--select-fg)" : "var(--fg)",
+        contentVisibility: "auto",
+        containIntrinsicSize: "auto 28px",
       }}
     >
       <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -266,7 +266,7 @@ function DocRowOneLine({
       {issue && <span aria-hidden style={{ color: "var(--warn)", flexShrink: 0 }}>⚠</span>}
     </div>
   );
-}
+});
 
 function GroupHeader({
   path,
@@ -342,7 +342,10 @@ export function DocList({
   const listRef = useRef<HTMLDivElement>(null);
   const [cursorId, setCursorId] = useState<string | null>(null);
 
-  const visible = model.groups.flatMap((g) => (model.grouped && model.collapsed[g.key] ? [] : g.docs));
+  const visible = useMemo(
+    () => model.groups.flatMap((g) => (model.grouped && model.collapsed[g.key] ? [] : g.docs)),
+    [model.groups, model.grouped, model.collapsed],
+  );
 
   // 打开的论文（或刚读完返回的那篇）滚到列表中间：阅读时左栏换论文、从阅读器返回列表时。
   const focusId = activeDocId ?? revealDocId ?? null;
@@ -421,7 +424,7 @@ export function DocList({
                   doc={d}
                   active={d.doc_id === activeDocId}
                   cursor={d.doc_id === cursorId}
-                  onOpen={() => onOpen(d)}
+                  onOpen={onOpen}
                 />
               ) : (
                 <DocRowTwoLine
@@ -429,8 +432,8 @@ export function DocList({
                   doc={d}
                   active={d.doc_id === activeDocId}
                   cursor={d.doc_id === (cursorId ?? revealDocId)}
-                  onOpen={() => onOpen(d)}
-                  onNote={onNote ? () => onNote(d.doc_id) : undefined}
+                  onOpen={onOpen}
+                  onNote={onNote}
                 />
               ),
             )}

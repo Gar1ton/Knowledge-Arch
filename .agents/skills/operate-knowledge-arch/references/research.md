@@ -31,6 +31,11 @@ KA ask-evidence --question "original user question" --query "focused retrieval q
 For enhanced or deep work, repeat `--query` within the returned per-round limit. Prefer
 `--collection NAME` over `--all` whenever scope is known; every mode also works globally.
 
+When remote embedding or rerank providers are configured, run `enhanced` and `deep_thinking`
+calls sequentially rather than firing several in parallel, so provider queues do not cascade into
+timeouts. Pass `--timeout <seconds>` (or set `KNOWLEDGE_ARCH_TIMEOUT`) if a slow remote provider
+needs more time than the mode default (60s / 180s / 240s).
+
 The endpoint performs deterministic retrieval, fusion, reranking, cutoff, and metadata enrichment. It
 returns evidence only with `plugin_llm_used=false` and `full_text_used=false`. Codex performs all
 planning, assessment, correction, and synthesis.
@@ -111,7 +116,8 @@ strings; use them verbatim and never hand-roll a citation format:
 
 - `harvard_in_text` — e.g. `Vaswani et al., 2017, p. 3`. Wrap it in parentheses and place it directly
   after the claim it supports: `(Vaswani et al., 2017, p. 3)`. Merge adjacent citations into one pair
-  of parentheses separated by `; `.
+  of parentheses separated by `; `. Note that page numbers reflect the 1-based PDF page index, which
+  may differ from printed book pagination when a PDF includes front matter.
 - `harvard_reference` — e.g. `Vaswani, A. et al. (2017) 'Attention is all you need', NeurIPS. doi: …`.
   Collect the distinct values, sort them alphabetically, and list them under a final `References`
   heading.

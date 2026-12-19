@@ -288,20 +288,52 @@ svg {
   flex-shrink: 0;
 }
 
-/* ─── 数据流按键状态脉冲 ─────────────────────────────────────── */
-@keyframes wfPulseRed {
-  0%, 100% { box-shadow: 0 0 4px 1px rgba(239,68,68,.55), 0 0 0 0 rgba(239,68,68,.3); }
-  50%       { box-shadow: 0 0 10px 4px rgba(239,68,68,.25), 0 0 0 9px transparent; }
+/* ─── 论文列表行 hover（纯 CSS，避免每行 React state 重渲染）──────── */
+.doc-row--two:not(.doc-row--active):hover {
+  background: var(--surface-hover);
 }
-@keyframes wfPulseGreen {
-  0%, 100% { box-shadow: 0 0 3px 1px rgba(34,197,94,.35); }
-  50%       { box-shadow: 0 0 7px 3px rgba(34,197,94,.15); }
+.doc-row--one:not(.doc-row--active):hover {
+  background: var(--bg-inset);
 }
-@keyframes wfPulsePurple {
-  0%, 100% { box-shadow: 0 0 3px 1px rgba(168,85,247,.35); }
-  50%       { box-shadow: 0 0 7px 3px rgba(168,85,247,.15); }
+.doc-row-note {
+  display: none;
 }
-/* inline-flex 使盒子贴合内部按钮；行内 span 的盒子与按钮不重合，光晕会描出错位直角框 */
-.wf-pulse-red    { display: inline-flex; animation: wfPulseRed    1.2s ease-in-out infinite; border-radius: var(--radius-md); }
-.wf-pulse-green  { display: inline-flex; animation: wfPulseGreen  2.4s ease-in-out infinite; border-radius: var(--radius-md); }
-.wf-pulse-purple { display: inline-flex; animation: wfPulsePurple 2.4s ease-in-out infinite; border-radius: var(--radius-md); }
+.doc-row--two:hover .doc-row-note {
+  display: inline-flex;
+}
+
+/* ─── 数据流按键状态脉冲（GPU 合成 opacity，避免每帧 box-shadow 主线程重绘）── */
+@keyframes wfPulseOpacity {
+  0%, 100% { opacity: 0.85; }
+  50%       { opacity: 0.25; }
+}
+/* inline-flex 使盒子贴合内部按钮；伪元素静态阴影 + 仅动画 opacity，走独立合成层。 */
+.wf-pulse-red,
+.wf-pulse-green,
+.wf-pulse-purple {
+  position: relative;
+  display: inline-flex;
+  border-radius: var(--radius-md);
+}
+.wf-pulse-red::after,
+.wf-pulse-green::after,
+.wf-pulse-purple::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  will-change: opacity;
+}
+.wf-pulse-red::after {
+  box-shadow: 0 0 8px 2px rgba(239,68,68,.5);
+  animation: wfPulseOpacity 1.4s ease-in-out infinite;
+}
+.wf-pulse-green::after {
+  box-shadow: 0 0 6px 2px rgba(34,197,94,.32);
+  animation: wfPulseOpacity 2.6s ease-in-out infinite;
+}
+.wf-pulse-purple::after {
+  box-shadow: 0 0 6px 2px rgba(168,85,247,.32);
+  animation: wfPulseOpacity 2.6s ease-in-out infinite;
+}

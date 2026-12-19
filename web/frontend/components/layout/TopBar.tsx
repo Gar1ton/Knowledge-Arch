@@ -22,7 +22,7 @@ export function TopBar() {
     let alive = true;
     let inFlight = false;
     const refresh = async () => {
-      if (inFlight) return;
+      if (inFlight || document.hidden) return;
       inFlight = true;
       try {
         const caps = await getCapabilities();
@@ -33,11 +33,16 @@ export function TopBar() {
         inFlight = false;
       }
     };
-    refresh();
+    const onVisible = () => {
+      if (!document.hidden) void refresh();
+    };
+    void refresh();
     const timer = window.setInterval(refresh, 5000);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       alive = false;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 
@@ -46,7 +51,7 @@ export function TopBar() {
     let alive = true;
     let inFlight = false;
     const refresh = async () => {
-      if (inFlight) return;
+      if (inFlight || document.hidden) return;
       inFlight = true;
       try {
         const runtime = await getModelRuntime();
@@ -57,11 +62,16 @@ export function TopBar() {
         inFlight = false;
       }
     };
-    refresh();
+    const onVisible = () => {
+      if (!document.hidden) void refresh();
+    };
+    void refresh();
     const timer = window.setInterval(refresh, 8000);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       alive = false;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 

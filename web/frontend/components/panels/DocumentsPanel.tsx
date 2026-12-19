@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Panel } from "@/components/ds/Panel";
 import { Badge } from "@/components/ds/Badge";
 import { Eyebrow } from "@/components/ds/Eyebrow";
@@ -24,11 +24,15 @@ import { useI18n } from "@/lib/i18n";
 import { parseChunkText, ChunkTextPart } from "@/lib/chunkText";
 import { findChunkByText } from "@/lib/pdfLocate";
 
-type ReadingDataState = {
+type ChunksState = {
   docId: string;
   chunks: ChunkItem[];
-  annotations: ZoteroAnnotation[];
   loading: boolean;
+};
+
+type AnnotationsState = {
+  docId: string;
+  annotations: ZoteroAnnotation[];
 };
 
 
@@ -96,8 +100,8 @@ function ChunkHeading({ part }: { part: Extract<ChunkTextPart, { type: "heading"
   );
 }
 
-function ChunkText({ text }: { text: string }) {
-  const parts = parseChunkText(text);
+const ChunkText = React.memo(function ChunkText({ text }: { text: string }) {
+  const parts = useMemo(() => parseChunkText(text), [text]);
   if (parts.length === 0) return null;
 
   return (
@@ -126,7 +130,7 @@ function ChunkText({ text }: { text: string }) {
       })}
     </div>
   );
-}
+});
 
 function ReadingView({
   doc,
@@ -141,17 +145,20 @@ function ReadingView({
   const { t } = useI18n();
   const { toast } = useToast();
   const chunkRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const [readingData, setReadingData] = useState<ReadingDataState>(() => ({
-    docId: doc.doc_id,
-    chunks: [],
-    annotations: [],
-    loading: true,
+  const [chunksState, setChunksState] = useState<ChunksState>(() => ({
+    docId: "",
+    chunks: NO_CHUNKS,
+    loading: false,
+  }));
+  const [annotationsState, setAnnotationsState] = useState<AnnotationsState>(() => ({
+    docId: "",
+    annotations: NO_ANNOTATIONS,
   }));
   const [reextracting, setReextracting] = useState(false);
-  const isReadingDataCurrent = readingData.docId === doc.doc_id;
-  const chunks = isReadingDataCurrent ? readingData.chunks : NO_CHUNKS;
-  const annotations = isReadingDataCurrent ? readingData.annotations : NO_ANNOTATIONS;
-  const chunkLoading = isReadingDataCurrent ? readingData.loading : true;
+  const isChunksCurrent = chunksState.docId === doc.doc_id;
+  const chunks = isChunksCurrent ? chunksState.chunks : NO_CHUNKS;
+  const chunkLoading = mode === "md" && (!isChunksCurrent || chunksState.loading);
+  const annotations = annotationsState.docId === doc.doc_id ? annotationsState.annotations : NO_ANNOTATIONS;
   const meta = doc.zotero_meta;
 
   async function handleReextract() {
@@ -166,24 +173,36 @@ function ReadingView({
     }
   }
 
+  // Zotero 标注体量小且 PDF 侧栏需要，随文档切换拉取。
   useEffect(() => {
     let cancelled = false;
-    Promise.allSettled([
-      listDocumentChunks(doc.doc_id),
-      getDocumentAnnotations(doc.doc_id),
-    ]).then(([chunkResult, annotationResult]) => {
-      if (cancelled) return;
-      setReadingData({
-        docId: doc.doc_id,
-        chunks: chunkResult.status === "fulfilled" ? chunkResult.value : [],
-        annotations: annotationResult.status === "fulfilled" ? annotationResult.value : [],
-        loading: false,
+    getDocumentAnnotations(doc.doc_id)
+      .then((list) => {
+        if (!cancelled) setAnnotationsState({ docId: doc.doc_id, annotations: list });
+      })
+      .catch(() => {
+        if (!cancelled) setAnnotationsState({ docId: doc.doc_id, annotations: NO_ANNOTATIONS });
       });
-    });
     return () => {
       cancelled = true;
     };
   }, [doc.doc_id]);
+
+  // 全量分块只在切到 MD 模式时按需拉取，避免打开长 PDF 时白白下载并解析数 MB 的分块 JSON。
+  useEffect(() => {
+    if (mode !== "md" || chunksState.docId === doc.doc_id) return;
+    let cancelled = false;
+    listDocumentChunks(doc.doc_id)
+      .then((list) => {
+        if (!cancelled) setChunksState({ docId: doc.doc_id, chunks: list, loading: false });
+      })
+      .catch(() => {
+        if (!cancelled) setChunksState({ docId: doc.doc_id, chunks: NO_CHUNKS, loading: false });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [doc.doc_id, mode, chunksState.docId]);
 
   // 分块界面的引用定位：等分块加载完再找（跨文档跳转时先渲染的是空列表）；
   // chunk_id 因重切换了修订号时按来源文字回找。找不到也要清掉，否则状态一直挂着。
@@ -317,6 +336,8 @@ function ReadingView({
               border: "1px solid var(--border)",
               background: "var(--surface)",
               transition: "background-color .2s",
+              contentVisibility: "auto",
+              containIntrinsicSize: "auto 140px",
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 5 }}>
@@ -399,10 +420,10 @@ export function DocumentsPanel() {
     };
   }, [selectedDocId, loading, listedDoc, fetched, setSelectedDocId]);
 
-  function openDoc(doc: KrDocument) {
+  const openDoc = useCallback((doc: KrDocument) => {
     setSelectedDocId(doc.doc_id);
     setMdOverrideDocId(null);
-  }
+  }, [setSelectedDocId]);
 
   function viewInMd(target: CiteTarget) {
     const { nonce, ...rest } = target;
