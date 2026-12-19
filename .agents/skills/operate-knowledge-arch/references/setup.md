@@ -10,7 +10,7 @@ KA setup-status
 KA detect
 ```
 
-`setup-status` lists the core stages (`models`, `embedding`, `vector_store`, `retrieval`, `ask`, `ingest`), the optional ones (`zotero`, `graph`, `notion`, `r2`), existing connections, model assignments and pending secret requests. `detect` probes only this computer: a Zotero data directory, Ollama on `127.0.0.1:11434`, LM Studio on `127.0.0.1:1234`, and the compute device. Do not probe anything else.
+`setup-status` lists the core stages (`models`, `embedding`, `vector_store`, `retrieval`, `ask`, `ingest`), the optional ones (`zotero`, `graph`, `notion`, `r2`, `external`), vision status (`vision_enabled`), existing connections, model assignments and pending secret requests. `detect` probes only this computer: a Zotero data directory, Ollama on `127.0.0.1:11434`, LM Studio on `127.0.0.1:1234`, and the OS platform. Do not probe anything else.
 
 Summarise what is already done and what is missing before asking anything. If the user imported data from the old plugin, much may already be configured: keep it unless they want to change it.
 
@@ -63,7 +63,7 @@ KA settings-set flow.models.chat '{"provider_id":"ds","model":"deepseek-chat"}'
 KA settings-set flow.models.chat '{"provider_id":"ds","model":"deepseek-chat"}' --apply
 ```
 
-In PowerShell, quote JSON with single quotes as shown, or escape the double quotes.
+In PowerShell 5.1, prefer `--value-file <utf8-json-path>` for JSON objects (e.g. `KA settings-set flow.models.chat --value-file model.json --apply`) to avoid quote-stripping issues.
 
 ## 4. Embedding and rerank
 
@@ -86,7 +86,12 @@ Only those the user asked for.
 - Local library: `flow.zotero.enabled` = `true`, `flow.zotero.access_mode` = `local`; if `detect` found a non-default data directory, set `flow.zotero.data_dir`.
 - Zotero Web API: `access_mode` = `server`, then `request-secret --target setting:flow.zotero.server_api_key`.
 - Explain `flow.zotero.storage_mode` (`managed_copy` copies PDFs into Knowledge Arch; `linked` / `zotmoov` read them in place) and keep the default unless the user has a reason.
-- After it is ready, offer a first sync; it imports the user's library, so ask first.
+- After it is ready, offer a first sync; it imports the user's library, so preview and ask first:
+
+```
+KA zotero-sync
+KA zotero-sync --apply
+```
 
 **Knowledge graph**: needs the `lightrag` component and a ready embedding. Set `flow.graph.enabled` = `true`. Building graphs happens later per collection (see lightrag.md).
 

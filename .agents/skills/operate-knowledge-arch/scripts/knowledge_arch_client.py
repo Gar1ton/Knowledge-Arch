@@ -46,6 +46,9 @@ ASK_EVIDENCE_TIMEOUT_SECONDS: dict[str, int] = {
     "enhanced": 180,
     "deep_thinking": 240,
 }
+TOOL_CALL_TIMEOUT_SECONDS = 120
+DEFAULT_READ_PAGES_CONFIRM_THRESHOLD = 60000
+_HEADING_LINE_RE = re.compile(r"^#{1,6}\s+(.+?)\s*$")
 # index-rebuild --wait 的轮询节奏与上限。重建是后台 job，服务端 POST 立即返回；
 # 上限到点只是停止观察，**不会**取消仍在跑的重建（用 index-status 继续查）。
 INDEX_REBUILD_POLL_SECONDS = 3.0
@@ -545,6 +548,35 @@ def _expect_dict(value: Any, endpoint: str) -> dict[str, Any]:
     return value
 
 
+def _read_json_file(path: Path, label: str) -> Any:
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise UsageError(f"Cannot read {label}: {exc}") from None
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise UsageError(f"{label} must contain valid JSON: {exc}") from None
+
+
+def _pipeline_stages(client: KnowledgeArchClient) -> dict[str, dict[str, Any]]:
+    """从能力快照（/api/capabilities）一次读取全部阶段，拿不到时返回空 dict。"""
+    try:
+        capabilities = client.request_json("/api/capabilities")
+    except ApiError:
+        return {}
+    if not isinstance(capabilities, dict):
+        return {}
+    pipeline = capabilities.get("pipeline")
+    if not isinstance(pipeline, list):
+        return {}
+    return {
+        str(stage["id"]): stage
+        for stage in pipeline
+        if isinstance(stage, dict) and stage.get("id")
+    }
+
+
 def doctor(client: KnowledgeArchClient) -> dict[str, Any]:
     health = _expect_dict(client.request_json("/api/health"), "/api/health")
     collections = _expect_list(client.request_json("/api/collections"), "/api/collections")
@@ -554,11 +586,23 @@ def doctor(client: KnowledgeArchClient) -> dict[str, Any]:
     config = _expect_dict(
         client.request_json("/api/config/effective"), "/api/config/effective"
     )
-    # 当前生效的召回引擎（能力快照 retrieval 环节）：没有 milvus 就只剩锚点 + 关键词召回，
-    # agent 要按 references/research.md「Keyword-only recall」改写 query。
-    # 拿不到快照时为 None（未知）。
-    engines = _pipeline_stage(client, "retrieval").get("detail", {}).get("engines")
+    stages = _pipeline_stages(client)
+    retrieval_detail = stages.get("retrieval", {}).get("detail")
+    engines = retrieval_detail.get("engines") if isinstance(retrieval_detail, dict) else None
     engines = [str(e) for e in engines] if isinstance(engines, list) else None
+    embedding_stage = stages.get("embedding", {})
+    embedding_provider = (
+        str(embedding_stage.get("current") or "")
+        or str((config.get("embedding") or {}).get("provider") or "")
+        or None
+    )
+    ask_detail = stages.get("ask", {}).get("detail")
+    rerank_provider = (
+        str(ask_detail.get("rerank_provider") or "")
+        if isinstance(ask_detail, dict) and ask_detail.get("rerank_provider")
+        else None
+    )
+    remote_retrieval = (embedding_provider == "external") or (rerank_provider == "remote")
     return {
         "status": "ok",
         "url": client.base_url,
@@ -568,6 +612,9 @@ def doctor(client: KnowledgeArchClient) -> dict[str, Any]:
         "config_sections": sorted(config),
         "retrieval_engines": engines,
         "vector_recall": None if engines is None else "milvus" in engines,
+        "embedding_provider": embedding_provider,
+        "rerank_provider": rerank_provider,
+        "remote_retrieval_providers": remote_retrieval,
         "plugin_llm_used": False,
     }
 
@@ -596,7 +643,7 @@ def _creator_names(metadata: dict[str, Any]) -> list[str]:
 
 def _document_summary(doc: dict[str, Any]) -> dict[str, Any]:
     metadata = doc.get("zotero_meta") if isinstance(doc.get("zotero_meta"), dict) else {}
-    return {
+    summary: dict[str, Any] = {
         "doc_id": str(doc.get("doc_id") or ""),
         "title": str(doc.get("title") or doc.get("filename") or ""),
         "authors": _creator_names(metadata),
@@ -606,11 +653,28 @@ def _document_summary(doc: dict[str, Any]) -> dict[str, Any]:
         "tags": [str(tag) for tag in doc.get("tags", []) if str(tag).strip()],
         "lifecycle_state": str(doc.get("lifecycle_state") or "active"),
     }
+    if doc.get("ext"):
+        summary["ext"] = str(doc["ext"])
+    if isinstance(doc.get("size_bytes"), int) and doc["size_bytes"] > 0:
+        summary["size_bytes"] = doc["size_bytes"]
+    return summary
 
 
-def catalog(client: KnowledgeArchClient, query: str, limit: int) -> dict[str, Any]:
+def catalog(
+    client: KnowledgeArchClient,
+    query: str,
+    limit: int,
+    *,
+    collection: str | None = None,
+) -> dict[str, Any]:
     collections = _expect_list(client.request_json("/api/collections"), "/api/collections")
-    documents = _expect_list(client.request_json("/api/documents"), "/api/documents")
+    doc_params: dict[str, object] | None = None
+    clean_collection = (collection or "").strip()
+    if clean_collection:
+        doc_params = {"collection": clean_collection, "descendants": 1}
+    documents = _expect_list(
+        client.request_json("/api/documents", query_params=doc_params), "/api/documents"
+    )
     terms = [term for term in re.findall(r"[\w.-]+", query.lower()) if term]
     summaries = [_document_summary(doc) for doc in documents if isinstance(doc, dict)]
 
@@ -684,13 +748,15 @@ def search(
     window: int,
     limit: int,
     max_chars: int,
+    doc_id: str | None = None,
 ) -> dict[str, Any]:
     clean_queries = [query.strip() for query in queries if query.strip()]
     if not clean_queries:
         raise UsageError("At least one non-empty --query is required")
     if len(clean_queries) > MAX_QUERIES:
         raise UsageError(f"At most {MAX_QUERIES} queries are allowed per retrieval round")
-    clean_collections = list(dict.fromkeys(collections)) or [""]
+    clean_doc_id = (doc_id or "").strip()
+    clean_collections = [""] if clean_doc_id else (list(dict.fromkeys(collections)) or [""])
     top_k = _bounded(top_k, 1, 50)
     window = _bounded(window, 0, 10)
     limit = _bounded(limit, 1, MAX_FINAL_HITS)
@@ -705,15 +771,16 @@ def search(
 
     for query in clean_queries:
         for collection_name in clean_collections:
-            payload = client.request_json(
-                "/api/kb/search",
-                query_params={
-                    "q": query,
-                    "collection": collection_name,
-                    "top_k": top_k,
-                    "window": window,
-                },
-            )
+            params: dict[str, object] = {
+                "q": query,
+                "collection": collection_name,
+                "top_k": top_k,
+                "window": window,
+            }
+            if clean_doc_id:
+                params["scope_type"] = "document"
+                params["scope_key"] = clean_doc_id
+            payload = client.request_json("/api/kb/search", query_params=params)
             hits = _expect_list(payload, "/api/kb/search")
             for rank, raw_hit in enumerate(hits, start=1):
                 if not isinstance(raw_hit, dict):
@@ -791,26 +858,35 @@ def ask_evidence(
     *,
     mode: str,
     round_number: int,
+    doc_id: str | None = None,
+    max_chars_per_hit: int = 0,
 ) -> dict[str, Any]:
     """Call the no-generative-LLM Ask evidence endpoint."""
     clean_question = question.strip()
     clean_queries = [query.strip() for query in queries if query.strip()]
+    clean_doc_id = (doc_id or "").strip()
     if not clean_question:
         raise UsageError("--question must not be empty")
     if mode not in ASK_EVIDENCE_MODES:
         raise UsageError(f"Unsupported evidence mode: {mode}")
     if round_number < 1:
         raise UsageError("--round must be one or greater")
+    if max_chars_per_hit < 0:
+        raise UsageError("--max-chars-per-hit must be zero or greater")
+    body: dict[str, Any] = {
+        "question": clean_question,
+        "queries": clean_queries or [clean_question],
+        "collection": "" if clean_doc_id else (collection or ""),
+        "retrieval_mode": mode,
+        "round": round_number,
+    }
+    if clean_doc_id:
+        body["scope_type"] = "document"
+        body["scope_key"] = clean_doc_id
     payload = client.request_json(
         "/api/ask/evidence",
         method="POST",
-        body={
-            "question": clean_question,
-            "queries": clean_queries or [clean_question],
-            "collection": collection or "",
-            "retrieval_mode": mode,
-            "round": round_number,
-        },
+        body=body,
         timeout=ASK_EVIDENCE_TIMEOUT_SECONDS[mode],
     )
     result = _expect_dict(payload, "/api/ask/evidence")
@@ -818,7 +894,225 @@ def ask_evidence(
         raise ApiError("Evidence endpoint did not affirm plugin_llm_used=false")
     if result.get("full_text_used") is not False:
         raise ApiError("Evidence endpoint unexpectedly returned full document text")
+    if max_chars_per_hit > 0 and isinstance(result.get("evidence"), list):
+        trimmed: list[Any] = []
+        for item in result["evidence"]:
+            if isinstance(item, dict) and isinstance(item.get("text"), str):
+                text = item["text"]
+                if len(text) > max_chars_per_hit:
+                    item = {**item, "text": text[:max_chars_per_hit], "truncated": True}
+            trimmed.append(item)
+        result = {**result, "evidence": trimmed}
     return result
+
+
+def chunk_context(
+    client: KnowledgeArchClient,
+    doc_id: str,
+    chunk_id: str,
+    *,
+    window: int = 2,
+) -> dict[str, Any]:
+    """Fetch adjacent chunks around one retrieved chunk without guessing char offsets."""
+    clean_doc = doc_id.strip()
+    clean_chunk = chunk_id.strip()
+    if not clean_doc or not clean_chunk:
+        raise UsageError("--doc-id and --chunk-id are required")
+    bounded_window = _bounded(window, 0, 10)
+    payload = _expect_dict(
+        client.request_json(
+            "/api/kb/chunk-context",
+            query_params={"doc_id": clean_doc, "chunk_id": clean_chunk, "window": bounded_window},
+        ),
+        "/api/kb/chunk-context",
+    )
+    return {
+        **payload,
+        "doc_id": clean_doc,
+        "window": bounded_window,
+        "plugin_llm_used": False,
+    }
+
+
+def _chunk_pages(chunk: dict[str, Any]) -> list[int]:
+    pages: list[int] = []
+    meta = chunk.get("metadata") if isinstance(chunk.get("metadata"), dict) else {}
+    raw_pages = meta.get("pages")
+    if isinstance(raw_pages, list):
+        for p in raw_pages:
+            if isinstance(p, int) and p > 0 and p not in pages:
+                pages.append(p)
+    for raw in (chunk.get("page"), meta.get("page_number"), meta.get("page")):
+        if isinstance(raw, int) and raw > 0 and raw not in pages:
+            pages.append(raw)
+    return sorted(pages)
+
+
+def _chunk_heading(chunk: dict[str, Any]) -> str:
+    meta = chunk.get("metadata") if isinstance(chunk.get("metadata"), dict) else {}
+    heading_path = meta.get("heading_path")
+    if isinstance(heading_path, list):
+        joined = " > ".join(str(p).strip() for p in heading_path if str(p).strip())
+        if joined:
+            return joined
+    elif isinstance(heading_path, str) and heading_path.strip():
+        return heading_path.strip()
+    section_title = meta.get("section_title")
+    if isinstance(section_title, str) and section_title.strip():
+        return section_title.strip()
+    for line in str(chunk.get("text") or "").splitlines()[:4]:
+        match = _HEADING_LINE_RE.match(line.strip())
+        if match:
+            return match.group(1).strip()
+    return ""
+
+
+def doc_outline(
+    client: KnowledgeArchClient,
+    doc_id: str,
+    *,
+    limit: int = 120,
+) -> dict[str, Any]:
+    """Return a compact section/page map of a document using the allowlisted chunks endpoint."""
+    clean_doc = doc_id.strip()
+    if not clean_doc:
+        raise UsageError("--doc-id is required")
+    path = f"/api/documents/{quote(clean_doc, safe='')}/chunks"
+    raw_chunks = _expect_list(client.request_json(path), path)
+    chunks = sorted(
+        (c for c in raw_chunks if isinstance(c, dict)),
+        key=lambda c: int(c.get("ordinal") or 0),
+    )
+    all_pages: list[int] = []
+    total_chars = 0
+    figure_count = 0
+    sections: list[dict[str, Any]] = []
+    for chunk in chunks:
+        text = str(chunk.get("text") or "")
+        total_chars += len(text)
+        meta = chunk.get("metadata") if isinstance(chunk.get("metadata"), dict) else {}
+        if meta.get("chunk_kind") == "figure":
+            figure_count += 1
+        pages = _chunk_pages(chunk)
+        all_pages.extend(pages)
+        heading = _chunk_heading(chunk)
+        ordinal = int(chunk.get("ordinal") or 0)
+        if not heading:
+            continue
+        first_p = pages[0] if pages else None
+        last_p = pages[-1] if pages else None
+        if sections and sections[-1]["heading"] == heading:
+            sections[-1]["last_ordinal"] = ordinal
+            sections[-1]["chunk_count"] += 1
+            if last_p is not None:
+                if sections[-1]["first_page"] is None:
+                    sections[-1]["first_page"] = first_p
+                sections[-1]["last_page"] = last_p
+        else:
+            sections.append(
+                {
+                    "heading": heading,
+                    "first_page": first_p,
+                    "last_page": last_p,
+                    "first_ordinal": ordinal,
+                    "last_ordinal": ordinal,
+                    "chunk_count": 1,
+                }
+            )
+    final_limit = _bounded(limit, 1, 500)
+    return {
+        "doc_id": clean_doc,
+        "total_chunks": len(chunks),
+        "total_chars": total_chars,
+        "figure_count": figure_count,
+        "page_range": [min(all_pages), max(all_pages)] if all_pages else None,
+        "section_count": len(sections),
+        "sections": sections[:final_limit],
+        "full_text_used": False,
+        "plugin_llm_used": False,
+    }
+
+
+def read_pages(
+    client: KnowledgeArchClient,
+    doc_id: str,
+    from_page: int,
+    to_page: int,
+    *,
+    intent: str,
+    confirm_large_read: bool = False,
+    confirm_threshold_chars: int = DEFAULT_READ_PAGES_CONFIRM_THRESHOLD,
+) -> dict[str, Any]:
+    """Read document chunks overlapping [from_page, to_page] (1-based PDF page index).
+
+    Applies the same explicit confirmation preview gate as ``read`` when the matched page range
+    exceeds ``confirm_threshold_chars``.
+    """
+    clean_doc = doc_id.strip()
+    if not clean_doc:
+        raise UsageError("--doc-id is required")
+    if intent not in READ_INTENTS:
+        raise UsageError("read-pages requires --intent anchored or --intent full-text")
+    if from_page < 1 or to_page < from_page:
+        raise UsageError("--from-page must be >= 1 and --to-page must be >= --from-page")
+    path = f"/api/documents/{quote(clean_doc, safe='')}/chunks"
+    raw_chunks = _expect_list(client.request_json(path), path)
+    ordered = sorted(
+        (c for c in raw_chunks if isinstance(c, dict)),
+        key=lambda c: int(c.get("ordinal") or 0),
+    )
+    total_doc_chars = sum(len(str(c.get("text") or "")) for c in ordered)
+    matched: list[dict[str, Any]] = []
+    for chunk in ordered:
+        pages = _chunk_pages(chunk)
+        if any(from_page <= p <= to_page for p in pages):
+            meta = chunk.get("metadata") if isinstance(chunk.get("metadata"), dict) else {}
+            matched.append(
+                {
+                    "chunk_id": str(chunk.get("chunk_id") or ""),
+                    "ordinal": int(chunk.get("ordinal") or 0),
+                    "page": pages[0] if pages else chunk.get("page"),
+                    "pages": pages,
+                    "chunk_kind": str(meta.get("chunk_kind") or "body"),
+                    "text": str(chunk.get("text") or ""),
+                }
+            )
+    requested_chars = sum(len(item["text"]) for item in matched)
+    if not confirm_large_read and requested_chars > confirm_threshold_chars:
+        return {
+            "status": "preview",
+            "doc_id": clean_doc,
+            "from_page": from_page,
+            "to_page": to_page,
+            "matched_chunk_count": len(matched),
+            "total_chars": total_doc_chars,
+            "requested_chars": requested_chars,
+            "confirm_threshold_chars": confirm_threshold_chars,
+            "estimated_tokens": requested_chars // 4,
+            "requires_explicit_confirmation": True,
+            "content_returned": False,
+            "full_text_used": False,
+            "read_intent": intent,
+            "message": (
+                f"Pages {from_page}-{to_page} contain {requested_chars} characters "
+                f"(above {confirm_threshold_chars}). Ask the user before rerunning with "
+                "--confirm-large-read or narrow the page range."
+            ),
+            "plugin_llm_used": False,
+        }
+    return {
+        "status": "ok",
+        "doc_id": clean_doc,
+        "from_page": from_page,
+        "to_page": to_page,
+        "matched_chunk_count": len(matched),
+        "returned_chars": requested_chars,
+        "total_chars": total_doc_chars,
+        "chunks": matched,
+        "full_text_used": True,
+        "read_intent": intent,
+        "plugin_llm_used": False,
+    }
 
 
 def list_tools(client: KnowledgeArchClient) -> dict[str, Any]:
@@ -834,6 +1128,7 @@ def call_tool(
     question: str,
     capture_id: str,
     user_approved: bool,
+    arguments_file: Path | None = None,
 ) -> dict[str, Any]:
     """Call one external tool through Knowledge Arch (only after the user agreed).
 
@@ -845,17 +1140,27 @@ def call_tool(
             "Ask the user first. Rerun with --user-approved only after the user agreed to "
             "external sources for this question."
         )
-    try:
-        arguments = json.loads(arguments_json or "{}")
-    except json.JSONDecodeError as exc:
-        raise UsageError(f"--arguments must be a JSON object: {exc}") from exc
+    if arguments_file is not None:
+        arguments = _read_json_file(arguments_file, "--arguments-file")
+    else:
+        try:
+            arguments = json.loads(arguments_json or "{}")
+        except json.JSONDecodeError as exc:
+            raise UsageError(f"--arguments must be a JSON object: {exc}") from exc
     if not isinstance(arguments, dict):
         raise UsageError("--arguments must be a JSON object")
     path = f"/api/tools/{quote(name.strip(), safe='')}/call"
-    payload = client.request_json(path, method="POST", body={
-        "arguments": arguments, "question": question.strip(),
-        "capture_id": capture_id.strip(), "user_approved": True,
-    })
+    payload = client.request_json(
+        path,
+        method="POST",
+        body={
+            "arguments": arguments,
+            "question": question.strip(),
+            "capture_id": capture_id.strip(),
+            "user_approved": True,
+        },
+        timeout=TOOL_CALL_TIMEOUT_SECONDS,
+    )
     return _expect_dict(payload, path)
 
 
@@ -1424,12 +1729,14 @@ def build_parser() -> argparse.ArgumentParser:
         "catalog", help="Find collections and documents by metadata"
     )
     catalog_parser.add_argument("--query", default="")
+    catalog_parser.add_argument("--collection", default=None)
     catalog_parser.add_argument("--limit", type=int, default=20)
 
     search_parser = subparsers.add_parser("search", help="Retrieve and fuse compact evidence")
     search_parser.add_argument("--query", action="append", required=True)
     scope = search_parser.add_mutually_exclusive_group(required=True)
     scope.add_argument("--collection", action="append")
+    scope.add_argument("--doc-id")
     scope.add_argument("--all", dest="all_collections", action="store_true")
     search_parser.add_argument("--top-k", type=int, default=8)
     search_parser.add_argument("--window", type=int, default=1)
@@ -1444,10 +1751,40 @@ def build_parser() -> argparse.ArgumentParser:
     ask_parser.add_argument("--query", action="append", default=[])
     ask_parser.add_argument("--mode", choices=ASK_EVIDENCE_MODES, default="default")
     ask_parser.add_argument("--round", type=int, default=1)
+    ask_parser.add_argument(
+        "--max-chars-per-hit",
+        type=int,
+        default=0,
+        help="Optional per-hit text cap (0 keeps full chunk text)",
+    )
     ask_parser.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
     ask_scope = ask_parser.add_mutually_exclusive_group(required=True)
     ask_scope.add_argument("--collection")
+    ask_scope.add_argument("--doc-id")
     ask_scope.add_argument("--all", dest="all_collections", action="store_true")
+
+    ctx_parser = subparsers.add_parser(
+        "chunk-context", help="Fetch neighboring chunks around one retrieved chunk"
+    )
+    ctx_parser.add_argument("--doc-id", required=True)
+    ctx_parser.add_argument("--chunk-id", required=True)
+    ctx_parser.add_argument("--window", type=int, default=2)
+
+    outline_parser = subparsers.add_parser(
+        "doc-outline", help="Show a compact section and PDF page outline for one document"
+    )
+    outline_parser.add_argument("--doc-id", required=True)
+    outline_parser.add_argument("--limit", type=int, default=120)
+
+    read_pages_parser = subparsers.add_parser(
+        "read-pages", help="Read chunks overlapping a 1-based PDF page range"
+    )
+    read_pages_parser.add_argument("--doc-id", required=True)
+    read_pages_parser.add_argument("--from-page", type=int, required=True)
+    read_pages_parser.add_argument("--to-page", type=int, required=True)
+    read_pages_parser.add_argument("--intent", choices=READ_INTENTS, required=True)
+    read_pages_parser.add_argument("--confirm-large-read", action="store_true")
+    read_pages_parser.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
 
     subparsers.add_parser("tools", help="List Knowledge Arch's external tools")
     tool_call_parser = subparsers.add_parser(
@@ -1455,9 +1792,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     tool_call_parser.add_argument("name")
     tool_call_parser.add_argument("--arguments", default="{}", help="JSON object")
+    tool_call_parser.add_argument(
+        "--arguments-file", type=Path, default=None, help="UTF-8 JSON file (PowerShell-safe)"
+    )
     tool_call_parser.add_argument("--question", default="")
     tool_call_parser.add_argument("--capture", default="", help="capture_id of earlier calls")
     tool_call_parser.add_argument("--user-approved", action="store_true")
+    tool_call_parser.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
     tool_cite_parser = subparsers.add_parser(
         "tool-cite", help="Register a source; Knowledge Arch checks it word for word"
     )
@@ -1514,11 +1855,15 @@ def build_parser() -> argparse.ArgumentParser:
     graph_next_parser = subparsers.add_parser("graph-next", help="Get the next Codex KG task")
     graph_next_parser.add_argument("--job-id", required=True)
     graph_submit_parser = subparsers.add_parser(
-        "graph-submit", help="Submit one Codex entity/relation result"
+        "graph-submit", help="Submit one extracted entity/relation result"
     )
     graph_submit_parser.add_argument("--job-id", required=True)
     graph_submit_parser.add_argument("--task-id", required=True)
-    graph_submit_parser.add_argument("--result-json", required=True)
+    graph_submit_input = graph_submit_parser.add_mutually_exclusive_group(required=True)
+    graph_submit_input.add_argument("--result-json")
+    graph_submit_input.add_argument(
+        "--result-file", type=Path, help="UTF-8 JSON file (PowerShell-safe)"
+    )
     graph_retry_parser = subparsers.add_parser("graph-retry", help="Retry one failed KG task")
     graph_retry_parser.add_argument("--job-id", required=True)
     graph_retry_parser.add_argument("--task-id", required=True)
@@ -1579,9 +1924,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             elif args.command == "doctor":
                 result = doctor(client)
             elif args.command == "catalog":
-                result = catalog(client, args.query, args.limit)
+                result = catalog(client, args.query, args.limit, collection=args.collection)
             elif args.command == "search":
-                collections = [""] if args.all_collections else list(args.collection or [])
+                collections = (
+                    [""] if (args.all_collections or args.doc_id) else list(args.collection or [])
+                )
                 result = search(
                     client,
                     list(args.query),
@@ -1590,21 +1937,46 @@ def main(argv: Sequence[str] | None = None) -> int:
                     window=args.window,
                     limit=args.limit,
                     max_chars=args.max_chars,
+                    doc_id=args.doc_id,
                 )
             elif args.command == "ask-evidence":
                 result = ask_evidence(
                     client,
                     args.question,
                     list(args.query),
-                    None if args.all_collections else args.collection,
+                    None if (args.all_collections or args.doc_id) else args.collection,
                     mode=args.mode,
                     round_number=args.round,
+                    doc_id=args.doc_id,
+                    max_chars_per_hit=args.max_chars_per_hit,
+                )
+            elif args.command == "chunk-context":
+                result = chunk_context(
+                    client, args.doc_id, args.chunk_id, window=args.window
+                )
+            elif args.command == "doc-outline":
+                result = doc_outline(client, args.doc_id, limit=args.limit)
+            elif args.command == "read-pages":
+                result = read_pages(
+                    client,
+                    args.doc_id,
+                    args.from_page,
+                    args.to_page,
+                    intent=args.intent,
+                    confirm_large_read=args.confirm_large_read,
                 )
             elif args.command == "tools":
                 result = list_tools(client)
             elif args.command == "tool-call":
-                result = call_tool(client, args.name, args.arguments, question=args.question,
-                                   capture_id=args.capture, user_approved=args.user_approved)
+                result = call_tool(
+                    client,
+                    args.name,
+                    args.arguments,
+                    question=args.question,
+                    capture_id=args.capture,
+                    user_approved=args.user_approved,
+                    arguments_file=args.arguments_file,
+                )
             elif args.command == "tool-cite":
                 result = cite_tool(client, args.capture, args.call, args.passage, {
                     "title": args.title, "creators": list(args.creator), "year": args.year,
@@ -1628,10 +2000,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             elif args.command == "graph-next":
                 result = graph_next(client, args.job_id)
             elif args.command == "graph-submit":
-                try:
-                    graph_result = json.loads(args.result_json)
-                except json.JSONDecodeError as exc:
-                    raise UsageError("--result-json must be valid JSON") from exc
+                if args.result_file is not None:
+                    graph_result = _read_json_file(args.result_file, "--result-file")
+                else:
+                    try:
+                        graph_result = json.loads(args.result_json)
+                    except json.JSONDecodeError as exc:
+                        raise UsageError("--result-json must be valid JSON") from exc
                 result = graph_submit(client, args.job_id, args.task_id, graph_result)
             elif args.command == "graph-retry":
                 result = graph_retry(client, args.job_id, args.task_id)

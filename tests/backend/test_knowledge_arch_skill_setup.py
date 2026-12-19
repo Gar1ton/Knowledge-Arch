@@ -143,3 +143,50 @@ def test_provider_add_needs_a_preset_or_address(tmp_path: Path) -> None:
         with pytest.raises(ValueError, match="--label"):
             SETUP.provider_add(client, preset=None, label="x", base_url=None, kind=None,
                                provider_id=None, apply=False)
+
+
+def test_zotero_sync_preview_and_settings_value_file(tmp_path: Path) -> None:
+    """zotero-sync 预览不触发同步；settings-set 支持 --value-file 防 PowerShell 引号问题。"""
+    val_file = tmp_path / "model.json"
+    val_file.write_text(
+        json.dumps({"provider_id": "ds", "model": "deepseek-chat"}), encoding="utf-8"
+    )
+    with _live_backend(tmp_path) as (_url, access, _api_obj):
+        client, _source = CLIENT.resolve_connection_client(access.connection_file)
+        status = SETUP.setup_status(client)
+        assert "vision_enabled" in status
+        assert any(s["id"] == "external" for s in status["optional_stages"])
+
+        preview = SETUP.zotero_sync(client, apply=False)
+        assert preview["status"] == "preview" and preview["mutation_performed"] is False
+
+        SETUP.provider_add(
+            client,
+            preset="deepseek",
+            label=None,
+            base_url=None,
+            kind=None,
+            provider_id="ds",
+            apply=True,
+        )
+        res = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                str(CLIENT_PATH),
+                "--connection-file",
+                str(access.connection_file),
+                "settings-set",
+                "flow.models.chat",
+                "--value-file",
+                str(val_file),
+                "--apply",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=20,
+        )
+        assert res.returncode == 0, res.stderr
+        assert json.loads(res.stdout)["to"] == {"provider_id": "ds", "model": "deepseek-chat"}
