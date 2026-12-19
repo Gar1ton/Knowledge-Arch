@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### 增强 (Added & Improved)
+
+- **Skill 现代化、长文档精读工具与超长综述多面召回（P53，不触碰已 benchmark 的 `enhanced`/`deep_thinking` 后端管线）。**
+  - *单文档作用域与精读三件套*（`.agents/skills/operate-knowledge-arch/scripts/knowledge_arch_client.py`）：`ask-evidence` 与 `search` 支持 `--doc-id` 透传单文档作用域（`scope_type=document`），`ask-evidence` 增加 `--max-chars-per-hit` 方便超长综述控 token；基于后端已有白名单接口新增 `chunk-context`（相邻块扩展）、`doc-outline`（章节与 PDF 页码大纲）、`read-pages`（按 1-based PDF 页段读取，沿用大文本 `preview` 确认门禁）；`doctor` 补充 `embedding_provider`/`rerank_provider`/`remote_retrieval_providers`，`catalog` 支持 `--collection` 过滤。
+  - *配置闭环与 Windows PowerShell 健壮性*（`knowledge_arch_setup.py`、`knowledge_arch_client.py`）：补齐 `zotero-sync`（预览/`--apply`）、`setup-status` 纳入 `external` 与 `vision_enabled`；放宽 `tool-call`（120s）、`component-install`（600s）、`provider-test`/`provider-models`（60s）默认超时；为 JSON 参数命令补齐 `--arguments-file` / `--result-file` / `--value-file`，规避 PowerShell 5.1 引号剥离。
+  - *研究手册与灵活分档指南*（`SKILL.md`、`references/research.md`、`setup.md`、`lightrag.md`）：明确按子任务用途灵活选用并混用 `default`/`enhanced`/`deep_thinking`；区分单子问题纠偏轮次（`--round 2..max_rounds`）与超长综述多面召回（不同子主题各自从 `--round 1` 独立召回并按 `chunk_id` 去重汇总）；补充长书防目录/索引截胡、中性词纠偏与通用助手表述。
+
 ### 修复与性能 (Fixed & Performance)
 
 - **Skill 客户端 Windows UTF-8 编码崩溃与 `ask-evidence` 超时修复（P52）。**

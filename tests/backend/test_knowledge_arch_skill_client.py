@@ -70,7 +70,12 @@ class _State:
         self.confirm_threshold = 60000
         # 能力快照 retrieval 环节的生效引擎；去掉 milvus = 只有关键词召回。
         self.retrieval_engines = ["milvus", "sqlite_lexical"]
+        self.embedding_provider = "local"
+        self.rerank_provider = "none"
         self.ask_delay_seconds = 0.0
+        self.document_queries: list[dict[str, list[str]]] = []
+        self.chunk_context_queries: list[dict[str, list[str]]] = []
+        self.tool_call_bodies: list[dict[str, Any]] = []
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -121,6 +126,7 @@ class _Handler(BaseHTTPRequestHandler):
         elif parsed.path == "/api/kb/collections":
             self._json(200, ["papers"])
         elif parsed.path == "/api/documents":
+            self.state.document_queries.append(parse_qs(parsed.query, keep_blank_values=True))
             self._json(
                 200,
                 [
@@ -239,11 +245,85 @@ class _Handler(BaseHTTPRequestHandler):
             index = min(self.state.active_polls, len(self.state.active_jobs) - 1)
             self.state.active_polls += 1
             self._json(200, {"job": self.state.active_jobs[index]})
+        elif parsed.path == "/api/documents/d1/chunks":
+            self._json(
+                200,
+                [
+                    {
+                        "chunk_id": "c1",
+                        "doc_id": "d1",
+                        "ordinal": 1,
+                        "page": 1,
+                        "text": "# Introduction\nIntro paragraph one.",
+                        "metadata": {
+                            "page_number": 1,
+                            "pages": [1, 2],
+                            "heading_path": ["Introduction"],
+                            "chunk_kind": "body",
+                        },
+                    },
+                    {
+                        "chunk_id": "c2",
+                        "doc_id": "d1",
+                        "ordinal": 2,
+                        "page": 2,
+                        "text": "More intro details on page two.",
+                        "metadata": {
+                            "page_number": 2,
+                            "pages": [2],
+                            "heading_path": ["Introduction"],
+                            "chunk_kind": "body",
+                        },
+                    },
+                    {
+                        "chunk_id": "c3",
+                        "doc_id": "d1",
+                        "ordinal": 3,
+                        "page": 10,
+                        "text": "## Chapter 2: Field Theory\nBody analysis of Flaubert.",
+                        "metadata": {
+                            "page_number": 10,
+                            "pages": [10, 11],
+                            "heading_path": ["Chapter 2: Field Theory"],
+                            "chunk_kind": "body",
+                        },
+                    },
+                    {
+                        "chunk_id": "f1",
+                        "doc_id": "d1",
+                        "ordinal": 4,
+                        "page": 11,
+                        "text": "Figure 1 diagram",
+                        "metadata": {
+                            "page_number": 11,
+                            "pages": [11],
+                            "chunk_kind": "figure",
+                        },
+                    },
+                ],
+            )
+        elif parsed.path == "/api/kb/chunk-context":
+            params = parse_qs(parsed.query, keep_blank_values=True)
+            self.state.chunk_context_queries.append(params)
+            self._json(
+                200,
+                {
+                    "matched_chunk_id": params.get("chunk_id", [""])[0],
+                    "context_before": [{"chunk_id": "c1", "ordinal": 1, "text": "Before text"}],
+                    "context_after": [{"chunk_id": "c3", "ordinal": 3, "text": "After text"}],
+                },
+            )
         elif parsed.path == "/api/capabilities":
             self._json(
                 200,
                 {
                     "pipeline": [
+                        {
+                            "id": "embedding",
+                            "current": self.state.embedding_provider,
+                            "status": "ready",
+                            "detail": {},
+                        },
                         {
                             "id": "vector_store",
                             "current": "milvus",
@@ -261,6 +341,12 @@ class _Handler(BaseHTTPRequestHandler):
                             "current": "rrf_fusion",
                             "status": "ready",
                             "detail": {"engines": list(self.state.retrieval_engines)},
+                        },
+                        {
+                            "id": "ask",
+                            "current": "default",
+                            "status": "ready",
+                            "detail": {"rerank_provider": self.state.rerank_provider},
                         },
                     ]
                 },
@@ -345,6 +431,10 @@ class _Handler(BaseHTTPRequestHandler):
                     "plugin_llm_used": False,
                 },
             )
+        elif parsed.path.startswith("/api/tools/") and parsed.path.endswith("/call"):
+            body = self._body()
+            self.state.tool_call_bodies.append(body)
+            self._json(200, {"capture_id": "c_1", "call_id": "c1", "items": []})
         elif parsed.path == "/api/graph/codex-build/job-1/submit":
             body = self._body()
             self.state.graph_submissions.append(body)
@@ -1172,3 +1262,156 @@ def test_read_timeout_is_distinct_from_connection_error() -> None:
     assert payload["error"] == "read_timeout"
     assert "Cannot reach" not in payload["message"]
     assert "--timeout" in payload["message"]
+
+
+def test_ask_evidence_and_search_support_single_doc_scope_and_hit_trimming() -> None:
+    """长书/单篇精读：ask-evidence 与 search 支持 --doc-id 透传单文档作用域与结果裁剪。"""
+    with _mock_api() as (state, url):
+        client = CLIENT.KnowledgeArchClient(url, TOKEN)
+        ev = CLIENT.ask_evidence(
+            client,
+            "Chapter 2 argument",
+            ["Flaubert literary field"],
+            None,
+            mode="enhanced",
+            round_number=1,
+            doc_id="d1",
+            max_chars_per_hit=5,
+        )
+        CLIENT.search(
+            client,
+            ["alpha"],
+            [],
+            top_k=5,
+            window=1,
+            limit=5,
+            max_chars=500,
+            doc_id="d1",
+        )
+
+    assert state.ask_bodies[0]["scope_type"] == "document"
+    assert state.ask_bodies[0]["scope_key"] == "d1"
+    assert state.ask_bodies[0]["collection"] == ""
+    assert ev["evidence"][0]["text"] == "Alpha"
+    assert ev["evidence"][0]["truncated"] is True
+    assert state.search_queries[0]["scope_type"] == ["document"]
+    assert state.search_queries[0]["scope_key"] == ["d1"]
+
+
+def test_chunk_context_doc_outline_and_read_pages_gate() -> None:
+    """基于白名单接口的块上下文、文档大纲与按页精读（含大文本确认门禁）。"""
+    with _mock_api() as (state, url):
+        client = CLIENT.KnowledgeArchClient(url, TOKEN)
+        ctx = CLIENT.chunk_context(client, "d1", "c2", window=2)
+        outline = CLIENT.doc_outline(client, "d1")
+        pages_ok = CLIENT.read_pages(client, "d1", 10, 11, intent="anchored")
+        pages_preview = CLIENT.read_pages(
+            client, "d1", 1, 11, intent="full-text", confirm_threshold_chars=20
+        )
+        pages_confirmed = CLIENT.read_pages(
+            client,
+            "d1",
+            1,
+            11,
+            intent="full-text",
+            confirm_large_read=True,
+            confirm_threshold_chars=20,
+        )
+
+    assert ctx["matched_chunk_id"] == "c2"
+    assert len(ctx["context_before"]) == 1 and len(ctx["context_after"]) == 1
+    assert state.chunk_context_queries[0]["doc_id"] == ["d1"]
+
+    assert outline["total_chunks"] == 4
+    assert outline["figure_count"] == 1
+    assert outline["page_range"] == [1, 11]
+    assert [s["heading"] for s in outline["sections"]] == [
+        "Introduction",
+        "Chapter 2: Field Theory",
+    ]
+    assert outline["sections"][0]["first_page"] == 1
+    assert outline["sections"][0]["last_page"] == 2
+    assert outline["full_text_used"] is False
+
+    assert pages_ok["status"] == "ok"
+    assert [c["chunk_id"] for c in pages_ok["chunks"]] == ["c3", "f1"]
+
+    assert pages_preview["status"] == "preview"
+    assert pages_preview["content_returned"] is False
+    assert pages_preview["requires_explicit_confirmation"] is True
+    assert "chunks" not in pages_preview
+
+    assert pages_confirmed["status"] == "ok"
+    assert len(pages_confirmed["chunks"]) == 4
+
+
+def test_doctor_reports_remote_retrieval_providers_and_catalog_collection_filter() -> None:
+    with _mock_api() as (state, url):
+        state.embedding_provider = "external"
+        state.rerank_provider = "remote"
+        client = CLIENT.KnowledgeArchClient(url, TOKEN)
+        doc_info = CLIENT.doctor(client)
+        CLIENT.catalog(client, "alpha", 10, collection="papers")
+
+    assert doc_info["embedding_provider"] == "external"
+    assert doc_info["rerank_provider"] == "remote"
+    assert doc_info["remote_retrieval_providers"] is True
+    assert state.document_queries[-1]["collection"] == ["papers"]
+    assert state.document_queries[-1]["descendants"] == ["1"]
+
+
+def test_powershell_safe_json_file_arguments(tmp_path: Path) -> None:
+    """tool-call --arguments-file 与 graph-submit --result-file 避免 PowerShell 引号剥离。"""
+    args_file = tmp_path / "args.json"
+    args_file.write_text(json.dumps({"query": "Bourdieu field"}), encoding="utf-8")
+    result_file = tmp_path / "graph.json"
+    result_file.write_text(
+        json.dumps({"entities": [], "relationships": []}), encoding="utf-8"
+    )
+    with _mock_api() as (state, url):
+        env = os.environ.copy()
+        env["KNOWLEDGE_ARCH_URL"] = url
+        env["KNOWLEDGE_ARCH_TOKEN"] = TOKEN
+        r1 = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                str(CLIENT_PATH),
+                "tool-call",
+                "crossref_search",
+                "--arguments-file",
+                str(args_file),
+                "--user-approved",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=env,
+            timeout=10,
+        )
+        r2 = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                str(CLIENT_PATH),
+                "graph-submit",
+                "--job-id",
+                "job-1",
+                "--task-id",
+                "task-1",
+                "--result-file",
+                str(result_file),
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=env,
+            timeout=10,
+        )
+
+    assert r1.returncode == 0, r1.stderr
+    assert state.tool_call_bodies[0]["arguments"] == {"query": "Bourdieu field"}
+    assert r2.returncode == 0, r2.stderr
+    assert state.graph_submissions[0]["task_id"] == "task-1"

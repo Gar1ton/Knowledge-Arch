@@ -2,161 +2,146 @@
 
 ## 1. Establish scope cheaply
 
-- Skip `doctor` when a preceding command already proved the API works.
-- If the user names a paper, author, year, DOI, tag, or collection but the exact scope is uncertain, run:
+- Run `KA doctor` once at the start of a research task (skip when a preceding command already proved the API works). Note two fields in the response:
+  - `vector_recall: false` → follow **Keyword-only recall** below.
+  - `remote_retrieval_providers: true` → run `enhanced` and `deep_thinking` calls sequentially instead of in parallel so remote embedding/rerank queues do not cascade into timeouts.
+- If the user names a paper, author, year, DOI, tag, or collection, run `catalog` (optionally narrowed by `--collection`) first:
 
 ```
 KA catalog --query "terms"
+KA catalog --collection "COLLECTION" --query "terms"
 ```
 
-- Use document and collection metadata to select the narrowest relevant collection. Do not load full
-  documents merely to discover titles.
+- Use metadata (`doc_id`, `collection`, `size_bytes`, `ext`) to pick the narrowest scope (`--doc-id` for one paper/book, `--collection` for a topic area, `--all` only when the scope is genuinely cross-library). Do not load full documents merely to discover titles or chapter structure.
 
-## 2. Select and call the evidence mode
+## 2. Choose the right evidence mode per sub-task
 
-Choose the least expensive mode that matches the question:
+`ask-evidence` performs deterministic retrieval, fusion, reranking, cutoff, and metadata enrichment with `plugin_llm_used=false` and `full_text_used=false`. You perform all planning, adequacy judgment, corrective querying, and final synthesis.
 
-- `default`: one exact lookup or a narrow factual question; one query, one round.
-- `enhanced`: explanation, comparison, or synthesis across a few dimensions; plan 2-4 focused
-  subqueries and use at most one corrective round.
-- `deep_thinking`: broad, contested, multi-hop, or counterevidence-sensitive research; work within the
-  endpoint's returned query and round limits.
+Choose the mode flexibly for **each sub-task** — you may mix modes freely within one research session:
 
-Preserve names, DOI fragments, and technical terms. Prefer English subqueries for English papers.
+| Mode | Best suited for | Typical queries | Default timeout |
+|------|-----------------|-----------------|-----------------|
+| `default` | Single fact / definition check, verifying a quote or claim, targeted `--doc-id` lookup, or sweeping many narrow independent sub-questions cheaply | 1 focused query | 60s |
+| `enhanced` | Comparing approaches, synthesizing one theme across multiple papers/chapters, or concepts with several synonyms/terminologies | 2–4 complementary subqueries | 180s |
+| `deep_thinking` | Broad, contested, multi-hop, cross-collection, or counterevidence-sensitive questions requiring wider recall and higher final evidence cap | 2–4 diverse subqueries | 240s |
 
 ```
-KA ask-evidence --question "original user question" --query "focused retrieval query" --mode default --all
+KA ask-evidence --question "focused question" --query "retrieval query" --mode default --collection "COLLECTION"
+KA ask-evidence --question "chapter 4 argument" --query "distinctive concept" --mode enhanced --doc-id DOCUMENT_ID
 ```
 
-For enhanced or deep work, repeat `--query` within the returned per-round limit. Prefer
-`--collection NAME` over `--all` whenever scope is known; every mode also works globally.
+- Scope flags are mutually exclusive: `--doc-id DOCUMENT_ID` (single document/book), `--collection NAME` (collection + descendants), or `--all` (entire library).
+- Pass `--timeout <seconds>` (or `KNOWLEDGE_ARCH_TIMEOUT`) if a slow remote provider needs longer than the mode default.
+- Pass `--max-chars-per-hit <N>` (e.g. `1200`) during large multi-call reviews when you want compact hits first and will expand selected chunks later via `chunk-context`.
+- Preserve names, DOI fragments, equations/labels, and technical terms. Prefer English subqueries for English papers and Chinese subqueries for Chinese documents.
 
-When remote embedding or rerank providers are configured, run `enhanced` and `deep_thinking`
-calls sequentially rather than firing several in parallel, so provider queues do not cascade into
-timeouts. Pass `--timeout <seconds>` (or set `KNOWLEDGE_ARCH_TIMEOUT`) if a slow remote provider
-needs more time than the mode default (60s / 180s / 240s).
+### Ultra-long literature reviews & multi-facet recall
 
-The endpoint performs deterministic retrieval, fusion, reranking, cutoff, and metadata enrichment. It
-returns evidence only with `plugin_llm_used=false` and `full_text_used=false`. Codex performs all
-planning, assessment, correction, and synthesis.
+Do **not** confuse the per-question corrective round limit (`limits.max_rounds`) with the total number of evidence calls allowed across a large review:
+
+- **Within one sub-question (corrective refinement)**: use `--round 2` (up to `limits.max_rounds`) only to close material gaps for that *same* sub-question; stop at `limits.max_rounds` instead of looping endlessly.
+- **Across distinct sub-topics of a long review, multi-chapter book analysis, or comparative survey**: decompose the task into independent **evidence facets** (e.g. theoretical foundations, methodology, empirical findings, debates/counterevidence, or individual chapters/themes). Run **separate `ask-evidence` calls — each starting fresh at `--round 1` with its own focused `--question`, `--mode`, and scope (`--collection` / `--doc-id` / `--all`)** — so each facet retrieves its own completely distinct evidence set.
+- Deduplicate collected hits by `chunk_id` during synthesis, and check `remote_retrieval_providers` before deciding whether to run facet calls sequentially.
+
+### Avoiding TOC / Index over-matching in long books
+
+In long books (100+ pages), queries loaded with chapter titles and the book's author names frequently over-match Table of Contents, Introduction summaries, and back-of-book Index pages because those pages pack all titles and names densely:
+
+- Replace chapter-title/author strings with **distinctive body-only concepts, empirical case names, methods, or secondary figures** discussed inside that chapter.
+- Use `KA doc-outline --doc-id DOCUMENT_ID` first to see the book's section headings and 1-based PDF page ranges in one compact call.
+- If a hit lands on a TOC or Index page, extract the distinctive terms from it and run a targeted body query with `--doc-id`, or read the target page range directly via `read-pages`.
 
 ### Keyword-only recall
 
-Without an embedding model (and so without a vector index), retrieval falls back to structural anchors
-plus SQLite keyword search (BM25). You are in this state when the response's `fallback_reasons` contains
-`milvus_unavailable`, or `retrieval_engines` has no `milvus`; `KA doctor` also reports
-`"vector_recall": false`. Keyword search matches words, not meaning, so write queries for it:
+Without an embedding model (and so without a vector index), retrieval falls back to structural anchors plus SQLite keyword search (BM25). You are in this state when `fallback_reasons` contains `milvus_unavailable`, `retrieval_engines` has no `milvus`, or `KA doctor` reports `"vector_recall": false`. Write queries for lexical matching:
 
-- Write keyword groups, not sentences: `transformer attention limitation`, not
-  `what is the main limitation of the model in this paper`.
-- Cover one concept several ways: synonyms, abbreviation and full form (`RAG`, `retrieval-augmented
-  generation`), and other variants. Plural / singular is already handled (stemming).
-- Use the documents' language: English terms for English papers, Chinese terms for Chinese documents.
-  When unsure, send one query in each language.
-- Keep names, DOI fragments and numbered labels (`Table 1`, `Section 2.1`) verbatim; they hit the anchor
-  channel.
-- After the first round, take the terms the source text itself uses from the evidence you got and use
-  them as the next round's queries.
-- Use the full per-round query allowance (`limits`); several narrow queries beat one broad one here.
+- Write keyword groups, not sentences: `transformer attention limitation`, not `what is the main limitation of the model in this paper`.
+- Cover one concept several ways: synonyms, abbreviation and full form (`RAG`, `retrieval-augmented generation`), and variants. Plural/singular is already stemmed.
+- Use the documents' language (send one query per language when unsure).
+- Keep names, DOI fragments, and numbered labels (`Table 1`, `Section 2.1`) verbatim to hit the anchor channel.
+- After round 1, reuse the exact terminology found in the returned evidence for round 2.
+- Use the full per-round query allowance (`limits`); several narrow queries beat one broad query.
 
-## 3. Correct only material gaps
+## 3. Refine gaps with neutral queries & expand context cheaply
 
-Check whether evidence covers the requested entities, relationships, comparison dimensions, time period,
-and counterevidence. If a material gap remains and the returned `limits.max_rounds` permits it, issue a
-targeted next call with `--round 2` (or the next allowed number) and new queries. Combine prior evidence
-in Codex; the endpoint does not generate or remember an answer. Stop at the limit and report unresolved
-gaps instead of expanding indefinitely.
+Check whether the retrieved evidence covers the requested entities, mechanisms, comparison dimensions, time period, and counterevidence:
 
-Use the low-level `search` command only to troubleshoot retrieval or inspect deterministic raw fusion,
-not as the default research path.
+- For a material gap within the same sub-question, run a targeted `--round 2` (within `limits.max_rounds`) using **neutral, non-leading terms** focused on the underlying concept, entity, or counter-mechanism rather than assuming the expected verdict.
+- When a hit is cut off mid-argument or mid-table, expand its immediate neighbors in one cheap call instead of reading the whole file:
+
+```
+KA chunk-context --doc-id DOCUMENT_ID --chunk-id CHUNK_ID --window 2
+```
+
+- Use the low-level `search` command (which also supports `--doc-id`) only to troubleshoot retrieval or inspect raw RRF fusion, not as the default research path.
 
 ## 4. Gate document reading
 
 Do not read a document merely because it is the top hit. Reading is allowed only when:
 
-1. metadata/evidence has anchored one unique paper and a passage or broader argument from that paper is
-   necessary; use `--intent anchored`; or
+1. metadata/evidence has anchored one unique paper or book and a specific section or argument is necessary; use `--intent anchored`; or
 2. the user explicitly asked to read the full text; use `--intent full-text`.
 
+Prefer targeted structure/page tools over blindly stepping through character offsets:
+
 ```
+KA doc-outline --doc-id DOCUMENT_ID
+KA read-pages --doc-id DOCUMENT_ID --from-page 124 --to-page 128 --intent anchored
 KA read --doc-id DOCUMENT_ID --intent anchored --start 0 --max-chars 12000
 ```
 
-The server returns only the requested page. Continue from `end` only when `has_more` is true and the
-allowed reading intent still requires more text.
+`read` returns only the requested character window; continue from `end` only when `has_more` is true and your reading intent still requires more text.
 
 ### Large reads require explicit consent
 
-`--whole` reads from `--start` to the end of the document. There is no character cap, but any single
-read larger than the server's confirmation threshold comes back as a preview instead of text:
+`read --whole` (and wide `read-pages` ranges) have no character cap, but any single read larger than the confirmation threshold comes back as a preview instead of text:
 
 ```json
 {"status": "preview", "total_chars": 183421, "confirm_threshold_chars": 60000,
  "estimated_tokens": 172530, "requires_explicit_confirmation": true, "content_returned": false}
 ```
 
-Do not retry blindly. Tell the user how large the document is, then rerun with the confirmation flag
-only after they agree:
+Do not retry blindly. Tell the user how large the requested read is, then rerun with `--confirm-large-read` only after they agree (or narrow `--from-page`/`--to-page`):
 
 ```
 KA read --doc-id DOCUMENT_ID --intent full-text --whole --confirm-large-read
+KA read-pages --doc-id DOCUMENT_ID --from-page 1 --to-page 80 --intent full-text --confirm-large-read
 ```
 
-Read the threshold from `confirm_threshold_chars` in the response; never hardcode the number — it is
-defined once on the server and may change.
-
-The gate is evaluated per call, on the number of characters that call would return. Paging through a
-long document in 12 000-character requests therefore never trips it, which is exactly why the reading
-discipline above still binds: page only while the anchored reading intent genuinely requires more text.
+Read the threshold from `confirm_threshold_chars` in the response; never hardcode the number.
 
 ## 5. Answer from evidence
 
-Cite in Harvard style. Every evidence item returned by `ask-evidence` carries two server-computed
-strings; use them verbatim and never hand-roll a citation format:
+Cite in Harvard style. Every evidence item returned by `ask-evidence` carries two server-computed strings; use them verbatim and never hand-roll a citation format:
 
-- `harvard_in_text` — e.g. `Vaswani et al., 2017, p. 3`. Wrap it in parentheses and place it directly
-  after the claim it supports: `(Vaswani et al., 2017, p. 3)`. Merge adjacent citations into one pair
-  of parentheses separated by `; `. Note that page numbers reflect the 1-based PDF page index, which
-  may differ from printed book pagination when a PDF includes front matter.
-- `harvard_reference` — e.g. `Vaswani, A. et al. (2017) 'Attention is all you need', NeurIPS. doi: …`.
-  Collect the distinct values, sort them alphabetically, and list them under a final `References`
-  heading.
+- `harvard_in_text` — e.g. `Vaswani et al., 2017, p. 3`. Wrap it in parentheses and place it directly after the claim it supports: `(Vaswani et al., 2017, p. 3)`. Merge adjacent citations into one pair of parentheses separated by `; `. Note that page numbers reflect the **1-based PDF page index**, which may differ from printed book pagination when a PDF includes front matter.
+- `harvard_reference` — e.g. `Vaswani, A. et al. (2017) 'Attention is all you need', NeurIPS. doi: …`. Collect the distinct values, sort them alphabetically, and list them under a final `References` heading.
 
-Documents with no bibliographic metadata degrade to `Anon.` and `n.d.` — that is correct output, not an
-error. Do not substitute the `doc_id`, chunk id, or a bare `[n]` for a citation, and do not repair a
-degraded citation by guessing the author or year.
+Documents with no bibliographic metadata degrade to `Anon.` and `n.d.` — that is correct output, not an error. Do not substitute the `doc_id`, chunk id, or a bare `[n]` for a citation, and do not repair a degraded citation by guessing the author or year.
 
-When troubleshooting via the low-level `search` command, hits carry raw `title` / `authors` / `year` /
-`doi` / `page` instead of the two rendered strings; assemble the same Harvard forms from those fields.
+When troubleshooting via the low-level `search` command, hits carry raw `title` / `authors` / `year` / `doi` / `page` instead of the two rendered strings; assemble the same Harvard forms from those fields.
 
 - Distinguish the source's claim from your inference. Label cross-source synthesis as synthesis.
 - Note conflicting evidence and uncertainty.
 - Do not invent page numbers, bibliographic fields, or findings.
 - Keep quotations short; prefer paraphrase and synthesis.
-- If local evidence is insufficient, say what was searched and what evidence is missing. Ask before using
-  external web sources unless the user already requested them.
+- If local evidence is insufficient, say what was searched and what evidence is missing. Ask before using external web sources unless the user already requested them.
 
 ## External literature
 
-Use this only after the user agreed to external sources for the current question (see SKILL.md).
-Each external function of Knowledge Arch is a tool with a name, a description and an input schema,
-like an MCP tool. You choose the tools and the arguments; Knowledge Arch only runs them, records every
-call and checks citations. It calls no model.
+Use this only after the user agreed to external sources for the current question (see SKILL.md). Each external function of Knowledge Arch is a tool with a name, a description and an input schema, like an MCP tool. You choose the tools and the arguments; Knowledge Arch only runs them, records every call and checks citations. It calls no model.
 
 ```
 KA tools
 KA tool-call crossref_search --arguments '{"query": "keyword phrase"}' --question "original user question" --user-approved
-KA tool-call read_open_pdf --arguments '{"url": "...", "query": "..."}' --capture c_... --user-approved
+KA tool-call read_open_pdf --arguments-file args.json --capture c_... --user-approved
 KA tool-cite --capture c_... --call c1 --title "..." --creator "Family, Given" --year 2025 --passage "..."
 ```
 
-- `tools` lists every tool with `ready` and `missing` settings; call only ready tools.
-- The first `tool-call` returns a `capture_id`; pass it as `--capture` to later calls for the same
-  question so that `tool-cite` can see all of them. Each result starts with its call id (`c1`, `c2`…).
-- Query with English keyword phrases of 3-8 words that target the gap you named. Keep names and
-  technical terms verbatim.
-- `tool-cite` checks word for word that the passage is in the named call and that every field you
-  give is in some call of the capture. Copy them exactly; leave out what you cannot copy. A rejected
-  citation must not be used. An accepted one returns `harvard_in_text` and `harvard_reference`; cite
-  with those and mark the source as external in your answer.
+- On Windows PowerShell 5.1, prefer `--arguments-file <utf8-json-path>` for JSON arguments to avoid quote-stripping bugs.
+- `tools` lists every tool with `ready` and `missing` settings; call only ready tools. `tool-call` defaults to a 120s timeout and accepts `--timeout`.
+- The first `tool-call` returns a `capture_id`; pass it as `--capture` to later calls for the same question so that `tool-cite` can see all of them. Each result starts with its call id (`c1`, `c2`…).
+- Query with English keyword phrases of 3–8 words that target the gap you named. Keep names and technical terms verbatim.
+- `tool-cite` checks word for word that the passage is in the named call and that every field you give is in some call of the capture. Copy them exactly; leave out what you cannot copy. A rejected citation must not be used. An accepted one returns `harvard_in_text` and `harvard_reference`; cite with those and mark the source as external in your answer.
 - Every call and citation is recorded in the app's ledger; the user sees it in the app.
