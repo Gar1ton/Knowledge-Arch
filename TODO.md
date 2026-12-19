@@ -1129,3 +1129,8 @@
   - 验证：新增 2 项测试、深度思考与全文测试各加一条断言；问答基准快照 34 个场景（各档位含图谱）只多出 `answer_raw` 一键，
     其余逐字不变（`KA_UPDATE_GOLDEN=1` 重录）；`web/server.py` 原样透传结果，无白名单。全量 pytest 1824 passed、ruff、mypy。
 - [x] 文档 · 用 KA_Benchmark 最终评测结果重写中英文 README 评测结果一节并重绘双语图表（`d91a642`，含 ResearchQA 单篇/全库、MultiHop-RAG、FRAMES、幻觉率与 ScholarQABench QASA/Multi 全量；不定版、只推 developer）。验证：`ruff check .`、`mypy`、全量 `pytest`（1809 passed, 19 skipped）通过。
+- [x] P52 · Skill 客户端 Windows UTF-8 编码与超时修复 + PDF 阅读器与前端全链路性能优化。
+  - [x] ① `knowledge_arch_client.py`：`main()` 强制 stdio UTF-8（兼容 `python -I` 下 Windows `cp1252`）、新增 `--timeout` / `KNOWLEDGE_ARCH_TIMEOUT` 与按 mode 区分的 `ask-evidence` 默认超时（60/180/240s）、区分 `read_timeout` 与 `connection_error`；`kacore/agent_skill.py` 与 `SKILL.md` 补 `-X utf8`，`references/research.md` 补 PDF 页码偏移与并发提示。
+  - [x] ② PDF 阅读器与前端性能：`web/server.py` 放行 CORS `Range` 与暴露 `Accept-Ranges`/`Content-Range`；`PdfViewer` / `PdfPage` / `pdfRenderQueue` 改为 Range 流式加载、基于 `IntersectionObserver` 的视口懒渲染与离屏 Canvas 内存释放、并发上限 2 的视口优先渲染队列、消除首次打开 `fitWidth` 二次全页重绘、限制高 DPR 上限（≤2）、rAF O(log N) 无回流滚动追踪与延迟构建文字层。
+  - [x] ③ 前端其它轻量优化：`DocumentsPanel` 在 PDF 模式下不预取全量分块 + MD 分块卡片 memo 与 `content-visibility: auto`；`DocList` 去 JS hover state + memo + `content-visibility: auto`；`AnswerMarkdown` memo 与解析缓存；`ConsoleContext` memoize provider value；`TopBar` 页面隐藏时暂停轮询；`globals.css` 将 `.wf-pulse-*` 从持续 `box-shadow` 重绘改为 GPU 合成 `opacity` 呼吸光。
+  - 验证：新增 5 项测试（客户端 UTF-8 / 模式超时 / `read_timeout` / `-X utf8` 命令 / PDF Range+CORS）；全量 `pytest`（1833 passed）、`ruff check .`、`mypy`、前端 `npm run lint` / `npx tsc --noEmit` / `npm run build` 全绿。

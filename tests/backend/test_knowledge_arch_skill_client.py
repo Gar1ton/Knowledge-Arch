@@ -70,6 +70,7 @@ class _State:
         self.confirm_threshold = 60000
         # 能力快照 retrieval 环节的生效引擎；去掉 milvus = 只有关键词召回。
         self.retrieval_engines = ["milvus", "sqlite_lexical"]
+        self.ask_delay_seconds = 0.0
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -274,6 +275,10 @@ class _Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/ask/evidence":
             body = self._body()
             self.state.ask_bodies.append(body)
+            if self.state.ask_delay_seconds > 0:
+                import time
+
+                time.sleep(self.state.ask_delay_seconds)
             self._json(
                 200,
                 {
@@ -1039,3 +1044,131 @@ def test_tool_call_refuses_without_user_approval() -> None:
     with pytest.raises(CLIENT.UsageError, match="Ask the user first"):
         CLIENT.call_tool(client, "crossref_search", "{}", question="q", capture_id="",
                          user_approved=False)
+
+
+def test_emit_json_survives_cp1252_stdout() -> None:
+    """模拟 Windows `python -I` 下的 cp1252 stdout：非 ASCII JSON 不抛 UnicodeEncodeError。"""
+    import io
+
+    raw = io.BytesIO()
+    cp1252_stream = io.TextIOWrapper(raw, encoding="cp1252", errors="strict")
+    payload = {"text": "Lαhire “field” 理论", "ok": True}
+
+    CLIENT._emit_json(payload, stream=cp1252_stream)
+    cp1252_stream.flush()
+    decoded = raw.getvalue().decode("utf-8")
+    assert json.loads(decoded) == payload
+
+
+def test_main_reconfigures_stdio_to_utf8(monkeypatch: pytest.MonkeyPatch) -> None:
+    """main() 入口主动 reconfigure stdout/stderr，避免 Windows 隔离模式下 cp1252 崩溃。"""
+    import io
+
+    raw_out = io.BytesIO()
+    raw_err = io.BytesIO()
+    fake_out = io.TextIOWrapper(raw_out, encoding="cp1252", errors="strict")
+    fake_err = io.TextIOWrapper(raw_err, encoding="cp1252", errors="strict")
+    monkeypatch.setattr(sys, "stdout", fake_out)
+    monkeypatch.setattr(sys, "stderr", fake_err)
+
+    with _mock_api() as (_state, url):
+        monkeypatch.setenv("KNOWLEDGE_ARCH_URL", url)
+        monkeypatch.setenv("KNOWLEDGE_ARCH_TOKEN", TOKEN)
+        monkeypatch.setattr(
+            CLIENT,
+            "search",
+            lambda *_args, **_kwargs: {"hits": [{"text": "Lαhire “Bourdieu” 场域"}]},
+        )
+        rc = CLIENT.main(["search", "--query", "bourdieu", "--all"])
+
+    assert rc == 0
+    fake_out.flush()
+    assert json.loads(raw_out.getvalue().decode("utf-8")) == {
+        "hits": [{"text": "Lαhire “Bourdieu” 场域"}]
+    }
+
+
+def test_ask_evidence_uses_mode_aware_timeouts_and_allows_cli_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """默认按档位放大超时（60/180/240s）；显式传入 --timeout 时尊重用户值。"""
+    recorded: list[float] = []
+
+    class _FakeResp:
+        def __enter__(self) -> _FakeResp:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return json.dumps(
+                {
+                    "evidence": [],
+                    "plugin_llm_used": False,
+                    "full_text_used": False,
+                }
+            ).encode("utf-8")
+
+    def _fake_urlopen(_request: object, *, timeout: float) -> _FakeResp:
+        recorded.append(timeout)
+        return _FakeResp()
+
+    monkeypatch.setattr(CLIENT, "urlopen", _fake_urlopen)
+
+    default_client = CLIENT.KnowledgeArchClient("http://127.0.0.1:9999", TOKEN)
+    for mode in ("default", "enhanced", "deep_thinking"):
+        CLIENT.ask_evidence(default_client, "Q?", ["q"], None, mode=mode, round_number=1)
+    assert recorded == [60.0, 180.0, 240.0]
+
+    recorded.clear()
+    explicit_client = CLIENT.KnowledgeArchClient("http://127.0.0.1:9999", TOKEN, timeout=45)
+    CLIENT.ask_evidence(explicit_client, "Q?", ["q"], None, mode="enhanced", round_number=1)
+    assert recorded == [45.0]
+
+    # 全局与子命令后两种 --timeout 写法都支持
+    args_before = CLIENT.build_parser().parse_args(
+        ["--timeout", "120", "ask-evidence", "--question", "Q", "--all"]
+    )
+    args_after = CLIENT.build_parser().parse_args(
+        ["ask-evidence", "--question", "Q", "--all", "--timeout", "150"]
+    )
+    assert args_before.timeout == 120.0
+    assert args_after.timeout == 150.0
+
+
+def test_read_timeout_is_distinct_from_connection_error() -> None:
+    """服务端可达但响应超过客户端超时，应返回 read_timeout 而非 connection_error。"""
+    with _mock_api() as (state, url):
+        state.ask_delay_seconds = 0.35
+        env = os.environ.copy()
+        env["KNOWLEDGE_ARCH_URL"] = url
+        env["KNOWLEDGE_ARCH_TOKEN"] = TOKEN
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                str(CLIENT_PATH),
+                "ask-evidence",
+                "--question",
+                "Slow enhanced query",
+                "--mode",
+                "enhanced",
+                "--all",
+                "--timeout",
+                "0.05",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=env,
+            timeout=10,
+        )
+
+    assert result.returncode == CLIENT.RequestTimeoutError.exit_code
+    payload = json.loads(result.stderr)
+    assert payload["status"] == "error"
+    assert payload["error"] == "read_timeout"
+    assert "Cannot reach" not in payload["message"]
+    assert "--timeout" in payload["message"]

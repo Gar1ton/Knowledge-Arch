@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import socket
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -34,9 +35,17 @@ CONNECTION_FILE_NAME = "agent-connection.json"
 ENV_CONNECTION_FILE = "KNOWLEDGE_ARCH_CONNECTION_FILE"
 ENV_URL = "KNOWLEDGE_ARCH_URL"
 ENV_TOKEN = "KNOWLEDGE_ARCH_TOKEN"
+ENV_TIMEOUT = "KNOWLEDGE_ARCH_TIMEOUT"
 
 
 DEFAULT_TIMEOUT_SECONDS = 30
+# ask-evidence 在 enhanced / deep_thinking 档位需多子查询远程 embedding + rerank，
+# 远端 provider 自身超时可达 120s，不能沿用 30s 通用超时。
+ASK_EVIDENCE_TIMEOUT_SECONDS: dict[str, int] = {
+    "default": 60,
+    "enhanced": 180,
+    "deep_thinking": 240,
+}
 # index-rebuild --wait 的轮询节奏与上限。重建是后台 job，服务端 POST 立即返回；
 # 上限到点只是停止观察，**不会**取消仍在跑的重建（用 index-status 继续查）。
 INDEX_REBUILD_POLL_SECONDS = 3.0
@@ -173,6 +182,11 @@ class ConnectionFailure(ClientError):
     exit_code = 4
 
 
+class RequestTimeoutError(ClientError):
+    code = "read_timeout"
+    exit_code = 6
+
+
 class ApiError(ClientError):
     code = "api_error"
     exit_code = 5
@@ -220,6 +234,32 @@ def _json_bytes(value: Any) -> bytes:
 
 def _compact_json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _configure_stdio_utf8() -> None:
+    """在 `python -I` 隔离模式下强制 stdout/stderr 走 UTF-8，避免 Windows 回退 cp1252/gbk 崩溃。"""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
+def _emit_json(value: Any, *, stream: Any) -> None:
+    """输出脱敏后的紧凑 JSON；即使宿主重定向流无法编码非 ASCII，也保证写出合法 JSON。"""
+    text = redact_home(_compact_json(value))
+    try:
+        print(text, file=stream)
+    except UnicodeEncodeError:
+        buffer = getattr(stream, "buffer", None)
+        if buffer is not None:
+            buffer.write((text + "\n").encode("utf-8"))
+            buffer.flush()
+        else:
+            fallback = redact_home(json.dumps(value, ensure_ascii=True, separators=(",", ":")))
+            print(fallback, file=stream)
 
 
 def redact_home(text: str) -> str:
@@ -346,33 +386,81 @@ def connection_status(path: Path | None = None) -> dict[str, str]:
     return {"status": "connected"}
 
 
-def resolve_connection_client(path: Path | None = None) -> tuple[KnowledgeArchClient, str]:
+def _resolve_timeout(explicit: float | None) -> float | None:
+    if explicit is not None:
+        if explicit <= 0:
+            raise UsageError("--timeout must be greater than zero")
+        return float(explicit)
+    raw = os.environ.get(ENV_TIMEOUT, "").strip()
+    if not raw:
+        return None
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise UsageError(f"{ENV_TIMEOUT} must be a positive number") from exc
+    if value <= 0:
+        raise UsageError(f"{ENV_TIMEOUT} must be greater than zero")
+    return value
+
+
+def _is_timeout_error(exc: BaseException) -> bool:
+    if isinstance(exc, (TimeoutError, socket.timeout)):
+        return True
+    if isinstance(exc, URLError):
+        reason = getattr(exc, "reason", None)
+        if isinstance(reason, (TimeoutError, socket.timeout)):
+            return True
+        if isinstance(reason, str) and "timed out" in reason.lower():
+            return True
+    return "timed out" in str(exc).lower()
+
+
+def resolve_connection_client(
+    path: Path | None = None, *, timeout: float | None = None
+) -> tuple[KnowledgeArchClient, str]:
     """Environment override (development) first, then the app's connection file."""
+    resolved_timeout = _resolve_timeout(timeout)
     env_url = os.environ.get(ENV_URL)
     env_token = os.environ.get(ENV_TOKEN)
     if env_url or env_token:
         if not env_url or not env_token:
             raise UsageError(f"A temporary connection needs both {ENV_URL} and {ENV_TOKEN}.")
-        return KnowledgeArchClient(env_url, env_token), "environment_override"
+        return (
+            KnowledgeArchClient(env_url, env_token, timeout=resolved_timeout),
+            "environment_override",
+        )
     connection = load_connection(path)
-    return KnowledgeArchClient(connection.base_url, connection.token), "connected"
+    return (
+        KnowledgeArchClient(connection.base_url, connection.token, timeout=resolved_timeout),
+        "connected",
+    )
 
 
 class KnowledgeArchClient:
     """Synchronous bearer-token client; one short-lived instance per CLI invocation."""
 
-    def __init__(self, base_url: str, token: str, timeout: int = DEFAULT_TIMEOUT_SECONDS) -> None:
+    def __init__(
+        self, base_url: str, token: str, timeout: float | None = None
+    ) -> None:
         self.base_url = _normalize_base_url(base_url)
         self._token = token
-        self.timeout = timeout
+        self._explicit_timeout = timeout is not None
+        self.timeout: float = float(DEFAULT_TIMEOUT_SECONDS if timeout is None else timeout)
 
     @classmethod
-    def from_env(cls, path: Path | None = None) -> KnowledgeArchClient:
-        client, _source = resolve_connection_client(path)
+    def from_env(
+        cls, path: Path | None = None, *, timeout: float | None = None
+    ) -> KnowledgeArchClient:
+        client, _source = resolve_connection_client(path, timeout=timeout)
         return client
 
     def _protect_message(self, message: str) -> str:
         return message.replace(self._token, "[redacted]") if self._token else message
+
+    def _effective_timeout(self, timeout: float | None) -> float:
+        if timeout is None or self._explicit_timeout:
+            return self.timeout
+        return max(self.timeout, float(timeout))
 
     def _request_bytes(
         self,
@@ -381,6 +469,7 @@ class KnowledgeArchClient:
         method: str = "GET",
         query_params: dict[str, object] | None = None,
         body: Any = None,
+        timeout: float | None = None,
     ) -> bytes:
         url = f"{self.base_url}{path}"
         if query_params:
@@ -390,8 +479,9 @@ class KnowledgeArchClient:
         if data is not None:
             headers["Content-Type"] = "application/json"
         request = Request(url, data=data, headers=headers, method=method)
+        effective_timeout = self._effective_timeout(timeout)
         try:
-            with urlopen(request, timeout=self.timeout) as response:  # noqa: S310
+            with urlopen(request, timeout=effective_timeout) as response:  # noqa: S310
                 return bytes(response.read())
         except HTTPError as exc:
             payload = exc.read().decode("utf-8", errors="replace")
@@ -414,6 +504,13 @@ class KnowledgeArchClient:
                 raise StructuredApiError(summary, exc.code, structured) from None
             raise ApiError(summary) from None
         except (URLError, TimeoutError, OSError) as exc:
+            if _is_timeout_error(exc):
+                timeout_label = f"{effective_timeout:g}s"
+                raise RequestTimeoutError(
+                    f"Knowledge Arch at {self.base_url} did not finish {method} {path} within "
+                    f"{timeout_label}. The server may still be running embedding/rerank; retry "
+                    "with a larger --timeout or use --mode default."
+                ) from None
             reason = self._protect_message(str(getattr(exc, "reason", exc)))
             raise ConnectionFailure(
                 f"Cannot reach Knowledge Arch at {self.base_url}: {reason}"
@@ -426,8 +523,11 @@ class KnowledgeArchClient:
         method: str = "GET",
         query_params: dict[str, object] | None = None,
         body: Any = None,
+        timeout: float | None = None,
     ) -> Any:
-        raw = self._request_bytes(path, method=method, query_params=query_params, body=body)
+        raw = self._request_bytes(
+            path, method=method, query_params=query_params, body=body, timeout=timeout
+        )
         try:
             return json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -711,6 +811,7 @@ def ask_evidence(
             "retrieval_mode": mode,
             "round": round_number,
         },
+        timeout=ASK_EVIDENCE_TIMEOUT_SECONDS[mode],
     )
     result = _expect_dict(payload, "/api/ask/evidence")
     if result.get("plugin_llm_used") is not False:
@@ -1300,6 +1401,18 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help=f"connection file written by the app (default: {default_connection_file()})",
     )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=None,
+        help=(
+            f"HTTP request timeout in seconds (default: {DEFAULT_TIMEOUT_SECONDS}s; "
+            f"ask-evidence uses {ASK_EVIDENCE_TIMEOUT_SECONDS['default']}/"
+            f"{ASK_EVIDENCE_TIMEOUT_SECONDS['enhanced']}/"
+            f"{ASK_EVIDENCE_TIMEOUT_SECONDS['deep_thinking']}s by mode; "
+            f"env: {ENV_TIMEOUT})"
+        ),
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser(
         "connection-status", help="Show whether the running app accepts AI assistants"
@@ -1322,6 +1435,7 @@ def build_parser() -> argparse.ArgumentParser:
     search_parser.add_argument("--window", type=int, default=1)
     search_parser.add_argument("--limit", type=int, default=10)
     search_parser.add_argument("--max-chars", type=int, default=1600)
+    search_parser.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
 
     ask_parser = subparsers.add_parser(
         "ask-evidence", help="Retrieve mode-aware evidence without plugin LLM synthesis"
@@ -1330,6 +1444,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask_parser.add_argument("--query", action="append", default=[])
     ask_parser.add_argument("--mode", choices=ASK_EVIDENCE_MODES, default="default")
     ask_parser.add_argument("--round", type=int, default=1)
+    ask_parser.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
     ask_scope = ask_parser.add_mutually_exclusive_group(required=True)
     ask_scope.add_argument("--collection")
     ask_scope.add_argument("--all", dest="all_collections", action="store_true")
@@ -1376,6 +1491,7 @@ def build_parser() -> argparse.ArgumentParser:
             "explicit consent. This is a read gate; --apply remains the mutation gate."
         ),
     )
+    read_parser.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
 
     notion_save_parser = subparsers.add_parser(
         "notion-save-qa", help="Save conversation QA records to the configured Notion QA database"
@@ -1446,6 +1562,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    _configure_stdio_utf8()
     args = build_parser().parse_args(argv)
     try:
         if args.command == "connection-status":
@@ -1453,7 +1570,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "config-options":
             result = config_options()
         else:
-            client = KnowledgeArchClient.from_env(args.connection_file)
+            client = KnowledgeArchClient.from_env(args.connection_file, timeout=args.timeout)
             if args.command in SETUP_COMMANDS:
                 try:
                     result = run_setup_command(client, args)
@@ -1543,12 +1660,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result = restart(client, apply=args.apply)
             else:  # pragma: no cover - argparse guarantees a known command
                 raise UsageError(f"Unknown command: {args.command}")
-        print(redact_home(_compact_json(result)))
+        _emit_json(result, stream=sys.stdout)
         return 0
     except ClientError as exc:
-        print(
-            redact_home(_compact_json({"status": "error", "error": exc.code, "message": str(exc)})),
-            file=sys.stderr,
+        _emit_json(
+            {"status": "error", "error": exc.code, "message": str(exc)},
+            stream=sys.stderr,
         )
         return exc.exit_code
 

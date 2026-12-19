@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### 修复与性能 (Fixed & Performance)
+
+- **Skill 客户端 Windows UTF-8 编码崩溃与 `ask-evidence` 超时修复（P52）。**
+  - *Windows `python -I` 编码崩溃*（`.agents/skills/operate-knowledge-arch/scripts/knowledge_arch_client.py`、`kacore/agent_skill.py`、`SKILL.md`）：`main()` 入口对 `sys.stdout` / `sys.stderr` 调用 `reconfigure(encoding="utf-8", errors="replace")` 并提供 `_emit_json()` UTF-8 字节流 / ASCII 转义兜底，彻底消除隔离模式下 Windows 回退 `cp1252` 导致的 `UnicodeEncodeError`；同步在应用生成的启动命令与 `SKILL.md` 补上 `-X utf8`。
+  - *按档位超时与 `read_timeout` 区分*（`knowledge_arch_client.py`、`references/research.md`）：暴露全局及子命令 `--timeout` 与 `KNOWLEDGE_ARCH_TIMEOUT`；`ask-evidence` 按档位默认使用 60s / 180s / 240s（`default` / `enhanced` / `deep_thinking`），并把读取超时从 `connection_error` 中拆出为 `read_timeout`（退出码 6）给出明确重试建议；`references/research.md` 补充 PDF 页索引偏移与远程 provider 顺序调用提示。
+- **PDF 阅读器与前端全链路性能优化（P52）。**
+  - *PDF 按需流式加载与视口虚拟化*（`web/server.py`、`web/frontend/components/panels/PdfViewer.tsx`、`PdfPage.tsx`、`web/frontend/lib/pdfRenderQueue.ts`）：CORS 放行 `Range` / `HEAD` 并暴露 `Accept-Ranges` / `Content-Range` / `Content-Length`，PDF 改为 `disableAutoFetch: true` 分片流式拉取；基于 `IntersectionObserver`（`±900px` 缓冲区）仅挂载可见页附近 Canvas，离屏卸载即归零 Canvas 释放显存；加入并发上限 2 的视口优先渲染队列；在 `loadPdf()` 首帧直接算好适应宽度，消除打开时全页二次重绘；Canvas DPR 封顶 2×、先上屏再延后一帧构建文字层（扫描页跳过空文字层）、共享 `getTextContent` 缓存；滚动页码追踪改为 `requestAnimationFrame` + O(log N) 二分查找，消除全页 `getBoundingClientRect()` 回流。
+  - *工作台整体减负*（`DocumentsPanel.tsx`、`DocList.tsx`、`AnswerMarkdown.tsx`、`ConsoleContext.tsx`、`TopBar.tsx`、`globals.css`）：PDF 模式下不再预取整本全量分块 JSON，MD 分块卡片增加 `React.memo` 与 `content-visibility: auto`；`DocList` 去除逐行 JS hover state 改用纯 CSS hover + `React.memo` + `content-visibility: auto`；`AnswerMarkdown` 缓存 Markdown 与引用索引解析结果；`ConsoleContext` memoize provider value；`TopBar` 在窗口不可见时暂停健康/模型轮询；顶栏 `.wf-pulse-*` 呼吸光从每帧触发主线程重绘与毛玻璃重算的 `box-shadow` 动画改为 GPU 合成 `opacity` 动画。
+
 ### 变更 (Changed)
 
 - **文档：用 KA_Benchmark 最终评测结果重写中英文 README 评测结果一节并重绘双语图表。** 基于 KA `d91a642`（含 P36–P51）最终汇总（`KA_Benchmark/docs/results/summary_s03_s04.json`）重写 `README_ZH.md`、`README.md` 的「评测结果 / Benchmarks」一节，补齐 ResearchQA（切片 1，1,036 题，单篇 / 全库 494 篇）、MultiHop-RAG（切片 1，852 题）、FRAMES（824 题全量）、新增幻觉率指标与 ScholarQABench（QASA 1,375 题全量 / Multi 108 题全量）及可比性口径说明；同步更新 `tools/readme_benchmark_chart.py` 并重绘 `assets/benchmark-zh.svg`、`assets/benchmark-en.svg`（A–E 五栏单画布）。不定版、不改动任何版本号。

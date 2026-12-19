@@ -2516,3 +2516,45 @@ async def test_vision_routes_report_status_and_refuse_when_off(tmp_path: Path) -
         assert (await figures.json()) == {"figures": []}
     finally:
         await client.close()
+
+
+async def test_raw_pdf_supports_range_requests_and_cors_expose_headers(tmp_path: Path) -> None:
+    """PDF.js 流式按页拉取依赖 Range 请求头与 CORS 暴露 Content-Range / Accept-Ranges。"""
+    api = await _make_api()
+    pdf_file = tmp_path / "sample.pdf"
+    content = b"%PDF-1.7\n" + (b"0123456789abcdef" * 16)
+    pdf_file.write_bytes(content)
+    await api._source_store.add_document(
+        SourceDocument(
+            "pdf-range",
+            "Range Sample",
+            str(pdf_file),
+            "application/pdf",
+            len(content),
+            "h-range",
+            "papers",
+        )
+    )
+    app = build_app(api=api, upload_dir=tmp_path, token=TOKEN)
+    client = TestClient(TestServer(app), headers=AUTH)
+    await client.start_server()
+    try:
+        origin = "http://tauri.localhost"
+        preflight = await client.options(
+            "/api/documents/pdf-range/raw?disposition=inline",
+            headers={"Origin": origin, "Access-Control-Request-Headers": "authorization,range"},
+        )
+        assert preflight.status == 204
+        assert "Range" in preflight.headers["Access-Control-Allow-Headers"]
+        assert "Content-Range" in preflight.headers["Access-Control-Expose-Headers"]
+
+        partial = await client.get(
+            "/api/documents/pdf-range/raw?disposition=inline",
+            headers={"Origin": origin, "Range": "bytes=0-15"},
+        )
+        assert partial.status == 206
+        assert await partial.read() == content[:16]
+        assert partial.headers["Content-Range"].startswith("bytes 0-15/")
+        assert "Accept-Ranges" in partial.headers["Access-Control-Expose-Headers"]
+    finally:
+        await client.close()

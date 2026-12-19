@@ -13,10 +13,10 @@ Knowledge Arch is a local-first desktop app for an academic library. You are the
 Use the exact command from the setup prompt the user pasted. It runs the client with the Python that ships with Knowledge Arch, for example:
 
 ```
-"<Knowledge Arch Python>" -I "<this skill>/scripts/knowledge_arch_client.py" --connection-file "<connection file>" <command>
+"<Knowledge Arch Python>" -I -X utf8 "<this skill>/scripts/knowledge_arch_client.py" --connection-file "<connection file>" <command>
 ```
 
-From a development checkout, `python .agents/skills/operate-knowledge-arch/scripts/knowledge_arch_client.py <command>` also works.
+From a development checkout, `python .agents/skills/operate-knowledge-arch/scripts/knowledge_arch_client.py <command>` also works. On Windows, keep `-X utf8` alongside `-I` so stdout/stderr stay UTF-8 under isolated mode.
 <!-- /ka:client-command -->
 
 Throughout this skill and its references, `KA` stands for that full command. In PowerShell, put `&` before it. The client uses only the standard library; do not install anything to run it.
