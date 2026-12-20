@@ -13,6 +13,10 @@
 
 ### 修复与性能 (Fixed & Performance)
 
+- **修复 PDF 原件缺失时的「静默假升级」死锁与 Zotero PDF 手动重抽（P54）。**
+  - *以 `provenance.json` 为抽取版本真相源自动自愈*（`kacore/managers/artifact_provenance.py`、`ingest_manager.py`、`api.py`）：新增轻量快读 `read_provenance_version()` 与 `IngestManager.needs_pdf_reextract()`；当 linked PDF 原件暂时缺失而回退重洗旧制品时打 warning 日志并保留 `provenance.json` 的真实抽取版本（不触发启动空转），一旦原 PDF 放回磁盘，下次启动或 Zotero 同步会自动拉回真正的 `cleaning-v6` 重抽取并覆写 `provenance.json`，同时自动自愈历史上已被假升级的文档。
+  - *放开 Zotero PDF 手动重抽并即时刷新分块*（`web/frontend/components/panels/DocumentsPanel.tsx`）：「重新抽取」只重写本地派生文本与分块、不修改 Zotero 原文件，不再对 `read_only` PDF 隐藏按钮；重抽成功后立即清空前端分块缓存以刷新 MD 视图。
+
 - **Skill 客户端 Windows UTF-8 编码崩溃与 `ask-evidence` 超时修复（P52）。**
   - *Windows `python -I` 编码崩溃*（`.agents/skills/operate-knowledge-arch/scripts/knowledge_arch_client.py`、`kacore/agent_skill.py`、`SKILL.md`）：`main()` 入口对 `sys.stdout` / `sys.stderr` 调用 `reconfigure(encoding="utf-8", errors="replace")` 并提供 `_emit_json()` UTF-8 字节流 / ASCII 转义兜底，彻底消除隔离模式下 Windows 回退 `cp1252` 导致的 `UnicodeEncodeError`；同步在应用生成的启动命令与 `SKILL.md` 补上 `-X utf8`。
   - *按档位超时与 `read_timeout` 区分*（`knowledge_arch_client.py`、`references/research.md`）：暴露全局及子命令 `--timeout` 与 `KNOWLEDGE_ARCH_TIMEOUT`；`ask-evidence` 按档位默认使用 60s / 180s / 240s（`default` / `enhanced` / `deep_thinking`），并把读取超时从 `connection_error` 中拆出为 `read_timeout`（退出码 6）给出明确重试建议；`references/research.md` 补充 PDF 页索引偏移与远程 provider 顺序调用提示。
