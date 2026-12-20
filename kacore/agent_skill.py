@@ -73,10 +73,14 @@ def _display(path: Path) -> str:
 
 
 def client_command(skill_dir: Path, connection_file: Path, python: Path | None = None) -> str:
-    """应用自带解释器运行客户端的完整命令（不含子命令）。-I：不受用户环境变量与 site 影响。"""
+    """应用自带解释器运行客户端的完整命令（不含子命令）。
+
+    `-I` 隔离用户环境与 site；`-X utf8` 保证 Windows 控制台/管道在隔离模式下也输出 UTF-8，
+    避免回退 cp1252/gbk 导致含非 ASCII 字符的 JSON 响应崩溃。
+    """
     exe = python or Path(sys.executable)
     return (
-        f"{_quote(exe)} -I {_quote(skill_dir / CLIENT_RELATIVE)}"
+        f"{_quote(exe)} -I -X utf8 {_quote(skill_dir / CLIENT_RELATIVE)}"
         f" --connection-file {_quote(connection_file)}"
     )
 

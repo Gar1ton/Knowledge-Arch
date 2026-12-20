@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -13,6 +14,7 @@ if TYPE_CHECKING:
     from kacore.managers.markdown_extractor import MarkdownArtifact
 
 PROVENANCE_FILE = "provenance.json"
+_PROVENANCE_VERSION_RE = re.compile(r'"processing_version"\s*:\s*"([^"]+)"')
 # 一次发布只升一次：已发布版（main / v3.0.0-preview.3）是 v5，下一次发布前对抽取 / 清洗 / 切分的
 # 所有改动都归入 v6（P39 原生抽取内核、P46 扫描件与老字体与页眉、P48 重音合成），触发旧文档重抽与
 # 向量重建。改这个值前先看 main 上的值：与 main 已不同就不再加。
@@ -30,6 +32,24 @@ def save_provenance(directory: Path, artifact: MarkdownArtifact) -> None:
     temporary = path.with_suffix(".json.tmp")
     temporary.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     temporary.replace(path)
+
+
+def read_provenance_version(directory: Path) -> str | None:
+    """轻量读取 provenance.json 里的 processing_version（快读头部，避免解析整本 raw_pages）。"""
+    path = directory / PROVENANCE_FILE
+    if not path.is_file():
+        return None
+    try:
+        with path.open("r", encoding="utf-8") as fh:
+            head = fh.read(512)
+        match = _PROVENANCE_VERSION_RE.search(head)
+        if match:
+            return match.group(1)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        version = data.get("processing_version") if isinstance(data, dict) else None
+        return str(version) if isinstance(version, str) and version else None
+    except (OSError, ValueError):
+        return None
 
 
 def load_provenance(directory: Path) -> tuple[list[str], list[FootnoteBlock]]:

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import { buildCitationIndex, splitByCitations, type CitationIndex } from "@/lib/citationIndex";
 import { parseAnswerMarkdown } from "@/lib/answerMarkdown";
 import type { AskSource } from "@/lib/api";
@@ -84,7 +84,14 @@ function InlineText({
   );
 }
 
-export function AnswerMarkdown({
+const HEADING_STYLE: React.CSSProperties = {
+  color: "var(--heading)",
+  fontWeight: 700,
+  lineHeight: 1.35,
+  margin: "1.15em 0 .45em",
+};
+
+export const AnswerMarkdown = React.memo(function AnswerMarkdown({
   text,
   sources,
   onCite,
@@ -93,24 +100,18 @@ export function AnswerMarkdown({
   sources?: AskSource[];
   onCite: (n: number) => void;
 }) {
-  const citationIndex = buildCitationIndex(sources);
-  const blocks = parseAnswerMarkdown(text);
+  const citationIndex = useMemo(() => buildCitationIndex(sources), [sources]);
+  const blocks = useMemo(() => parseAnswerMarkdown(text), [text]);
   const inline = (value: string) => (
     <InlineText text={value} index={citationIndex} onCite={onCite} />
   );
-  const headingStyle: React.CSSProperties = {
-    color: "var(--heading)",
-    fontWeight: 700,
-    lineHeight: 1.35,
-    margin: "1.15em 0 .45em",
-  };
 
   return (
     <div style={{ fontSize: 12.5, lineHeight: 1.75, color: "var(--fg)" }}>
       {blocks.map((block, blockIndex) => {
         if (block.type === "heading") {
           const style = {
-            ...headingStyle,
+            ...HEADING_STYLE,
             fontSize: block.level <= 2 ? 15 : block.level === 3 ? 13.5 : 12.5,
           };
           if (block.level <= 2) return <h2 key={blockIndex} style={style}>{inline(block.text)}</h2>;
@@ -155,5 +156,5 @@ export function AnswerMarkdown({
       })}
     </div>
   );
-}
+});
 

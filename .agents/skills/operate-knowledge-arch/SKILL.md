@@ -13,10 +13,10 @@ Knowledge Arch is a local-first desktop app for an academic library. You are the
 Use the exact command from the setup prompt the user pasted. It runs the client with the Python that ships with Knowledge Arch, for example:
 
 ```
-"<Knowledge Arch Python>" -I "<this skill>/scripts/knowledge_arch_client.py" --connection-file "<connection file>" <command>
+"<Knowledge Arch Python>" -I -X utf8 "<this skill>/scripts/knowledge_arch_client.py" --connection-file "<connection file>" <command>
 ```
 
-From a development checkout, `python .agents/skills/operate-knowledge-arch/scripts/knowledge_arch_client.py <command>` also works.
+From a development checkout, `python .agents/skills/operate-knowledge-arch/scripts/knowledge_arch_client.py <command>` also works. On Windows, keep `-X utf8` alongside `-I` so stdout/stderr stay UTF-8 under isolated mode.
 <!-- /ka:client-command -->
 
 Throughout this skill and its references, `KA` stands for that full command. In PowerShell, put `&` before it. The client uses only the standard library; do not install anything to run it.
@@ -82,9 +82,10 @@ On success, report the number pushed. A `partial` result means the local outbox 
 - If local evidence is insufficient, report the searched local scope and name the gap, then ask: "The library lacks X. May I look for external literature?" Run `tool-call --user-approved` only after the user says yes. Do not answer from model memory. See [references/research.md](references/research.md#external-literature).
 - Cite an external source only after `tool-cite` accepted it, with the `harvard_in_text` / `harvard_reference` strings it returns, and say it is external. Never cite a source marked retracted in the tool result.
 - Use only `ask-evidence` for Ask retrieval; never call the answer-producing `/api/ask` route. You, not Knowledge Arch, perform planning, adequacy judgments, corrective queries and final synthesis.
-- Select `default`, `enhanced`, or `deep_thinking` by question complexity and obey returned limits. Use `read` only after a unique paper is anchored or when the user explicitly requests full text, always with the matching `--intent`.
-- `read` has no character cap, but a single read larger than the server's `confirm_threshold_chars` returns `status: "preview"` with **no document text**. Report that document's `total_chars` to the user, get explicit consent, then rerun with `--confirm-large-read`. Never pass that flag pre-emptively. It is a read gate and is deliberately separate from `--apply`, which remains the mutation gate.
-- For a user-specified paper verification flow: `catalog` first, then `ask-evidence`; only read anchored pages when necessary. If the local library does not contain sufficient evidence and external access is not authorized, state that the claim cannot be verified.
+- Choose `default`, `enhanced`, or `deep_thinking` flexibly by sub-task purpose, and mix modes freely across steps. For long literature reviews or multi-chapter syntheses that need distinct bodies of evidence, decompose the task into independent facets and run separate `ask-evidence` calls (each starting at `--round 1` with its own focused `--question`, `--mode`, and `--collection` / `--doc-id` / `--all`).
+- For anchored single-paper or book work, prefer `ask-evidence --doc-id`, `doc-outline`, `chunk-context`, and `read-pages --intent anchored` before falling back to character-offset `read`. Use `read` / `read-pages` only after a unique paper is anchored or when the user explicitly requests full text, always with the matching `--intent`.
+- `read` and `read-pages` have no character cap, but a single read larger than the confirmation threshold (`confirm_threshold_chars`) returns `status: "preview"` with **no document text**. Report `total_chars` / `requested_chars` to the user, get explicit consent, then rerun with `--confirm-large-read`. Never pass that flag pre-emptively. It is a read gate and is deliberately separate from `--apply`, which remains the mutation gate.
+- For a user-specified paper verification flow: `catalog` first, then `ask-evidence --doc-id` (or `doc-outline` / `chunk-context` / `read-pages --intent anchored` when needed). If the local library does not contain sufficient evidence and external access is not authorized, state that the claim cannot be verified.
 
 ## Connection failures
 

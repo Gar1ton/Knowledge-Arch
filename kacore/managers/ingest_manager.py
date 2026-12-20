@@ -44,6 +44,7 @@ from kacore.domain.models import (
 from kacore.managers.artifact_provenance import (
     PROCESSING_VERSION,
     load_provenance,
+    read_provenance_version,
     save_provenance,
 )
 from kacore.managers.base import BaseIngestManager
@@ -110,6 +111,13 @@ def _is_pdf_file(path: Path) -> bool:
             return _PDF_MAGIC in fh.read(_PDF_MAGIC_WINDOW)
     except OSError:
         return False
+
+
+def _is_declared_pdf(doc: SourceDocument) -> bool:
+    """文档元数据或后缀声明为 PDF（用于判断缺原件时是否需保留待重抽状态）。"""
+    return doc.content_type == "application/pdf" or (
+        not doc.content_type and doc.file_path.lower().endswith(".pdf")
+    )
 
 
 _logger = logging.getLogger("IngestManager")
@@ -544,7 +552,7 @@ class IngestManager(BaseIngestManager):
         doc = await self._source_store.get_document(document_id)
         if doc is None:
             raise FileNotFoundError(f"Document not found: {document_id}")
-        if doc.local_meta.get("processing_pending") or self._prefers_reextract(doc):
+        if doc.local_meta.get("processing_pending") or self.needs_pdf_reextract(doc):
             result = await self.reextract_document(document_id)
             return int(result["chunk_count"])
         clean_path = self._resolve_artifact_path(doc, doc.markdown_rel_path or _ARTIFACT_MD)
@@ -569,6 +577,15 @@ class IngestManager(BaseIngestManager):
             artifact=artifact,
             figures=await self._source_store.list_document_figures(doc.doc_id),
         )
+        if _is_declared_pdf(doc) and self._source_pdf(doc) is None:
+            # 原 PDF 缺失时只能重洗旧制品；保留 provenance.json 的真实抽取版本号，待原件恢复后
+            # 由 needs_pdf_reextract() 自动拉回真正的 PDF 重抽取。
+            self.logger.warning(
+                "Original PDF missing for %s (%s); recleaned cached artifact; PDF re-extraction "
+                "deferred until original file is restored.",
+                doc.doc_id,
+                doc.file_path,
+            )
         doc.needs_reindex = True
         doc.local_meta = {**doc.local_meta, "chunk_schema": _CHUNK_SCHEMA,
                           "processing_version": PROCESSING_VERSION,
@@ -694,14 +711,17 @@ class IngestManager(BaseIngestManager):
             return Path(doc.file_path)
         return None
 
-    def _prefers_reextract(self, doc: SourceDocument) -> bool:
-        """处理版本过期的 PDF 且原件还在：从原 PDF 重抽取（含找图与图文遮罩），而不只是重洗文字。"""
-        if doc.local_meta.get("processing_version") == PROCESSING_VERSION:
+    def needs_pdf_reextract(self, doc: SourceDocument) -> bool:
+        """PDF 原件当前可读、且抽取版本过期（含历史上原件缺失导致 provenance 陈旧的情况）。"""
+        if not _is_declared_pdf(doc):
             return False
-        declared_pdf = doc.content_type == "application/pdf" or (
-            not doc.content_type and doc.file_path.lower().endswith(".pdf")
-        )
-        source = self._source_pdf(doc) if declared_pdf else None
+        stale = doc.local_meta.get("processing_version") != PROCESSING_VERSION
+        if not stale:
+            prov_version = read_provenance_version(self._library_dir / doc.doc_id)
+            stale = prov_version is not None and prov_version != PROCESSING_VERSION
+        if not stale:
+            return False
+        source = self._source_pdf(doc)
         # 文本上传的副本也叫 original.pdf：只认真正的 PDF
         return source is not None and _is_pdf_file(source)
 

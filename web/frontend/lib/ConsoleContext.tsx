@@ -1,5 +1,5 @@
 "use client";
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getConsoleScopeState, upsertConsoleScopeState } from "@/lib/api";
 
 /** 主窗口的页面：工作台（三栏）或数据流。 */
@@ -215,19 +215,35 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [selectedCollection, selectedDocId, noteDocId, highlightedChunk]);
 
+  const value = useMemo<ConsoleContextValue>(
+    () => ({
+      selectedCollection, setSelectedCollection,
+      selectedDocId, setSelectedDocId,
+      highlightedChunk, setHighlightedChunk, jumpToCitation,
+      readingMode, setReadingMode,
+      noteDocId, setNoteDocId,
+      view, setView,
+      sourcePanel, setSourcePanel,
+      prefsGroup, openPrefs, closePrefs,
+    }),
+    [
+      selectedCollection,
+      selectedDocId,
+      highlightedChunk,
+      jumpToCitation,
+      readingMode,
+      setReadingMode,
+      noteDocId,
+      view,
+      sourcePanel,
+      prefsGroup,
+      openPrefs,
+      closePrefs,
+    ],
+  );
+
   return (
-    <ConsoleContext.Provider
-      value={{
-        selectedCollection, setSelectedCollection,
-        selectedDocId, setSelectedDocId,
-        highlightedChunk, setHighlightedChunk, jumpToCitation,
-        readingMode, setReadingMode,
-        noteDocId, setNoteDocId,
-        view, setView,
-        sourcePanel, setSourcePanel,
-        prefsGroup, openPrefs, closePrefs,
-      }}
-    >
+    <ConsoleContext.Provider value={value}>
       {children}
     </ConsoleContext.Provider>
   );

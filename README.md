@@ -8,7 +8,7 @@
 
 *PDF Originals · Zotero Sync · 6-Mode Cited Q&A · Harvard Citations · LightRAG Graph · Notion / R2*
 
-[![version](https://img.shields.io/badge/version-v3.1.0--preview.1-blueviolet)](https://github.com/Gar1ton/Knowledge-Arch/releases)
+[![version](https://img.shields.io/badge/version-v3.1.0-blueviolet)](https://github.com/Gar1ton/Knowledge-Arch/releases)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
 [![zh](https://img.shields.io/badge/中文-README__ZH.md-red)](README_ZH.md)
 
@@ -85,7 +85,7 @@ The top bar switches between **Workspace** and **Data Flow**. The Data Flow page
 
 ## Features & Retrieval Modes
 
-- **Originals first**: Preserves original PDFs, page-level extraction, and cleaned Markdown; footnotes are stored separately and read back on demand. Supports nested collections, tags, batch ingestion, and re-cleaning.
+- **Originals first**: Preserves original PDFs with HTTP Range streaming and viewport-virtualized rendering (opening 300+ page books stays light and instant), page-level extraction, and cleaned Markdown; footnotes are stored separately and read back on demand. Supports nested collections, tags, batch ingestion, and self-healing re-extraction.
 - **Evidence-grounded Ask**: Answers cite retrieved passages and render deterministic **Harvard in-text citations** and reference lists in code (never hallucinated by the LLM); click any short citation to jump to the source: in the PDF view the passage (or figure) is highlighted in the original PDF, in the MD view the source chunk flashes.
 - **Automatic index maintenance**: Adding documents or changing the embedding configuration schedules Milvus Lite index builds/rebuilds automatically.
 - **Figures and charts (2.1)**: Every figure gets a searchable chunk (caption + text found inside the figure). With **Figure recognition** on and a **Vision** model assigned, choose **Describe figures** from a collection's ⋯ menu to have the vision model describe figures that have no description yet; the dialog shows the figure count and a token estimate first, progress appears at the bottom left, and runs can be cancelled and resumed (only missing figures are processed). Figures are rendered from the original PDF when needed, nothing is stored. Descriptions are marked as model-generated and are not added to the LightRAG graph.
