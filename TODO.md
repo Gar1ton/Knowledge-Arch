@@ -1144,3 +1144,14 @@
   - [x] ② `ingest_manager.py`：`rebuild_document_chunks_from_artifact()` 遇 PDF 原件缺失回退重洗旧文本时保留 `provenance.json` 的真实抽取版本并记 warning；新增 `needs_pdf_reextract()`，同时校验 `local_meta.processing_version` 与 `provenance.json` 版本及原 PDF 可读性。
   - [x] ③ `api.py`：`mark_stale_processing_documents_needs_reindex()` 与 `reprocess_documents_with_stale_cleaning()` 识别历史假升级（`provenance.json` 陈旧且原 PDF 已恢复可读）自动自愈，原件仍缺失时不空转；`DocumentsPanel.tsx` 对 Zotero PDF 也开放「重新抽取」并在重抽完成后自动刷新 MD 分块。
   - 验证：新增 2 项回归测试（原 PDF 缺失降级后恢复自动重抽、历史假升级 `provenance=v4` 文档自愈）；`ruff check .`、`mypy`、166 项处理/恢复/API 测试与前端 lint/tsc/build 全绿。
+- [x] P55 · 残留的 PDF 解析子进程挡住 Windows 安装（3.1.0 正式包「无法写入 …\python\DLLs\_bz2.pyd」，用户 12-20 批准修复并重发 3.1.0）。
+  根因：后端被直接结束（壳 10 s 后 `child.kill()`、壳崩溃、任务管理器）时，`extraction_pool` 的 spawn 子进程不随之退出，
+  空闲时也察觉不到父进程已死，继续占着内置 Python 的 `.pyd`；安装器只检查 `knowledge-arch.exe`。
+  - [x] ① 安装器（`desktop/src-tauri/windows/hooks.nsh`）：安装前 / 卸载前先按 Tauri 的方式关掉正在运行的主程序，
+    再用 Restart Manager 按路径找出仍在运行的 `$INSTDIR\python\python.exe`（等正在退出的后端最多 6 s）后结束它们。
+  - [x] ② 桌面壳（`sidecar.rs`）：Windows 上把后端放进 `KILL_ON_JOB_CLOSE` 的 Job Object，与子进程同生共死；
+    后端退出、被强制结束或壳本身退出时，整棵进程树一起结束。
+  - [x] ③ 后端（`kacore/managers/extraction_pool.py`、`app_initializer.py`）：新增 `shutdown()` 并在 teardown 调用；
+    子进程启动时盯住父进程，父进程消失即自行退出（覆盖 macOS / Linux）。
+  - 验证：新增 2 项测试（`shutdown()` 结束正在解析的子进程且可重建进程池；后端被 `os._exit` 直接结束后忙碌的子进程随之退出，旧代码下失败）；
+    全量 pytest 1827 passed、ruff、mypy。Rust 与 NSIS 部分本机无工具链，由 Desktop build（Windows runner）编译验证。

@@ -27,6 +27,15 @@ getrandom = "0.2"
 dirs = "6"
 tauri-plugin-updater = { version = "2", optional = true }
 
+# 后端放进 Job Object（sidecar.rs）：壳退出或强制结束后端时整棵进程树一起结束。
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+] }
+
 [features]
 # 自动更新：需要在 tauri.conf.json 里配置 updater 公钥与端点（发布流水线由
 # desktop/scripts/configure_release.py 写入）。本地构建默认不启用。
