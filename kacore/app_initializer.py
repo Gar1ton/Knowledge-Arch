@@ -26,6 +26,7 @@ from kacore.capabilities import milvus_runtime_status
 from kacore.capabilities import module_available as _module_available
 from kacore.config import Config
 from kacore.domain.models import Collection, SyncTargetKind
+from kacore.managers import extraction_pool
 from kacore.managers.category_manager import CategoryManager
 from kacore.managers.ingest_manager import IngestManager
 from kacore.managers.quota_manager import QuotaManager
@@ -1012,6 +1013,10 @@ class AppInitializer:
         # 先停止调度器和 HTTP 请求，避免取消后又产生构建；再收走独立 Milvus 任务。
         if self.api is not None:
             await self.api.cancel_build_tasks()
+
+        # PDF 解析子进程不能比后端活得久：在 Windows 上它们会一直占着内置 Python 的文件，
+        # 挡住安装新版本（P55）。
+        await asyncio.to_thread(extraction_pool.shutdown)
 
         if self.lightrag_registry is not None:
             try:

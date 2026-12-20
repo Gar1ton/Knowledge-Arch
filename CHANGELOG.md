@@ -15,6 +15,18 @@
 
 ### 修复与性能 (Fixed & Performance)
 
+- **修复 Windows 安装中止「无法写入 …\python\DLLs\_bz2.pyd」：残留的 PDF 解析子进程不再挡住安装（P55，重发 3.1.0）。**
+  后端被直接结束（关闭超时后壳强制结束、壳崩溃、任务管理器）时，spawn 方式的解析子进程不随之退出、空闲时也察觉不到父进程已死，
+  一直占着内置 Python 的 `.pyd`；安装器只检查主程序，覆盖安装写到这些文件就中止。三层修复：
+  - *安装器*（`desktop/src-tauri/windows/hooks.nsh`）：新增 `NSIS_HOOK_PREINSTALL` / `NSIS_HOOK_PREUNINSTALL`，先按 Tauri 的方式关掉正在运行的主程序，
+    给其后端最多 6 s 自行退出，再用 Restart Manager 按可执行文件路径找出仍在运行的 `$INSTDIR\python\python.exe`（及 `uv.exe`）并结束，
+    不碰系统里其它 Python；已经留有残留进程的旧版本用户直接运行新安装包即可。
+  - *桌面壳*（`desktop/src-tauri/src/sidecar.rs`、`Cargo.toml` 加 Windows 专用 `windows-sys`）：Windows 上把后端放进 `KILL_ON_JOB_CLOSE` 的 Job Object，
+    句柄与后端进程一起保存（`Backend`），后端退出后放下、或壳本身退出 / 崩溃时由系统关闭，整棵进程树一起结束。
+  - *后端*（`kacore/managers/extraction_pool.py`、`kacore/app_initializer.py`）：新增 `extraction_pool.shutdown()`（取消排队任务、结束子进程），在 `teardown` 调用；
+    进程池 `initializer` 在子进程里开看门线程，父进程消失即 `os._exit`（Windows 等父进程句柄，其它平台看 `getppid()`），覆盖 macOS / Linux。
+  - 测试（`tests/backend/test_extraction_pool.py`）：`shutdown()` 结束正在解析的子进程且之后可重建进程池；后端被 `os._exit` 直接结束后忙碌的子进程随之退出（旧代码下失败）。
+
 - **修复 PDF 原件缺失时的「静默假升级」死锁与 Zotero PDF 手动重抽（P54）。**
   - *以 `provenance.json` 为抽取版本真相源自动自愈*（`kacore/managers/artifact_provenance.py`、`ingest_manager.py`、`api.py`）：新增轻量快读 `read_provenance_version()` 与 `IngestManager.needs_pdf_reextract()`；当 linked PDF 原件暂时缺失而回退重洗旧制品时打 warning 日志并保留 `provenance.json` 的真实抽取版本（不触发启动空转），一旦原 PDF 放回磁盘，下次启动或 Zotero 同步会自动拉回真正的 `cleaning-v6` 重抽取并覆写 `provenance.json`，同时自动自愈历史上已被假升级的文档。
   - *放开 Zotero PDF 手动重抽并即时刷新分块*（`web/frontend/components/panels/DocumentsPanel.tsx`）：「重新抽取」只重写本地派生文本与分块、不修改 Zotero 原文件，不再对 `read_only` PDF 隐藏按钮；重抽成功后立即清空前端分块缓存以刷新 MD 视图。
