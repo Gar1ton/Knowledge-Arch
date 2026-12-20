@@ -52,7 +52,7 @@ def _alive(pid: int) -> bool:
     try:
         with open(f"/proc/{pid}/stat", encoding="ascii") as stat:
             return stat.read().rsplit(")", 1)[1].split()[0] != "Z"
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):  # 打开或读取时进程已经不在了
         return False
 
 
@@ -79,7 +79,9 @@ async def test_shutdown_ends_worker_processes_and_the_next_call_gets_a_new_pool(
     assert processes
     extraction_pool.shutdown()
     assert extraction_pool._pool is None
-    assert not any(process.is_alive() for process in processes)
+    assert extraction_pool._still_running(processes, 0) == []
+    if sys.platform.startswith("linux"):
+        assert _wait_until_gone([process.pid for process in processes if process.pid]) == []
     with pytest.raises((BrokenProcessPool, asyncio.CancelledError)):
         await asyncio.wait_for(busy, 10)
     assert await extraction_pool.run_in_subprocess(os.getpid) != os.getpid()

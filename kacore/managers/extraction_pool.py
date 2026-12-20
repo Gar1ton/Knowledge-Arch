@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import multiprocessing
 import os
 import sys
@@ -25,6 +26,8 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
+from multiprocessing.connection import wait as wait_for_sentinels
+from multiprocessing.process import BaseProcess
 from typing import Any, TypeVar
 
 _T = TypeVar("_T")
@@ -118,10 +121,32 @@ def shutdown() -> None:
     processes = list((pool._processes or {}).values())
     pool.shutdown(wait=False, cancel_futures=True)
     for process in processes:
-        if process.is_alive():
+        with contextlib.suppress(OSError, ValueError):
             process.terminate()
+    for process in _still_running(processes, _WORKER_JOIN_SECONDS):
+        with contextlib.suppress(OSError, ValueError):
+            process.kill()
+    _still_running(processes, _WORKER_JOIN_SECONDS)
+
+
+def _still_running(processes: list[BaseProcess], timeout: float) -> list[BaseProcess]:
+    """等子进程结束（至多 timeout 秒），返回仍在运行的。
+
+    看 sentinel 而不是 is_alive()：进程池的管理线程也会 join 同一批进程，
+    两个线程抢着回收时 is_alive() 可能把已结束的进程报成还活着。
+    """
+    pending: dict[Any, BaseProcess] = {}
     for process in processes:
-        process.join(_WORKER_JOIN_SECONDS)
+        with contextlib.suppress(ValueError):  # 已 close() 的进程没有 sentinel
+            pending[process.sentinel] = process
+    deadline = time.monotonic() + timeout
+    while pending:
+        remaining = max(0.0, deadline - time.monotonic())
+        for sentinel in wait_for_sentinels(list(pending), remaining):
+            pending.pop(sentinel, None)
+        if remaining == 0:
+            break
+    return list(pending.values())
 
 
 async def run_in_subprocess(
