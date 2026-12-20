@@ -552,7 +552,7 @@ class IngestManager(BaseIngestManager):
         doc = await self._source_store.get_document(document_id)
         if doc is None:
             raise FileNotFoundError(f"Document not found: {document_id}")
-        if doc.local_meta.get("processing_pending") or self._prefers_reextract(doc):
+        if doc.local_meta.get("processing_pending") or self.needs_pdf_reextract(doc):
             result = await self.reextract_document(document_id)
             return int(result["chunk_count"])
         clean_path = self._resolve_artifact_path(doc, doc.markdown_rel_path or _ARTIFACT_MD)
@@ -724,10 +724,6 @@ class IngestManager(BaseIngestManager):
         source = self._source_pdf(doc)
         # 文本上传的副本也叫 original.pdf：只认真正的 PDF
         return source is not None and _is_pdf_file(source)
-
-    def _prefers_reextract(self, doc: SourceDocument) -> bool:
-        """处理版本过期的 PDF 且原件还在：从原 PDF 重抽取（含找图与图文遮罩），而不只是重洗文字。"""
-        return self.needs_pdf_reextract(doc)
 
     def _resolve_artifact_path(self, doc: SourceDocument, rel_path: str) -> Path | None:
         candidates = [

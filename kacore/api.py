@@ -1729,10 +1729,10 @@ class KnowledgeRepositoryApi(
         if self._ingest_manager is None:
             raise RuntimeError("IngestManager not configured")
 
+        from kacore.managers.artifact_provenance import PROCESSING_VERSION
+
         docs = await self._source_store.list_documents()
         if dry_run:
-            from kacore.managers.artifact_provenance import PROCESSING_VERSION
-
             return {"dry_run": True, "document_ids": [
                 d.doc_id for d in docs
                 if (d.content_type == "application/pdf" or d.file_path.lower().endswith(".pdf"))
@@ -1747,8 +1747,6 @@ class KnowledgeRepositoryApi(
         pending_reindex: list[str] = []
 
         for doc in docs:
-            from kacore.managers.artifact_provenance import PROCESSING_VERSION
-
             current = (doc.local_meta.get("processing_version") == PROCESSING_VERSION
                        and not doc.local_meta.get("processing_pending")
                        and not self._doc_needs_pdf_reextract(doc))

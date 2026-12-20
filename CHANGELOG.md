@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [v3.1.0] — 2026-12-20
+
 ### 增强 (Added & Improved)
 
 - **Skill 现代化、长文档精读工具与超长综述多面召回（P53，不触碰已 benchmark 的 `enhanced`/`deep_thinking` 后端管线）。**
