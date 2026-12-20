@@ -360,11 +360,12 @@ def add_setup_parsers(subparsers: Any) -> None:
     add.add_argument("--kind", choices=("openai_compatible", "anthropic"))
     add.add_argument("--id", dest="provider_id")
     add.add_argument("--apply", action="store_true")
+    timed: list[Any] = []
     for name, help_text in (("provider-test", "Test a connection"),
                             ("provider-models", "Fetch a connection's model list")):
         sub = subparsers.add_parser(name, help=help_text)
         sub.add_argument("--id", dest="provider_id", required=True)
-        sub.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
+        timed.append(sub)
     show = subparsers.add_parser("settings-show", help="Show settings of one node or all")
     show.add_argument("--home", help="e.g. flow.models, flow.embedding, prefs.general")
     set_parser = subparsers.add_parser("settings-set", help="Preview or write one setting")
@@ -382,13 +383,13 @@ def add_setup_parsers(subparsers: Any) -> None:
     comp = subparsers.add_parser("component-install", help="Preview or install a component")
     comp.add_argument("key")
     comp.add_argument("--apply", action="store_true")
-    comp.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
     zsync = subparsers.add_parser(
         "zotero-sync", help="Preview or trigger a Zotero library sync"
     )
     zsync.add_argument("--full", action="store_true", help="Full sync instead of incremental")
     zsync.add_argument("--apply", action="store_true")
-    zsync.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
+    for sub in (*timed, comp, zsync):
+        sub.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
     secret = subparsers.add_parser("request-secret", help="Ask the user to type a key into the app")
     secret.add_argument("--target", required=True,
                         help='"provider:<connection id>" or "setting:<secret setting key>"')
@@ -404,6 +405,17 @@ def _parse_value(raw: str) -> Any:
         return json.loads(raw)
     except json.JSONDecodeError:
         return raw
+
+
+def _load_setting_value(raw: str | None, file_path: Path | None) -> Any:
+    if file_path is not None:
+        try:
+            raw = file_path.read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise ValueError(f"Cannot read --value-file: {exc}") from None
+    if raw is None:
+        raise ValueError("settings-set requires a value or --value-file")
+    return _parse_value(raw)
 
 
 def run_setup_command(client: Client, args: argparse.Namespace) -> dict[str, Any]:
@@ -424,17 +436,9 @@ def run_setup_command(client: Client, args: argparse.Namespace) -> dict[str, Any
     if command == "settings-show":
         return settings_show(client, args.home)
     if command == "settings-set":
-        if args.value_file is not None:
-            try:
-                raw_value = args.value_file.read_text(encoding="utf-8")
-            except OSError as exc:
-                raise ValueError(f"Cannot read --value-file: {exc}") from None
-            parsed = _parse_value(raw_value.strip())
-        elif args.value is not None:
-            parsed = _parse_value(args.value)
-        else:
-            raise ValueError("settings-set requires a value or --value-file")
-        return settings_set(client, args.key, parsed, apply=args.apply)
+        return settings_set(
+            client, args.key, _load_setting_value(args.value, args.value_file), apply=args.apply
+        )
     if command == "component-install":
         return component_install(client, args.key, apply=args.apply)
     if command == "zotero-sync":

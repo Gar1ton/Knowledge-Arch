@@ -27,7 +27,6 @@ import { findChunkByText } from "@/lib/pdfLocate";
 type ChunksState = {
   docId: string;
   chunks: ChunkItem[];
-  loading: boolean;
 };
 
 type AnnotationsState = {
@@ -148,7 +147,6 @@ function ReadingView({
   const [chunksState, setChunksState] = useState<ChunksState>(() => ({
     docId: "",
     chunks: NO_CHUNKS,
-    loading: false,
   }));
   const [annotationsState, setAnnotationsState] = useState<AnnotationsState>(() => ({
     docId: "",
@@ -157,7 +155,7 @@ function ReadingView({
   const [reextracting, setReextracting] = useState(false);
   const isChunksCurrent = chunksState.docId === doc.doc_id;
   const chunks = isChunksCurrent ? chunksState.chunks : NO_CHUNKS;
-  const chunkLoading = mode === "md" && (!isChunksCurrent || chunksState.loading);
+  const chunkLoading = mode === "md" && !isChunksCurrent;
   const annotations = annotationsState.docId === doc.doc_id ? annotationsState.annotations : NO_ANNOTATIONS;
   const meta = doc.zotero_meta;
 
@@ -194,10 +192,10 @@ function ReadingView({
     let cancelled = false;
     listDocumentChunks(doc.doc_id)
       .then((list) => {
-        if (!cancelled) setChunksState({ docId: doc.doc_id, chunks: list, loading: false });
+        if (!cancelled) setChunksState({ docId: doc.doc_id, chunks: list });
       })
       .catch(() => {
-        if (!cancelled) setChunksState({ docId: doc.doc_id, chunks: NO_CHUNKS, loading: false });
+        if (!cancelled) setChunksState({ docId: doc.doc_id, chunks: NO_CHUNKS });
       });
     return () => {
       cancelled = true;
