@@ -304,3 +304,89 @@ async def test_maintenance_without_vectors_reports_pending_and_retries_only_inde
     manager._extract_artifact = _async(no_more_extraction)
     result = await api.reprocess_documents_with_stale_cleaning()
     assert not result["failed"] and result["pending_reindex"] == ["legacy"]
+
+
+async def test_missing_pdf_reclean_does_not_falsely_advance_version_and_recovers(tmp_path):
+    """原 PDF 暂时缺失时降级重洗旧文本：不得虚标为当前 processing_version，文件回来后自动重抽。"""
+    import json
+
+    from kacore.managers.artifact_provenance import PROCESSING_VERSION, PROVENANCE_FILE
+
+    store = InMemorySourceDocumentStore()
+    bundle = await seed(store, tmp_path)
+    (bundle / "original.pdf").unlink()
+    (bundle / PROVENANCE_FILE).write_text(
+        json.dumps(
+            {"processing_version": "cleaning-v4", "raw_pages": ["\ufffd" * 30], "footnotes": []}
+        ),
+        encoding="utf-8",
+    )
+    doc = await store.get_document("legacy")
+    doc.file_path = str(tmp_path / "linked.pdf")  # 尚不存在
+    doc.local_meta = {"processing_version": "cleaning-v4"}
+    await store.update_document(doc)
+
+    manager = IngestManager(source_store=store, config=SourceStoreConfig(), data_dir=tmp_path)
+    manager._extract_artifact = _async(extraction)
+    api = KnowledgeRepositoryApi(source_store=store, ingest_manager=manager)
+
+    await manager.rebuild_document_chunks_from_artifact("legacy")
+    after_missing = await store.get_document("legacy")
+    assert after_missing.local_meta.get("processing_version") == PROCESSING_VERSION
+    assert json.loads((bundle / PROVENANCE_FILE).read_text(encoding="utf-8"))[
+        "processing_version"
+    ] == "cleaning-v4"
+
+    # 文件仍缺失：清掉 needs_reindex 后启动扫描不会空转死循环。
+    after_missing.needs_reindex = False
+    await store.update_document(after_missing)
+    assert await api.mark_stale_processing_documents_needs_reindex() == 0
+
+    # 原 PDF 放回路径：启动扫描按 provenance 自动识别并触发真正重抽取。
+    (tmp_path / "linked.pdf").write_bytes(b"%PDF-1.4 restored")
+    assert await api.mark_stale_processing_documents_needs_reindex() == 1
+    await manager.rebuild_document_chunks_from_artifact("legacy")
+    restored = await store.get_document("legacy")
+    assert restored.local_meta.get("processing_version") == PROCESSING_VERSION
+    assert json.loads((bundle / PROVENANCE_FILE).read_text(encoding="utf-8"))[
+        "processing_version"
+    ] == PROCESSING_VERSION
+    assert (await store.list_chunks("legacy"))[0].text == NEW_TEXT
+
+
+async def test_stale_provenance_self_heals_previously_false_upgraded_pdf(tmp_path):
+    """历史已被假升级标成 cleaning-v6 但 provenance 仍是 v4 的文档：原 PDF 恢复后自动自愈。"""
+    import json
+
+    from kacore.managers.artifact_provenance import PROCESSING_VERSION, PROVENANCE_FILE
+
+    store = InMemorySourceDocumentStore()
+    bundle = await seed(store, tmp_path)
+    (bundle / "original.pdf").unlink()
+    (bundle / PROVENANCE_FILE).write_text(
+        json.dumps(
+            {"processing_version": "cleaning-v4", "raw_pages": ["\ufffd" * 30], "footnotes": []}
+        ),
+        encoding="utf-8",
+    )
+    doc = await store.get_document("legacy")
+    doc.file_path = str(tmp_path / "restored.pdf")
+    doc.needs_reindex = False
+    doc.local_meta = {"processing_version": PROCESSING_VERSION}  # 历史假升级现场
+    await store.update_document(doc)
+
+    manager = IngestManager(source_store=store, config=SourceStoreConfig(), data_dir=tmp_path)
+    manager._extract_artifact = _async(extraction)
+    api = KnowledgeRepositoryApi(source_store=store, ingest_manager=manager)
+
+    # 原 PDF 未放回前不误标。
+    assert await api.mark_stale_processing_documents_needs_reindex() == 0
+
+    # 原 PDF 放回后：立即标进待重抽队列，重建时走真正 PDF 抽取并覆写 provenance。
+    (tmp_path / "restored.pdf").write_bytes(b"%PDF-1.4 restored")
+    assert await api.mark_stale_processing_documents_needs_reindex() == 1
+    await manager.rebuild_document_chunks_from_artifact("legacy")
+    assert (await store.list_chunks("legacy"))[0].text == NEW_TEXT
+    assert json.loads((bundle / PROVENANCE_FILE).read_text(encoding="utf-8"))[
+        "processing_version"
+    ] == PROCESSING_VERSION

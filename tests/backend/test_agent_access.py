@@ -312,6 +312,7 @@ def test_prompt_paths_under_home_hide_the_user_name(tmp_path: Path, monkeypatch)
     command = agent_skill.client_command(skill, home / ".config" / CONNECTION_FILE_NAME,
                                          Path("/opt/Knowledge Arch/python/bin/python3"))
     assert "alice" not in command
+    assert " -I -X utf8 " in command
     assert '"$HOME/skills/operate-knowledge-arch/scripts/knowledge_arch_client.py"' in command
     assert "'/opt/Knowledge Arch/python/bin/python3'" in command
     monkeypatch.setattr(agent_skill, "client_command", lambda *a, **k: command)

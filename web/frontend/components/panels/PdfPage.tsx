@@ -1,6 +1,7 @@
 "use client";
 import React, { useEffect, useRef, useState } from "react";
 import type { PdfItemRange } from "@/lib/pdfSearch";
+import type { PdfRenderQueue } from "@/lib/pdfRenderQueue";
 import styles from "./PdfPage.module.css";
 
 /** pdf.js 的最小类型面：只声明本阅读器用到的部分（pdfjs-dist 动态 import，不直接引其类型）。 */
@@ -44,6 +45,8 @@ export type TextLayerCtor = new (options: {
 }) => TextLayerInstance;
 
 const CANCELLED_ERRORS = new Set(["RenderingCancelledException", "AbortException"]);
+/** 限制高分屏 Canvas 像素倍率上限，避免 Windows 缩放/高 DPI 屏下显存与绘制耗时成倍膨胀。 */
+const MAX_DEVICE_PIXEL_RATIO = 2;
 
 /** 本页要高亮的区间；current 为当前查找命中（滚动到它并加深颜色）；cite 为引用定位（另一种颜色，不参与查找滚动）。 */
 export type PageHighlight = { ranges: PdfItemRange[]; current: boolean; cite?: boolean };
@@ -87,17 +90,28 @@ function applyHighlights(layer: TextLayerInstance, highlights: PageHighlight[]):
   return currentEl;
 }
 
+/** 让出一帧，确保刚画好的 Canvas 先上屏，再在下一帧构建透明文字层 DOM。 */
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => resolve());
+  });
+}
+
 /**
- * 单页：canvas 画面 + 透明文字层（可选中文字、承载查找高亮）。
- * 文字层在每次缩放后重建；高亮在文字层就绪后与每次命中变化时重新套用。
+ * 单页：canvas 画面 + 延迟构建的透明文字层（可选中文字、承载查找高亮）。
+ * 仅在进入视口缓冲区时挂载，离开缓冲区卸载时主动归零 Canvas 尺寸释放显存。
  */
-export function PdfPageView({
+export const PdfPageView = React.memo(function PdfPageView({
   pdf,
   pageNumber,
   scale,
   textLayerCtor,
   highlights,
   cite,
+  renderQueue,
+  getPriority,
+  getTextContent,
+  onPageSize,
 }: {
   pdf: PdfDocument;
   pageNumber: number;
@@ -105,6 +119,10 @@ export function PdfPageView({
   textLayerCtor: TextLayerCtor | null;
   highlights: PageHighlight[];
   cite?: PageCite | null;
+  renderQueue: PdfRenderQueue;
+  getPriority: (pageNumber: number) => number;
+  getTextContent?: (pageNumber: number, page: PdfPage) => Promise<PdfTextContent>;
+  onPageSize?: (pageNumber: number, width: number, height: number) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const textRef = useRef<HTMLDivElement | null>(null);
@@ -114,64 +132,94 @@ export function PdfPageView({
   const boxRef = useRef<HTMLDivElement | null>(null);
   const scrolledTokenRef = useRef<number | null>(null);
 
+  // 离开视口卸载时主动归零 Canvas 位图，立刻回收 GPU / 内存缓冲。
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    return () => {
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     let renderTask: { promise: Promise<void>; cancel: () => void } | null = null;
     let textLayer: TextLayerInstance | null = null;
 
-    async function renderPage() {
-      setRendering(true);
-      const page = await pdf.getPage(pageNumber);
-      if (cancelled) return;
-      // 文字先取好再开画：取文字期间被取消时还没有渲染任务，不会留下未处理的取消异常。
-      const textContent = textLayerCtor ? await page.getTextContent() : null;
-      if (cancelled) return;
-      const viewport = page.getViewport({ scale });
-      const canvas = canvasRef.current;
-      const context = canvas?.getContext("2d");
-      if (!canvas || !context) return;
-      const ratio = window.devicePixelRatio || 1;
-      canvas.width = Math.floor(viewport.width * ratio);
-      canvas.height = Math.floor(viewport.height * ratio);
-      canvas.style.width = `${Math.floor(viewport.width)}px`;
-      canvas.style.height = `${Math.floor(viewport.height)}px`;
-      // pdfjs v6 会从 canvasContext 反推 canvas 并重新 getContext，预设的 context 变换会被忽略；
-      // 设备像素比通过 render 的 transform 参数传入才能在高 DPR 屏正确缩放。
-      renderTask = page.render({
-        canvasContext: context,
-        viewport,
-        transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined,
-      });
-      try {
-        await renderTask.promise;
-        const container = textRef.current;
-        if (cancelled || !textLayerCtor || !textContent || !container) return;
-        container.replaceChildren();
-        container.style.setProperty("--total-scale-factor", String(viewport.scale));
-        textLayer = new textLayerCtor({ textContentSource: textContent, container, viewport });
-        await textLayer.render();
-        if (!cancelled) {
-          layerRef.current = textLayer;
-          setLayerVersion((value) => value + 1);
-        }
-      } catch (err) {
-        // 缩放 / 切换文档时的取消属正常，其余错误打印出来便于排障。
-        if (err instanceof Error && !CANCELLED_ERRORS.has(err.name)) {
-          console.error(`PDF page ${pageNumber} render failed:`, err);
-        }
-      } finally {
-        if (!cancelled) setRendering(false);
-      }
-    }
+    const cancelQueued = renderQueue.schedule(
+      () => getPriority(pageNumber),
+      async () => {
+        if (cancelled) return;
+        setRendering(true);
+        try {
+          const page = await pdf.getPage(pageNumber);
+          if (cancelled) return;
+          if (onPageSize) {
+            const natural = page.getViewport({ scale: 1 });
+            onPageSize(pageNumber, natural.width, natural.height);
+          }
+          const viewport = page.getViewport({ scale });
+          const canvas = canvasRef.current;
+          const context = canvas?.getContext("2d", { alpha: false });
+          if (!canvas || !context) return;
+          const ratio = Math.min(window.devicePixelRatio || 1, MAX_DEVICE_PIXEL_RATIO);
+          canvas.width = Math.floor(viewport.width * ratio);
+          canvas.height = Math.floor(viewport.height * ratio);
+          canvas.style.width = `${Math.floor(viewport.width)}px`;
+          canvas.style.height = `${Math.floor(viewport.height)}px`;
+          // pdfjs v6 会从 canvasContext 反推 canvas 并重新 getContext，预设的 context 变换会被忽略；
+          // 设备像素比通过 render 的 transform 参数传入才能在高 DPR 屏正确缩放。
+          renderTask = page.render({
+            canvasContext: context,
+            viewport,
+            transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined,
+          });
+          await renderTask.promise;
+          if (cancelled) return;
+          // 画面先上屏，不等文字层 DOM 建完才摘掉遮罩。
+          setRendering(false);
 
-    void renderPage();
+          const container = textRef.current;
+          if (!textLayerCtor || !container) return;
+          await nextFrame();
+          if (cancelled) return;
+          const textContent = getTextContent
+            ? await getTextContent(pageNumber, page)
+            : await page.getTextContent();
+          if (cancelled) return;
+          container.replaceChildren();
+          if (!textContent.items.length) {
+            layerRef.current = null;
+            return;
+          }
+          container.style.setProperty("--total-scale-factor", String(viewport.scale));
+          textLayer = new textLayerCtor({ textContentSource: textContent, container, viewport });
+          await textLayer.render();
+          if (!cancelled) {
+            layerRef.current = textLayer;
+            setLayerVersion((value) => value + 1);
+          }
+        } catch (err) {
+          // 缩放 / 离开视口 / 切换文档时的取消属正常，其余错误打印出来便于排障。
+          if (err instanceof Error && !CANCELLED_ERRORS.has(err.name)) {
+            console.error(`PDF page ${pageNumber} render failed:`, err);
+          }
+        } finally {
+          if (!cancelled) setRendering(false);
+        }
+      },
+    );
+
     return () => {
       cancelled = true;
+      cancelQueued();
       renderTask?.cancel();
       textLayer?.cancel();
       layerRef.current = null;
     };
-  }, [pdf, pageNumber, scale, textLayerCtor]);
+  }, [pdf, pageNumber, scale, textLayerCtor, renderQueue, getPriority, getTextContent, onPageSize]);
 
   useEffect(() => {
     const layer = layerRef.current;
@@ -194,7 +242,11 @@ export function PdfPageView({
   return (
     <>
       <canvas ref={canvasRef} style={{ display: "block" }} />
-      <div ref={textRef} className={styles.textLayer} style={{ ["--scale-round-x" as string]: "1px", ["--scale-round-y" as string]: "1px" }} />
+      <div
+        ref={textRef}
+        className={styles.textLayer}
+        style={{ ["--scale-round-x" as string]: "1px", ["--scale-round-y" as string]: "1px" }}
+      />
       {cite?.box && cite.box.length === 4 && (
         <div
           key={cite.token}
@@ -216,7 +268,7 @@ export function PdfPageView({
             zIndex: 2,
             display: "grid",
             placeItems: "center",
-            background: "rgba(255,255,255,.62)",
+            background: "rgba(255,255,255,.5)",
             fontSize: 11,
             color: "var(--fg-subtle)",
           }}
@@ -226,4 +278,4 @@ export function PdfPageView({
       )}
     </>
   );
-}
+});

@@ -8,7 +8,7 @@
 
 *PDF 原件库 · Zotero 同步 · 六档检索问答 · Harvard 引用 · LightRAG 图谱 · Notion / R2*
 
-[![version](https://img.shields.io/badge/版本-v3.1.0--preview.1-blueviolet)](https://github.com/Gar1ton/Knowledge-Arch/releases)
+[![version](https://img.shields.io/badge/版本-v3.1.0-blueviolet)](https://github.com/Gar1ton/Knowledge-Arch/releases)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
 [![en](https://img.shields.io/badge/English-README.md-blue)](README.md)
 
@@ -85,7 +85,7 @@ Knowledge Arch 以 PDF 等原件为中心管理学术资料：上传与清洗、
 
 ## 功能与六档检索模式
 
-- **原件优先**：保留 PDF 原件、逐页抽取与清洗后的 clean markdown，脚注单独保存并可按需回读；支持集合树、标签、批量入库与重新清洗。
+- **原件优先**：保留 PDF 原件并支持 HTTP Range 分片流式加载与视口虚拟化渲染（打开数百页长书依然轻量顺滑），支持逐页抽取与清洗后的 clean markdown，脚注单独保存并可按需回读；支持集合树、标签、批量入库、手动重抽与断链恢复后自动自愈。
 - **按证据作答与 Harvard 引用**：问答基于检索片段生成，正文短引与文末参考文献表由代码确定性渲染（杜绝模型编造作者与年份），点击短引即可跳回原文：PDF 视图里在原 PDF 上高亮该段（图块画出图框），MD 视图里定位并闪烁对应分块。
 - **索引自动维护**：新文档入库或更换 Embedding 后，Milvus Lite 向量索引自动按需重建。
 - **图表检索（2.1）**：每张图都有一个可检索的图块（标题 + 图内文字）。打开**识图**并分配**识图模型**后，在集合行的 ⋯ 菜单里点**补全图表描述**，由识图模型给还没有描述的图写描述；确认框先显示图数与估算 token，进度在左下角，可取消、可续跑（只处理缺描述的图）。图片按需从原 PDF 现渲染，不落盘。描述标明为模型生成，不进 LightRAG 图谱。

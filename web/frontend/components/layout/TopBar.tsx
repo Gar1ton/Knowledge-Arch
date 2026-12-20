@@ -11,59 +11,49 @@ import { deriveModelStatus, type ModelStatus } from "@/lib/modelHealth";
 import { Z } from "@/lib/zLayers";
 import { useShellPlatform, WindowControls } from "./WindowControls";
 
+/** 仅在窗口可见时按固定间隔轮询状态，切回可见立刻补刷一次。 */
+function useVisiblePoll<T>(fetchStatus: () => Promise<T>, intervalMs: number, initial: T, fallback: T): T {
+  const [value, setValue] = useState<T>(initial);
+  useEffect(() => {
+    let alive = true;
+    let inFlight = false;
+    const refresh = async () => {
+      if (inFlight || document.hidden) return;
+      inFlight = true;
+      try {
+        const next = await fetchStatus();
+        if (alive) setValue(next);
+      } catch {
+        if (alive) setValue(fallback);
+      } finally {
+        inFlight = false;
+      }
+    };
+    const onVisible = () => {
+      if (!document.hidden) void refresh();
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, intervalMs);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [fetchStatus, intervalMs, fallback]);
+  return value;
+}
+
+const fetchWorkflowStatus = async (): Promise<WorkflowStatus> => deriveWorkflowStatus(await getCapabilities());
+// 模型驻留态单独轮询：节奏比能力探测慢一档，且这个端点绝不触发模型加载。
+const fetchModelStatus = async (): Promise<ModelStatus> => deriveModelStatus(await getModelRuntime());
+
 export function TopBar() {
   const platform = useShellPlatform();
   const { view, setView, openPrefs } = useConsole();
   const { t } = useI18n();
-  const [wfStatus, setWfStatus] = useState<WorkflowStatus>("red");
-  const [modelStatus, setModelStatus] = useState<ModelStatus>("green");
-
-  useEffect(() => {
-    let alive = true;
-    let inFlight = false;
-    const refresh = async () => {
-      if (inFlight) return;
-      inFlight = true;
-      try {
-        const caps = await getCapabilities();
-        if (alive) setWfStatus(deriveWorkflowStatus(caps));
-      } catch {
-        if (alive) setWfStatus("red");
-      } finally {
-        inFlight = false;
-      }
-    };
-    refresh();
-    const timer = window.setInterval(refresh, 5000);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  // 模型驻留态单独轮询：节奏比能力探测慢一档，且这个端点绝不触发模型加载。
-  useEffect(() => {
-    let alive = true;
-    let inFlight = false;
-    const refresh = async () => {
-      if (inFlight) return;
-      inFlight = true;
-      try {
-        const runtime = await getModelRuntime();
-        if (alive) setModelStatus(deriveModelStatus(runtime));
-      } catch {
-        if (alive) setModelStatus("red");
-      } finally {
-        inFlight = false;
-      }
-    };
-    refresh();
-    const timer = window.setInterval(refresh, 8000);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, []);
+  const wfStatus = useVisiblePoll(fetchWorkflowStatus, 5000, "red", "red");
+  const modelStatus = useVisiblePoll(fetchModelStatus, 8000, "green", "red");
 
   // 桌面壳没有系统标题栏：顶栏空白处可拖动窗口、双击最大化（data-tauri-drag-region）。
   // macOS 的红绿灯嵌在左侧（tauri.macos.conf.json），这里给它们让出位置。

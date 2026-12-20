@@ -27,14 +27,18 @@ class Client(Protocol):
         method: str = "GET",
         query_params: dict[str, object] | None = None,
         body: Any = None,
+        timeout: float | None = None,
     ) -> Any: ...
 
 
 CORE_STAGES = ("models", "embedding", "vector_store", "retrieval", "ask", "ingest")
-OPTIONAL_STAGES = ("zotero", "graph", "notion", "r2")
+OPTIONAL_STAGES = ("zotero", "graph", "notion", "r2", "external")
 MODEL_ROLES = ("flow.models.chat", "flow.models.research", "flow.models.graph")
 SECRET_WAIT_POLL_SECONDS = 2.0
 SECRET_WAIT_MAX_SECONDS = 900
+COMPONENT_INSTALL_TIMEOUT_SECONDS = 600
+PROVIDER_PROBE_TIMEOUT_SECONDS = 60
+ZOTERO_SYNC_TIMEOUT_SECONDS = 180
 LOCAL_SERVICES = {
     "ollama": "http://127.0.0.1:11434/v1/models",
     "lmstudio": "http://127.0.0.1:1234/v1/models",
@@ -100,6 +104,7 @@ def setup_status(client: Client) -> dict[str, Any]:
         "embedding_source": values.get("flow.embedding.source"),
         "rerank_provider": values.get("flow.retrieval.rerank.provider"),
         "rerank_remote": values.get("flow.retrieval.rerank.remote"),
+        "vision_enabled": bool(values.get("flow.vision.enabled")),
         "pending_secret_requests": [
             {"id": r.get("id"), "label": r.get("label")}
             for r in secrets.get("requests", [])
@@ -188,14 +193,20 @@ def provider_test(client: Client, provider_id: str) -> dict[str, Any]:
     from urllib.parse import quote
 
     path = f"/api/providers/{quote(provider_id, safe='')}/test"
-    return _dict(client.request_json(path, method="POST", body={}), path)
+    return _dict(
+        client.request_json(path, method="POST", body={}, timeout=PROVIDER_PROBE_TIMEOUT_SECONDS),
+        path,
+    )
 
 
 def provider_models(client: Client, provider_id: str) -> dict[str, Any]:
     from urllib.parse import quote
 
     path = f"/api/providers/{quote(provider_id, safe='')}/models"
-    result = _dict(client.request_json(path, method="POST", body={}), path)
+    result = _dict(
+        client.request_json(path, method="POST", body={}, timeout=PROVIDER_PROBE_TIMEOUT_SECONDS),
+        path,
+    )
     models = result.get("models") or []
     return {**result, "models": models[:200], "model_count": len(models)}
 
@@ -259,8 +270,40 @@ def component_install(client: Client, key: str, *, apply: bool) -> dict[str, Any
                 "restart the service afterwards",
                 "next": "rerun with --apply after the user confirms"}
     path = f"/api/components/{quote(key, safe='')}/install"
-    result = client.request_json(path, method="POST", body={})
+    result = client.request_json(
+        path, method="POST", body={}, timeout=COMPONENT_INSTALL_TIMEOUT_SECONDS
+    )
     return {"status": "applied", "mutation_performed": True, "api_result": result}
+
+
+def zotero_sync(client: Client, *, apply: bool, full: bool = False) -> dict[str, Any]:
+    """Preview or trigger a Zotero library pull (incremental by default)."""
+    status = _dict(client.request_json("/api/sync/zotero/status"), "/api/sync/zotero/status")
+    mode = "full" if full else "incremental"
+    if not apply:
+        return {
+            "status": "preview",
+            "mutation_performed": False,
+            "mode": mode,
+            "zotero_status": status,
+            "effect": "Pulls collections, metadata and attachments from Zotero into Knowledge Arch",
+            "next": "rerun with --apply after the user confirms",
+        }
+    result = _dict(
+        client.request_json(
+            "/api/sync/zotero/pull",
+            method="POST",
+            body={"incremental": not full},
+            timeout=ZOTERO_SYNC_TIMEOUT_SECONDS,
+        ),
+        "/api/sync/zotero/pull",
+    )
+    return {
+        "status": "applied",
+        "mutation_performed": True,
+        "mode": mode,
+        "api_result": result,
+    }
 
 
 # ── 密钥请求 ──────────────────────────────────────────────────────────
@@ -301,7 +344,8 @@ def secret_status(
 
 SETUP_COMMANDS = (
     "setup-status", "detect", "providers", "provider-add", "provider-test", "provider-models",
-    "settings-show", "settings-set", "component-install", "request-secret", "secret-status",
+    "settings-show", "settings-set", "component-install", "zotero-sync",
+    "request-secret", "secret-status",
 )
 
 
@@ -316,20 +360,36 @@ def add_setup_parsers(subparsers: Any) -> None:
     add.add_argument("--kind", choices=("openai_compatible", "anthropic"))
     add.add_argument("--id", dest="provider_id")
     add.add_argument("--apply", action="store_true")
+    timed: list[Any] = []
     for name, help_text in (("provider-test", "Test a connection"),
                             ("provider-models", "Fetch a connection's model list")):
         sub = subparsers.add_parser(name, help=help_text)
         sub.add_argument("--id", dest="provider_id", required=True)
+        timed.append(sub)
     show = subparsers.add_parser("settings-show", help="Show settings of one node or all")
     show.add_argument("--home", help="e.g. flow.models, flow.embedding, prefs.general")
     set_parser = subparsers.add_parser("settings-set", help="Preview or write one setting")
     set_parser.add_argument("key")
-    set_parser.add_argument("value", help="JSON literal, e.g. true, 8, \"en\", or "
-                            '{"provider_id":"ds","model":"deepseek-chat"}')
+    set_parser.add_argument(
+        "value",
+        nargs="?",
+        default=None,
+        help='JSON literal, e.g. true, 8, "en", or {"provider_id":"ds","model":"deepseek-chat"}',
+    )
+    set_parser.add_argument(
+        "--value-file", type=Path, default=None, help="UTF-8 JSON file (PowerShell-safe)"
+    )
     set_parser.add_argument("--apply", action="store_true")
     comp = subparsers.add_parser("component-install", help="Preview or install a component")
     comp.add_argument("key")
     comp.add_argument("--apply", action="store_true")
+    zsync = subparsers.add_parser(
+        "zotero-sync", help="Preview or trigger a Zotero library sync"
+    )
+    zsync.add_argument("--full", action="store_true", help="Full sync instead of incremental")
+    zsync.add_argument("--apply", action="store_true")
+    for sub in (*timed, comp, zsync):
+        sub.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
     secret = subparsers.add_parser("request-secret", help="Ask the user to type a key into the app")
     secret.add_argument("--target", required=True,
                         help='"provider:<connection id>" or "setting:<secret setting key>"')
@@ -345,6 +405,17 @@ def _parse_value(raw: str) -> Any:
         return json.loads(raw)
     except json.JSONDecodeError:
         return raw
+
+
+def _load_setting_value(raw: str | None, file_path: Path | None) -> Any:
+    if file_path is not None:
+        try:
+            raw = file_path.read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise ValueError(f"Cannot read --value-file: {exc}") from None
+    if raw is None:
+        raise ValueError("settings-set requires a value or --value-file")
+    return _parse_value(raw)
 
 
 def run_setup_command(client: Client, args: argparse.Namespace) -> dict[str, Any]:
@@ -365,9 +436,13 @@ def run_setup_command(client: Client, args: argparse.Namespace) -> dict[str, Any
     if command == "settings-show":
         return settings_show(client, args.home)
     if command == "settings-set":
-        return settings_set(client, args.key, _parse_value(args.value), apply=args.apply)
+        return settings_set(
+            client, args.key, _load_setting_value(args.value, args.value_file), apply=args.apply
+        )
     if command == "component-install":
         return component_install(client, args.key, apply=args.apply)
+    if command == "zotero-sync":
+        return zotero_sync(client, apply=args.apply, full=args.full)
     if command == "request-secret":
         return request_secret(client, args.target, args.reason)
     if command == "secret-status":
