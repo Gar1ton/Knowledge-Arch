@@ -6,7 +6,6 @@
  */
 
 type Task = {
-  id: number;
   priority: () => number;
   run: () => Promise<void>;
   cancelled: boolean;
@@ -15,7 +14,6 @@ type Task = {
 export class PdfRenderQueue {
   private readonly maxConcurrent: number;
   private active = 0;
-  private nextId = 1;
   private pending: Task[] = [];
 
   constructor(maxConcurrent = 2) {
@@ -24,12 +22,7 @@ export class PdfRenderQueue {
 
   /** 提交一项渲染任务，返回取消函数（尚未启动时直接出队，避免无谓触发 pdf.js）。 */
   schedule(priority: () => number, run: () => Promise<void>): () => void {
-    const task: Task = {
-      id: this.nextId++,
-      priority,
-      run,
-      cancelled: false,
-    };
+    const task: Task = { priority, run, cancelled: false };
     this.pending.push(task);
     this.drain();
     return () => {

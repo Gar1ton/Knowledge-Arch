@@ -14,7 +14,6 @@ import hashlib
 import json
 import os
 import re
-import socket
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -391,31 +390,27 @@ def connection_status(path: Path | None = None) -> dict[str, str]:
 
 def _resolve_timeout(explicit: float | None) -> float | None:
     if explicit is not None:
-        if explicit <= 0:
-            raise UsageError("--timeout must be greater than zero")
-        return float(explicit)
-    raw = os.environ.get(ENV_TIMEOUT, "").strip()
-    if not raw:
-        return None
-    try:
-        value = float(raw)
-    except ValueError as exc:
-        raise UsageError(f"{ENV_TIMEOUT} must be a positive number") from exc
+        source, value = "--timeout", float(explicit)
+    else:
+        raw = os.environ.get(ENV_TIMEOUT, "").strip()
+        if not raw:
+            return None
+        try:
+            source, value = ENV_TIMEOUT, float(raw)
+        except ValueError as exc:
+            raise UsageError(f"{ENV_TIMEOUT} must be a positive number") from exc
     if value <= 0:
-        raise UsageError(f"{ENV_TIMEOUT} must be greater than zero")
+        raise UsageError(f"{source} must be greater than zero")
     return value
 
 
 def _is_timeout_error(exc: BaseException) -> bool:
-    if isinstance(exc, (TimeoutError, socket.timeout)):
+    if isinstance(exc, TimeoutError):
         return True
-    if isinstance(exc, URLError):
-        reason = getattr(exc, "reason", None)
-        if isinstance(reason, (TimeoutError, socket.timeout)):
-            return True
-        if isinstance(reason, str) and "timed out" in reason.lower():
-            return True
-    return "timed out" in str(exc).lower()
+    reason = getattr(exc, "reason", None) if isinstance(exc, URLError) else None
+    if isinstance(reason, TimeoutError):
+        return True
+    return "timed out" in str(reason or exc).lower()
 
 
 def resolve_connection_client(
@@ -548,15 +543,21 @@ def _expect_dict(value: Any, endpoint: str) -> dict[str, Any]:
     return value
 
 
-def _read_json_file(path: Path, label: str) -> Any:
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise UsageError(f"Cannot read {label}: {exc}") from None
+def _load_json_arg(
+    raw_json: str | None, file_path: Path | None, *, flag: str, file_flag: str
+) -> Any:
+    if file_path is not None:
+        try:
+            raw = file_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise UsageError(f"Cannot read {file_flag}: {exc}") from None
+        label = file_flag
+    else:
+        raw, label = raw_json or "{}", flag
     try:
         return json.loads(raw)
     except json.JSONDecodeError as exc:
-        raise UsageError(f"{label} must contain valid JSON: {exc}") from None
+        raise UsageError(f"{label} must be valid JSON: {exc}") from None
 
 
 def _pipeline_stages(client: KnowledgeArchClient) -> dict[str, dict[str, Any]]:
@@ -967,6 +968,21 @@ def _chunk_heading(chunk: dict[str, Any]) -> str:
     return ""
 
 
+def _ordered_document_chunks(
+    client: KnowledgeArchClient, doc_id: str
+) -> tuple[str, list[dict[str, Any]]]:
+    clean_doc = doc_id.strip()
+    if not clean_doc:
+        raise UsageError("--doc-id is required")
+    path = f"/api/documents/{quote(clean_doc, safe='')}/chunks"
+    raw_chunks = _expect_list(client.request_json(path), path)
+    ordered = sorted(
+        (c for c in raw_chunks if isinstance(c, dict)),
+        key=lambda c: int(c.get("ordinal") or 0),
+    )
+    return clean_doc, ordered
+
+
 def doc_outline(
     client: KnowledgeArchClient,
     doc_id: str,
@@ -974,15 +990,7 @@ def doc_outline(
     limit: int = 120,
 ) -> dict[str, Any]:
     """Return a compact section/page map of a document using the allowlisted chunks endpoint."""
-    clean_doc = doc_id.strip()
-    if not clean_doc:
-        raise UsageError("--doc-id is required")
-    path = f"/api/documents/{quote(clean_doc, safe='')}/chunks"
-    raw_chunks = _expect_list(client.request_json(path), path)
-    chunks = sorted(
-        (c for c in raw_chunks if isinstance(c, dict)),
-        key=lambda c: int(c.get("ordinal") or 0),
-    )
+    clean_doc, chunks = _ordered_document_chunks(client, doc_id)
     all_pages: list[int] = []
     total_chars = 0
     figure_count = 0
@@ -1048,19 +1056,11 @@ def read_pages(
     Applies the same explicit confirmation preview gate as ``read`` when the matched page range
     exceeds ``confirm_threshold_chars``.
     """
-    clean_doc = doc_id.strip()
-    if not clean_doc:
-        raise UsageError("--doc-id is required")
     if intent not in READ_INTENTS:
         raise UsageError("read-pages requires --intent anchored or --intent full-text")
     if from_page < 1 or to_page < from_page:
         raise UsageError("--from-page must be >= 1 and --to-page must be >= --from-page")
-    path = f"/api/documents/{quote(clean_doc, safe='')}/chunks"
-    raw_chunks = _expect_list(client.request_json(path), path)
-    ordered = sorted(
-        (c for c in raw_chunks if isinstance(c, dict)),
-        key=lambda c: int(c.get("ordinal") or 0),
-    )
+    clean_doc, ordered = _ordered_document_chunks(client, doc_id)
     total_doc_chars = sum(len(str(c.get("text") or "")) for c in ordered)
     matched: list[dict[str, Any]] = []
     for chunk in ordered:
@@ -1140,13 +1140,9 @@ def call_tool(
             "Ask the user first. Rerun with --user-approved only after the user agreed to "
             "external sources for this question."
         )
-    if arguments_file is not None:
-        arguments = _read_json_file(arguments_file, "--arguments-file")
-    else:
-        try:
-            arguments = json.loads(arguments_json or "{}")
-        except json.JSONDecodeError as exc:
-            raise UsageError(f"--arguments must be a JSON object: {exc}") from exc
+    arguments = _load_json_arg(
+        arguments_json, arguments_file, flag="--arguments", file_flag="--arguments-file"
+    )
     if not isinstance(arguments, dict):
         raise UsageError("--arguments must be a JSON object")
     path = f"/api/tools/{quote(name.strip(), safe='')}/call"
@@ -1539,23 +1535,8 @@ def config_set(
 
 
 def _pipeline_stage(client: KnowledgeArchClient, stage_id: str) -> dict[str, Any]:
-    """从能力快照（/api/capabilities）里取一个环节；拿不到时返回空 dict 而不是抛错。
-
-    索引状态与 doctor 都不该因为能力端点的形状变化而整个失败——它们各自另有主信号。
-    """
-    try:
-        capabilities = client.request_json("/api/capabilities")
-    except ApiError:
-        return {}
-    if not isinstance(capabilities, dict):
-        return {}
-    pipeline = capabilities.get("pipeline")
-    if not isinstance(pipeline, list):
-        return {}
-    for stage in pipeline:
-        if isinstance(stage, dict) and stage.get("id") == stage_id:
-            return stage
-    return {}
+    """从能力快照（/api/capabilities）里取一个环节；拿不到时返回空 dict 而不是抛错。"""
+    return _pipeline_stages(client).get(stage_id, {})
 
 
 def index_status(client: KnowledgeArchClient) -> dict[str, Any]:
@@ -1742,7 +1723,6 @@ def build_parser() -> argparse.ArgumentParser:
     search_parser.add_argument("--window", type=int, default=1)
     search_parser.add_argument("--limit", type=int, default=10)
     search_parser.add_argument("--max-chars", type=int, default=1600)
-    search_parser.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
 
     ask_parser = subparsers.add_parser(
         "ask-evidence", help="Retrieve mode-aware evidence without plugin LLM synthesis"
@@ -1757,7 +1737,6 @@ def build_parser() -> argparse.ArgumentParser:
         default=0,
         help="Optional per-hit text cap (0 keeps full chunk text)",
     )
-    ask_parser.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
     ask_scope = ask_parser.add_mutually_exclusive_group(required=True)
     ask_scope.add_argument("--collection")
     ask_scope.add_argument("--doc-id")
@@ -1784,7 +1763,6 @@ def build_parser() -> argparse.ArgumentParser:
     read_pages_parser.add_argument("--to-page", type=int, required=True)
     read_pages_parser.add_argument("--intent", choices=READ_INTENTS, required=True)
     read_pages_parser.add_argument("--confirm-large-read", action="store_true")
-    read_pages_parser.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
 
     subparsers.add_parser("tools", help="List Knowledge Arch's external tools")
     tool_call_parser = subparsers.add_parser(
@@ -1798,7 +1776,6 @@ def build_parser() -> argparse.ArgumentParser:
     tool_call_parser.add_argument("--question", default="")
     tool_call_parser.add_argument("--capture", default="", help="capture_id of earlier calls")
     tool_call_parser.add_argument("--user-approved", action="store_true")
-    tool_call_parser.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
     tool_cite_parser = subparsers.add_parser(
         "tool-cite", help="Register a source; Knowledge Arch checks it word for word"
     )
@@ -1832,7 +1809,14 @@ def build_parser() -> argparse.ArgumentParser:
             "explicit consent. This is a read gate; --apply remains the mutation gate."
         ),
     )
-    read_parser.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
+    for timed_parser in (
+        search_parser,
+        ask_parser,
+        read_parser,
+        read_pages_parser,
+        tool_call_parser,
+    ):
+        timed_parser.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
 
     notion_save_parser = subparsers.add_parser(
         "notion-save-qa", help="Save conversation QA records to the configured Notion QA database"
@@ -2000,13 +1984,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             elif args.command == "graph-next":
                 result = graph_next(client, args.job_id)
             elif args.command == "graph-submit":
-                if args.result_file is not None:
-                    graph_result = _read_json_file(args.result_file, "--result-file")
-                else:
-                    try:
-                        graph_result = json.loads(args.result_json)
-                    except json.JSONDecodeError as exc:
-                        raise UsageError("--result-json must be valid JSON") from exc
+                graph_result = _load_json_arg(
+                    args.result_json,
+                    args.result_file,
+                    flag="--result-json",
+                    file_flag="--result-file",
+                )
                 result = graph_submit(client, args.job_id, args.task_id, graph_result)
             elif args.command == "graph-retry":
                 result = graph_retry(client, args.job_id, args.task_id)

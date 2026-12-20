@@ -289,24 +289,17 @@ export function PdfViewer({ docId, annotations, locate, onLocateHandled, onViewI
       (entries) => {
         setVisibleState((prev) => {
           const base = prev.pdfUrl === pdfUrl ? prev.pages : new Set<number>();
-          let changed = prev.pdfUrl !== pdfUrl;
-          let next = base;
+          let next: Set<number> | null = prev.pdfUrl === pdfUrl ? null : new Set(base);
           for (const entry of entries) {
             const num = Number((entry.target as HTMLElement).dataset.page);
             if (!num) continue;
-            if (entry.isIntersecting) {
-              if (!next.has(num)) {
-                if (next === base) next = new Set(base);
-                next.add(num);
-                changed = true;
-              }
-            } else if (next.has(num)) {
-              if (next === base) next = new Set(base);
-              next.delete(num);
-              changed = true;
-            }
+            const current = next ?? base;
+            if (entry.isIntersecting === current.has(num)) continue;
+            next ??= new Set(base);
+            if (entry.isIntersecting) next.add(num);
+            else next.delete(num);
           }
-          return changed ? { pdfUrl, pages: next } : prev;
+          return next ? { pdfUrl, pages: next } : prev;
         });
       },
       { root: viewport, rootMargin: IO_ROOT_MARGIN },
@@ -365,56 +358,54 @@ export function PdfViewer({ docId, annotations, locate, onLocateHandled, onViewI
     });
   }, [pageCount, setCurrentPage]);
 
-  // ── 共享页面文字内容缓存（文字层 + 查找 + 引用定位复用同一份 Promise）──
-  const rawTextCacheRef = useRef<{ pdfUrl: string; pages: Map<number, Promise<PdfTextContent>> }>({
-    pdfUrl: "",
-    pages: new Map(),
-  });
+  // ── 共享页面文字内容缓存（文字层 + 查找 + 引用定位复用同一份缓存）──
+  const textCacheRef = useRef<{
+    pdfUrl: string;
+    raw: Map<number, Promise<PdfTextContent>>;
+    text: Map<number, PdfPageText>;
+  }>({ pdfUrl: "", raw: new Map(), text: new Map() });
+  const getTextCache = useCallback(() => {
+    if (textCacheRef.current.pdfUrl !== pdfUrl) {
+      textCacheRef.current = { pdfUrl, raw: new Map(), text: new Map() };
+    }
+    return textCacheRef.current;
+  }, [pdfUrl]);
+
   const getRawTextContent = useCallback(
     (pageNumber: number, page: PdfPage): Promise<PdfTextContent> => {
-      if (rawTextCacheRef.current.pdfUrl !== pdfUrl) {
-        rawTextCacheRef.current = { pdfUrl, pages: new Map() };
-      }
-      const cache = rawTextCacheRef.current.pages;
-      let promise = cache.get(pageNumber);
+      const { raw } = getTextCache();
+      let promise = raw.get(pageNumber);
       if (!promise) {
         promise = page.getTextContent().catch((err) => {
-          cache.delete(pageNumber);
+          raw.delete(pageNumber);
           throw err;
         });
-        cache.set(pageNumber, promise);
+        raw.set(pageNumber, promise);
       }
       return promise;
     },
-    [pdfUrl],
+    [getTextCache],
   );
 
-  const pageTextCacheRef = useRef<{ pdfUrl: string; pages: Map<number, PdfPageText> }>({
-    pdfUrl: "",
-    pages: new Map(),
-  });
   const getPageTexts = useCallback(
     async (numbers: number[], isCancelled: () => boolean): Promise<PdfPageText[] | null> => {
       if (!pdf) return null;
-      if (pageTextCacheRef.current.pdfUrl !== pdfUrl) {
-        pageTextCacheRef.current = { pdfUrl, pages: new Map() };
-      }
-      const cache = pageTextCacheRef.current.pages;
+      const { text: cache } = getTextCache();
       const out: PdfPageText[] = [];
       for (const n of numbers) {
-        let text = cache.get(n);
-        if (!text) {
+        let entry = cache.get(n);
+        if (!entry) {
           const page = await pdf.getPage(n);
           const content = await getRawTextContent(n, page);
           if (isCancelled()) return null;
-          text = buildPageText(n, content.items);
-          cache.set(n, text);
+          entry = buildPageText(n, content.items);
+          cache.set(n, entry);
         }
-        out.push(text);
+        out.push(entry);
       }
       return out;
     },
-    [pdf, pdfUrl, getRawTextContent],
+    [pdf, getTextCache, getRawTextContent],
   );
 
   const handlePageSize = useCallback(
