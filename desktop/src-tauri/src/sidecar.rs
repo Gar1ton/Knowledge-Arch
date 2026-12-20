@@ -6,6 +6,8 @@
 //! - 后端只监听 127.0.0.1、端口由系统分配；`--parent-pid` 让壳意外退出时后端也自行退出。
 //! - 60 秒内没有就绪、或运行中退出，都进入「崩溃」状态并发 `backend://exited` 事件（带最后几行日志）；
 //!   就绪时发 `backend://ready`。重启会递增 generation，旧进程的读线程 / 监视线程据此失效。
+//! - Windows 上后端放进 `KILL_ON_JOB_CLOSE` 的 Job Object（见 `job`）：后端退出、被强制结束或壳本身退出时，
+//!   它启动的子进程（PDF 解析进程池等）一起结束，不会残留下来占着内置 Python 的文件、挡住安装新版本。
 
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -67,11 +69,86 @@ pub struct LaunchSpec {
     pub dev_origin: Option<String>,
 }
 
+/// Windows：`KILL_ON_JOB_CLOSE` 的 Job Object。`Child::kill` 只结束后端主进程，它的子进程会留下来；
+/// 放进 Job 后，句柄关闭（`KillOnDrop` 被丢弃，或壳进程退出、崩溃）时系统结束 Job 里剩下的全部进程。
+#[cfg(windows)]
+mod job {
+    use std::os::windows::io::AsRawHandle;
+    use std::process::Child;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+
+    pub struct KillOnDrop(HANDLE);
+
+    // SAFETY: Job 句柄是内核对象句柄，可在任意线程使用与关闭。
+    unsafe impl Send for KillOnDrop {}
+
+    impl KillOnDrop {
+        /// 建一个 Job 并把 `child` 放进去；失败返回 None（后端照常运行，只是少了这层兜底）。
+        pub fn assign(child: &Child) -> Option<Self> {
+            // SAFETY: 只调用 Win32 API，参数是有效句柄与按其大小传入的已初始化结构体。
+            unsafe {
+                let handle = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+                if handle.is_null() {
+                    return None;
+                }
+                // 先包起来：后面任何一步失败都由 Drop 关闭句柄（child 不在 Job 里，不受影响）。
+                let job = Self(handle);
+                let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                let configured = SetInformationJobObject(
+                    handle,
+                    JobObjectExtendedLimitInformation,
+                    (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+                    std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                );
+                if configured == 0
+                    || AssignProcessToJobObject(handle, child.as_raw_handle() as HANDLE) == 0
+                {
+                    return None;
+                }
+                Some(job)
+            }
+        }
+    }
+
+    impl Drop for KillOnDrop {
+        fn drop(&mut self) {
+            // SAFETY: 句柄由 CreateJobObjectW 创建且只在这里关闭一次。
+            unsafe {
+                CloseHandle(self.0);
+            }
+        }
+    }
+}
+
+/// 运行中的后端进程。丢弃它即放下 Windows 上的 Job 句柄，结束后端留下的全部子进程，
+/// 所以只在后端已退出（或已被 `kill`）之后丢弃。
+struct Backend {
+    child: Child,
+    #[cfg(windows)]
+    _job: Option<job::KillOnDrop>,
+}
+
+impl Backend {
+    fn new(child: Child) -> Self {
+        Self {
+            #[cfg(windows)]
+            _job: job::KillOnDrop::assign(&child),
+            child,
+        }
+    }
+}
+
 struct Inner {
     phase: Phase,
     token: String,
     generation: u64,
-    child: Option<Child>,
+    child: Option<Backend>,
     log_tail: VecDeque<String>,
     spec: LaunchSpec,
 }
@@ -219,7 +296,7 @@ impl Sidecar {
         };
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
-        inner.child = Some(child);
+        inner.child = Some(Backend::new(child));
         drop(inner);
 
         if let Some(stdout) = stdout {
@@ -291,13 +368,13 @@ impl Sidecar {
             if inner.generation != generation {
                 return;
             }
-            let exited = match inner.child.as_mut().map(|c| c.try_wait()) {
+            let exited = match inner.child.as_mut().map(|b| b.child.try_wait()) {
                 Some(Ok(Some(status))) => Some(status.code()),
                 Some(Ok(None)) => None,
                 Some(Err(_)) | None => Some(None),
             };
             if let Some(code) = exited {
-                inner.child = None;
+                inner.child = None; // 放下 Job：结束崩溃后端留下的子进程
                 inner.phase = Phase::Crashed {
                     error: friendly_exit(code),
                     exit_code: code,
@@ -308,9 +385,9 @@ impl Sidecar {
                 return;
             }
             if matches!(inner.phase, Phase::Starting) && started.elapsed() > READY_TIMEOUT {
-                if let Some(mut child) = inner.child.take() {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                if let Some(mut backend) = inner.child.take() {
+                    let _ = backend.child.kill();
+                    let _ = backend.child.wait();
                 }
                 inner.phase = Phase::Crashed {
                     error: format!("Service not ready within {} s", READY_TIMEOUT.as_secs()),
@@ -388,6 +465,7 @@ impl Sidecar {
     }
 
     /// 有序停止：先 `POST /api/shutdown` 让后端释放数据库与 Milvus 锁，超时再强制结束。
+    /// 返回时 `backend` 被丢弃：Windows 上连同 Job 里剩下的子进程一起结束。
     pub fn stop(&self) {
         let (lock, cvar) = &*self.inner;
         let (port, token, child) = {
@@ -401,19 +479,19 @@ impl Sidecar {
             cvar.notify_all();
             (port, inner.token.clone(), inner.child.take())
         };
-        let Some(mut child) = child else { return };
+        let Some(mut backend) = child else { return };
         if let Some(port) = port {
             post_shutdown(port, &token);
         }
         let deadline = Instant::now() + SHUTDOWN_GRACE;
         while Instant::now() < deadline {
-            if let Ok(Some(_)) = child.try_wait() {
+            if let Ok(Some(_)) = backend.child.try_wait() {
                 return;
             }
             thread::sleep(Duration::from_millis(100));
         }
-        let _ = child.kill();
-        let _ = child.wait();
+        let _ = backend.child.kill();
+        let _ = backend.child.wait();
     }
 
     pub fn restart(&self) -> Result<BackendInfo, String> {

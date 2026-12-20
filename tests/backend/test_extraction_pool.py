@@ -3,6 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import os
+import subprocess
+import sys
+import textwrap
+import time
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
@@ -41,6 +45,81 @@ async def test_a_crashed_worker_fails_one_call_and_the_next_gets_a_new_pool() ->
     with pytest.raises(BrokenProcessPool):
         await extraction_pool.run_in_subprocess(os._exit, 3)
     assert await extraction_pool.run_in_subprocess(os.getpid) != os.getpid()
+
+
+def _alive(pid: int) -> bool:
+    """进程是否还在（Linux 上把僵尸进程也算作已结束）。"""
+    try:
+        with open(f"/proc/{pid}/stat", encoding="ascii") as stat:
+            return stat.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except FileNotFoundError:
+        return False
+
+
+def _wait_until_gone(pids: list[int], timeout: float = 15.0) -> list[int]:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        alive = [pid for pid in pids if _alive(pid)]
+        if not alive:
+            return []
+        time.sleep(0.1)
+    return [pid for pid in pids if _alive(pid)]
+
+
+async def test_shutdown_ends_worker_processes_and_the_next_call_gets_a_new_pool() -> None:
+    """teardown 调 shutdown()：子进程（含正在解析的）全部结束；之后照常可用（P55）。"""
+    busy = asyncio.ensure_future(extraction_pool.run_in_subprocess(time.sleep, 60))
+    for _ in range(400):
+        pool = extraction_pool._pool
+        if pool is not None and pool._processes:
+            break
+        await asyncio.sleep(0.05)
+    assert pool is not None
+    processes = list(pool._processes.values())
+    assert processes
+    extraction_pool.shutdown()
+    assert extraction_pool._pool is None
+    assert not any(process.is_alive() for process in processes)
+    with pytest.raises((BrokenProcessPool, asyncio.CancelledError)):
+        await asyncio.wait_for(busy, 10)
+    assert await extraction_pool.run_in_subprocess(os.getpid) != os.getpid()
+    extraction_pool.shutdown()
+    extraction_pool.shutdown()  # 没有进程池时什么也不做
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
+def test_workers_exit_when_the_backend_is_killed(tmp_path: Path) -> None:
+    """后端被直接结束（不跑 teardown 与 atexit）时，忙着的子进程也随之退出（P55）。"""
+    script = tmp_path / "backend.py"
+    script.write_text(
+        textwrap.dedent(
+            """
+            import asyncio, os, sys, time
+            from kacore.managers import extraction_pool
+
+            async def main():
+                asyncio.ensure_future(extraction_pool.run_in_subprocess(time.sleep, 60))
+                while not extraction_pool._pool or not extraction_pool._pool._processes:
+                    await asyncio.sleep(0.05)
+                print(*extraction_pool._pool._processes, flush=True)
+                await asyncio.sleep(1)  # 子进程已跑起来（看门线程已开）
+                os._exit(0)
+
+            if __name__ == "__main__":  # spawn 的子进程会以 __mp_main__ 重新导入本脚本
+                asyncio.run(main())
+            """
+        ),
+        encoding="utf-8",
+    )
+    root = Path(__file__).resolve().parents[2]
+    env = {**os.environ, "PYTHONPATH": str(root)}
+    result = subprocess.run(
+        [sys.executable, str(script)], capture_output=True, text=True, env=env, timeout=60
+    )
+    assert result.returncode == 0, result.stderr
+    pids = [int(pid) for pid in result.stdout.split()]
+    assert pids
+    assert _wait_until_gone(pids) == []
 
 
 def test_worker_count_leaves_a_core_and_respects_configured_limit(monkeypatch) -> None:
