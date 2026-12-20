@@ -1139,3 +1139,8 @@
   - [x] ② 配置与 Windows 健壮性：`knowledge_arch_setup.py` 补齐 `zotero-sync`（预览/`--apply`）、`setup-status` 纳入 `external`/`vision`、慢命令（`tool-call`/`component-install`/`provider-test`）放宽默认超时；JSON 参数命令支持 `--arguments-file` / `--result-file` / `--value-file` 防 PowerShell 5.1 引号剥离。
   - [x] ③ 文档与研究手册：`SKILL.md` / `references/research.md` / `setup.md` / `lightrag.md` 升级为面向所有助手的通用表述；明确按任务用途灵活选用与混用 `default`/`enhanced`/`deep_thinking`、支持超长综述按不同子主题独立多轮召回（各从 `--round 1` 出发）、补充长书防 TOC/Index 截胡与中性词纠偏策略。
   - 验证：新增 5 项测试（单文档作用域与命中裁剪、块上下文/大纲/按页精读与确认门禁、`doctor` 远端提示与 `catalog --collection`、PowerShell JSON 文件参数、`zotero-sync` 预览与 `settings-set --value-file`）；`ruff check .`、`mypy` 与 skill 相关测试 120 passed 全绿；`kacore/pipelines/` 零改动。
+- [x] P54 · 修复 PDF 原件缺失时的「静默假升级」死锁 + provenance 自愈 + 放开 Zotero PDF 手动重抽。
+  - [x] ① `artifact_provenance.py` 新增轻量 `read_provenance_version()`（首块正则快读，避免扫描时全量 JSON 解析）。
+  - [x] ② `ingest_manager.py`：`rebuild_document_chunks_from_artifact()` 遇 PDF 原件缺失回退重洗旧文本时保留 `provenance.json` 的真实抽取版本并记 warning；新增 `needs_pdf_reextract()`，同时校验 `local_meta.processing_version` 与 `provenance.json` 版本及原 PDF 可读性。
+  - [x] ③ `api.py`：`mark_stale_processing_documents_needs_reindex()` 与 `reprocess_documents_with_stale_cleaning()` 识别历史假升级（`provenance.json` 陈旧且原 PDF 已恢复可读）自动自愈，原件仍缺失时不空转；`DocumentsPanel.tsx` 对 Zotero PDF 也开放「重新抽取」并在重抽完成后自动刷新 MD 分块。
+  - 验证：新增 2 项回归测试（原 PDF 缺失降级后恢复自动重抽、历史假升级 `provenance=v4` 文档自愈）；`ruff check .`、`mypy`、166 项处理/恢复/API 测试与前端 lint/tsc/build 全绿。

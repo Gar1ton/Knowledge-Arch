@@ -163,6 +163,8 @@ function ReadingView({
     setReextracting(true);
     try {
       const result = await reextractDocument(doc.doc_id);
+      // 重抽成功后清掉分块缓存，MD 视图立刻拉取最新分块。
+      setChunksState({ docId: "", chunks: NO_CHUNKS });
       toast(t("documents_reextract_done", { n: result.chunk_count }), "ok");
     } catch (err) {
       toast(err instanceof Error ? err.message : t("documents_reextract_failed"), "error");
@@ -260,7 +262,7 @@ function ReadingView({
             <Icon name="graph" size={10} /> {t("documents_graph_built")}
           </Badge>
         )}
-        {doc.ext?.toLowerCase() === "pdf" && !doc.read_only && (
+        {doc.ext?.toLowerCase() === "pdf" && (
           <button
             type="button"
             disabled={reextracting}

@@ -1713,6 +1713,10 @@ class KnowledgeRepositoryApi(
         await self._mark_document_needs_reindex(doc_id)
         return result
 
+    def _doc_needs_pdf_reextract(self, doc: SourceDocument) -> bool:
+        checker = getattr(self._ingest_manager, "needs_pdf_reextract", None)
+        return bool(callable(checker) and checker(doc))
+
     @serialized_processing
     async def reprocess_documents_with_stale_cleaning(
         self, *, dry_run: bool = False,
@@ -1733,7 +1737,8 @@ class KnowledgeRepositoryApi(
                 d.doc_id for d in docs
                 if (d.content_type == "application/pdf" or d.file_path.lower().endswith(".pdf"))
                 and (d.local_meta.get("processing_version") != PROCESSING_VERSION
-                     or d.needs_reindex or d.local_meta.get("processing_pending"))
+                     or d.needs_reindex or d.local_meta.get("processing_pending")
+                     or self._doc_needs_pdf_reextract(d))
             ]}
         reprocessed: list[str] = []
         skipped_already_new: list[str] = []
@@ -1745,7 +1750,8 @@ class KnowledgeRepositoryApi(
             from kacore.managers.artifact_provenance import PROCESSING_VERSION
 
             current = (doc.local_meta.get("processing_version") == PROCESSING_VERSION
-                       and not doc.local_meta.get("processing_pending"))
+                       and not doc.local_meta.get("processing_pending")
+                       and not self._doc_needs_pdf_reextract(doc))
             if current and not doc.needs_reindex:
                 skipped_already_new.append(doc.doc_id)
                 continue
@@ -2132,7 +2138,12 @@ class KnowledgeRepositoryApi(
 
         marked = 0
         for doc in await self._source_store.list_documents():
-            if doc.needs_reindex or doc.local_meta.get("processing_version") == PROCESSING_VERSION:
+            if doc.needs_reindex:
+                continue
+            if (
+                doc.local_meta.get("processing_version") == PROCESSING_VERSION
+                and not self._doc_needs_pdf_reextract(doc)
+            ):
                 continue
             doc.needs_reindex = True
             try:
