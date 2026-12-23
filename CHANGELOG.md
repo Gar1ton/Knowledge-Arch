@@ -14,6 +14,7 @@
   - *正文被当成脚注*（`footnote_linking.py`、`artifact_cleaning.py`）：小节标题之后的正文与参考文献列表不再被移出正文（此前搜不到）。
   - *页眉*（`markdown_extractor.py`）：清除「Page 5 of 74」与只有一个词的页眉。
   - `pdf_dict_extractor.py` 拆出行处理与阅读顺序，623 → 495 行；`ingest_manager.py` 从保存的原始页重洗时同样修连字（原 PDF 不在时，读串要等原件恢复后重抽才能修好）。
+  - *原 PDF 恢复后没有重抽*（`kacore/api.py`）：升级时原件不在、之后又放回的文档会被标记待处理，但后台只重建了索引；现在真正重新抽取。
   - 测试：新增 `test_pdf_reading_order.py`、`test_glyph_repair.py`，补充 `test_footnote_linking.py`、`test_scanned_and_legacy_pdf_extraction.py`，共 34 项。
 
 ## [v3.1.0] — 2026-12-20
