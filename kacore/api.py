@@ -4466,7 +4466,9 @@ class KnowledgeRepositoryApi(
         if not (callable(rebuilder) and callable(needs_rebuild)):
             return chunks
         try:
-            if needs_rebuild(doc.doc_id, chunks, doc.local_meta):
+            # 升级时原 PDF 不在、之后又恢复的文档：local_meta 已是新版本，只有 provenance 仍是旧的
+            if (needs_rebuild(doc.doc_id, chunks, doc.local_meta)
+                    or self._doc_needs_pdf_reextract(doc)):
                 await rebuilder(doc.doc_id)
                 self._notify_auto_reindex()
                 return await self._source_store.list_chunks(doc_id)

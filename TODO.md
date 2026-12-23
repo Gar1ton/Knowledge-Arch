@@ -1164,6 +1164,7 @@
   - [x] ④ 脚注（`footnote_linking.py`、`artifact_cleaning.py`）：小节标题、参考文献列表、人名缩写、以数字开头的正文行不再当脚注拿走。
   - [x] ⑤ 页眉（`markdown_extractor.py`）：「Page 5 of 74」、单词页眉「2 Introduction」。
   - [x] ⑥ 不占宽度的空格（`pdf_dict_extractor._drop_ghost_spaces`）：排版软件在可断词处留下的空格，纸面上看不见、读出来是「tor tured」；改用逐字坐标的 rawdict 判断（取字一步 828 页 3.5 → 5.1 秒）。
+  - [x] ⑦ 原 PDF 恢复后真正重抽（`api._ensure_document_chunks_current`）：P54 的自愈只在直接调 manager 时有效，后台队列走的入口只看 `local_meta`，结果只重建索引；补上 `_doc_needs_pdf_reextract` 判断，两项原有测试改走真实入口（旧代码下失败）。
   - 验证：94 篇真实 PDF，以 pdfminer 与 pdfium 都认定的「上一行接下一行」为准，清洗后正文里仍相接的比例：32 份课程阅读 91.0 → 97.6%、
     62 篇 ResearchQA 论文 96.4 → 98.9%（以前的 pymupdf4llm 为 85.3% / 95.3%）；图数不变。v3.1.0 建的库换新代码启动后自动重抽，无报错。
     新增 34 项测试（现画的 PDF），全量 pytest 1876 passed、ruff、mypy。

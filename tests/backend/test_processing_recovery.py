@@ -345,7 +345,8 @@ async def test_missing_pdf_reclean_does_not_falsely_advance_version_and_recovers
     # 原 PDF 放回路径：启动扫描按 provenance 自动识别并触发真正重抽取。
     (tmp_path / "linked.pdf").write_bytes(b"%PDF-1.4 restored")
     assert await api.mark_stale_processing_documents_needs_reindex() == 1
-    await manager.rebuild_document_chunks_from_artifact("legacy")
+    # 走后台重建队列实际走的入口（直接调 manager 会绕过「要不要重做」的判断）。
+    await api._ensure_document_chunks_current("legacy")
     restored = await store.get_document("legacy")
     assert restored.local_meta.get("processing_version") == PROCESSING_VERSION
     assert json.loads((bundle / PROVENANCE_FILE).read_text(encoding="utf-8"))[
@@ -385,7 +386,8 @@ async def test_stale_provenance_self_heals_previously_false_upgraded_pdf(tmp_pat
     # 原 PDF 放回后：立即标进待重抽队列，重建时走真正 PDF 抽取并覆写 provenance。
     (tmp_path / "restored.pdf").write_bytes(b"%PDF-1.4 restored")
     assert await api.mark_stale_processing_documents_needs_reindex() == 1
-    await manager.rebuild_document_chunks_from_artifact("legacy")
+    # 走后台重建队列实际走的入口（直接调 manager 会绕过「要不要重做」的判断）。
+    await api._ensure_document_chunks_current("legacy")
     assert (await store.list_chunks("legacy"))[0].text == NEW_TEXT
     assert json.loads((bundle / PROVENANCE_FILE).read_text(encoding="utf-8"))[
         "processing_version"
