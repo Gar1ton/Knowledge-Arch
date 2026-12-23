@@ -40,6 +40,8 @@ _MAX_HEADER_LEVELS = 6
 _BOLD_LINE_MAX_CHARS = 120
 _RUN_SPACE = 0.15
 _RUN_SPACE_BEFORE_LETTER = 0.085
+# 空格与下一个字母起笔处相距不到这么多字宽：空格没有占位置（实测 0.000；最窄的真空格 0.027）。
+_GHOST_SPACE_MAX_ADVANCE = 0.01
 _HEADER_LINE_MAX_CHARS = 180
 
 # LaTeX 等排版系统把重音画成独立字形叠在字母上（抽出来是「M¨uller」「Doll´ar」「Gonc¸alves」）。
@@ -141,24 +143,38 @@ def _compose_line_accents(spans: list[dict[str, Any]]) -> None:
         span.pop("chars", None)
 
 
+def _drop_ghost_spaces(spans: list[dict[str, Any]]) -> None:
+    """删掉一行里不占宽度的空格，原地改各 span 的 `chars`。
+
+    排版软件在可断词处留下的空格：下一个字母就从空格的起笔处画起，纸面上看不见，
+    读出来却是「coun try」「tor tured」。真空格再窄也有几个百分点的字宽。
+    """
+    chars = [(span, ch) for span in spans for ch in span.get("chars", ())]
+    ghosts = {
+        id(ch)
+        for (_, before), (span, ch), (_, after) in zip(chars, chars[1:], chars[2:])
+        if ch["c"] == " " and before["c"].isalpha() and after["c"].isalpha()
+        and abs(after["origin"][0] - ch["origin"][0]) < _GHOST_SPACE_MAX_ADVANCE * span["size"]
+    }
+    if ghosts:
+        for span in spans:
+            span["chars"] = [ch for ch in span["chars"] if id(ch) not in ghosts]
+
+
 def _page_text_dict(page: Any, flags: int) -> dict[str, Any]:
-    """本页的 dict 结构；出现独立重音字形时改取带逐字坐标的 rawdict 并合成重音。"""
-    page_dict: dict[str, Any] = page.get_text("dict", flags=flags)
-    has_accent = any(
-        mark in span["text"]
-        for block in page_dict["blocks"] if block.get("type") == 0
-        for line in block.get("lines", ())
-        for span in line.get("spans", ())
-        for mark in _SPACING_ACCENTS
-    )
-    if not has_accent:
-        return page_dict
+    """本页的 dict 结构（取自带逐字坐标的 rawdict）：去掉不占宽度的空格，合成独立的重音字形。"""
     raw: dict[str, Any] = page.get_text("rawdict", flags=flags)
     for block in raw["blocks"]:
         if block.get("type") != 0:
             continue
         for line in block.get("lines", ()):
-            _compose_line_accents(line.get("spans", []))
+            spans = line.get("spans", [])
+            _drop_ghost_spaces(spans)
+            if any(ch["c"] in _SPACING_ACCENTS for span in spans for ch in span["chars"]):
+                _compose_line_accents(spans)
+                continue
+            for span in spans:
+                span["text"] = "".join(ch["c"] for ch in span.pop("chars"))
     return raw
 
 

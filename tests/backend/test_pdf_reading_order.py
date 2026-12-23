@@ -263,6 +263,22 @@ def test_word_space_after_a_font_change_is_kept(tmp_path: Path) -> None:
     assert "did not want to go" in _clean(tmp_path, draw)
 
 
+def test_space_that_takes_no_room_inside_a_word_is_dropped(tmp_path: Path) -> None:
+    """可断词处不占宽度的空格（下一个字母从空格的起笔处画起）不算空格；很窄的真空格仍保留。"""
+    def draw(doc: fitz.Document) -> None:
+        page = doc.new_page(width=500, height=700)
+        x = 72 + fitz.get_text_length("would change the coun", fontsize=11)
+        page.insert_text((72, 100), "would change the coun ", fontsize=11)
+        page.insert_text((x, 100), "try and the region", fontsize=11)
+        x = 72 + fitz.get_text_length("maps of the north", fontsize=11)
+        page.insert_text((72, 130), "maps of the north ", fontsize=11)
+        page.insert_text((x + 0.4, 130), "coast were rare", fontsize=11)
+
+    md = _clean(tmp_path, draw)
+    assert "would change the country and the region" in md
+    assert "maps of the north coast were rare" in md
+
+
 def test_borderless_table_rows_are_not_read_as_columns(tmp_path: Path) -> None:
     """没有框线的两列表（下面的表注横跨两列）：每行一条，不能先读完左列再读右列。"""
     rows = [("Action delay in time steps", "0, 3, 6, 9, 12, 15, 18, 20"),

@@ -10,10 +10,11 @@
   - *双栏读串*（新增 `kacore/managers/pdf_reading_order.py`）：一行页脚、标题或摘要跨过栏沟时，不再把左右两栏逐行混读。
   - *页边文字*（新增 `kacore/managers/pdf_lines.py`）：栏外标题、期号、校样行号不再插进句子。
   - *连字*（新增 `kacore/managers/glyph_repair.py`）：部分期刊字体的 fi / fl 不再存成 ª º ½；行尾「pro - cess」接成一个词。
+  - *词中间多出的空格*（`pdf_dict_extractor.py`）：排版软件留下的、不占宽度的空格不再把词断开（「tor tured」）。
   - *正文被当成脚注*（`footnote_linking.py`、`artifact_cleaning.py`）：小节标题之后的正文与参考文献列表不再被移出正文（此前搜不到）。
   - *页眉*（`markdown_extractor.py`）：清除「Page 5 of 74」与只有一个词的页眉。
-  - `pdf_dict_extractor.py` 拆出行处理与阅读顺序，623 → 479 行；`ingest_manager.py` 从保存的原始页重洗时同样修连字（原 PDF 不在时，读串要等原件恢复后重抽才能修好）。
-  - 测试：新增 `test_pdf_reading_order.py`、`test_glyph_repair.py`，补充 `test_footnote_linking.py`、`test_scanned_and_legacy_pdf_extraction.py`，共 33 项。
+  - `pdf_dict_extractor.py` 拆出行处理与阅读顺序，623 → 495 行；`ingest_manager.py` 从保存的原始页重洗时同样修连字（原 PDF 不在时，读串要等原件恢复后重抽才能修好）。
+  - 测试：新增 `test_pdf_reading_order.py`、`test_glyph_repair.py`，补充 `test_footnote_linking.py`、`test_scanned_and_legacy_pdf_extraction.py`，共 34 项。
 
 ## [v3.1.0] — 2026-12-20
 
