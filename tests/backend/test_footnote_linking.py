@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from kacore.domain.footnotes import FootnoteBlock, FootnoteLinkStatus
+from kacore.managers.artifact_cleaning import clean_page_structure
 from kacore.managers.footnote_linking import (
     extract_footnote_candidates,
     link_footnotes,
@@ -158,3 +159,52 @@ def test_no_footnote_present_returns_original_text_unchanged() -> None:
 
     assert body == page_text
     assert footnotes == []
+
+
+def test_bold_or_capital_section_heading_near_the_page_end_stays_in_the_text() -> None:
+    """抽取器给小节标题包的 `**…**` 不是「**」号脚注，「C. LEARNING」不是 C 号脚注。"""
+    for heading in ("**2.1 Limits of the study**", "C. LEARNING", "3 SAMPLING: INCLUSION CRITERIA"):
+        page = f"The survey ran in 2009.\n\n{heading}\n\nIn 2010 the authors asked again."
+        body, notes = clean_page_structure(page, page=1)
+        assert notes == []
+        assert heading in body and "asked again" in body
+
+
+def test_tail_of_a_numbered_reference_list_is_not_a_set_of_footnotes() -> None:
+    """页尾的「35. …」「36. …」接着正文里的「34. …」：是参考文献列表，留在正文。"""
+    entries = [f"{n}. Harper A. Reading rooms, vol. {n}. City Press, 20{n}." for n in range(30, 37)]
+    body, notes = clean_page_structure("\n\n".join(entries), page=70)
+    assert notes == []
+    assert all(entry in body for entry in entries)
+
+
+def test_entries_right_under_a_reference_heading_stay_in_the_text() -> None:
+    page = ("The rooms closed at night.1\n\n## References\n\n"
+            "1. Harper A. Reading rooms. City Press, 2009.\n\n2. Osei C. Floods. City Press, 2011.")
+    body, notes = clean_page_structure(page, page=9)
+    assert notes == []
+    assert "Harper A. Reading rooms" in body
+
+
+def test_body_line_that_starts_with_a_number_is_not_a_footnote() -> None:
+    """双倍行距的稿子每行自成一段：以数字开头、又带年份的正文行仍是正文。"""
+    page = ("Heat reduced working time, and people lost\n\n"
+            "189 potential labour hours each in 2022, more than in any\n\nyear before.")
+    body, notes = clean_page_structure(page, page=29)
+    assert notes == []
+    assert "189 potential labour hours each in 2022" in body
+
+
+def test_initials_and_page_references_are_not_letter_markers() -> None:
+    page = "Theory was reviewed by\n\nL. Tadesse and D. Derza, Journal of Pedagogy, 2019."
+    body, notes = clean_page_structure(page, page=8)
+    assert notes == []
+    assert "L. Tadesse and D. Derza, Journal of Pedagogy, 2019." in body
+
+
+def test_real_footnotes_are_still_separated() -> None:
+    page = ("The museum drew on many fields.10 Those specialists cooperated.11\n\n"
+            "10. Ibid., 45.\n\n11. See Galison, Image and Logic (1997).")
+    body, notes = clean_page_structure(page, page=6)
+    assert [note.marker for note in notes] == ["10", "11"]
+    assert "Ibid" not in body

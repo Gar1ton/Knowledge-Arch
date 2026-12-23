@@ -130,6 +130,27 @@ def test_running_heads_with_page_numbers_are_removed() -> None:
         assert "Body text of page" in cleaned
 
 
+def test_running_heads_with_page_marks_and_single_words_are_removed() -> None:
+    """「… Page 5 of 74」去掉页码再比；只有一个词的页眉要页码与页序同步、且只在隔页出现才算。"""
+    marked = [
+        f"Spahn et al. Critical Care (2019) 23:98 Page {no} of 74\n\nBody {no}." for no in (5, 6, 7)
+    ]
+    book = [
+        f"{no} Introduction\n\nBody {no}." if no % 2 == 0 else f"Body {no}." for no in range(2, 9)
+    ]
+    journal = [
+        f"{no} Diabetologia (2022) 65:1925-1966\n\nBody {no}." if no % 2 else f"Body {no}."
+        for no in range(1925, 1932)
+    ]
+    footer = [f"Body {no}.\n\nPage {no} of 9" for no in range(1, 4)]
+    for pages in (marked, book, journal, footer):
+        repeated = _detect_repeated_marginal_headers(pages)
+        cleaned = "\n".join(_remove_marginal_noise(page, repeated) for page in pages)
+        for head in ("Spahn", "Introduction", "Diabetologia", "Page"):
+            assert head not in cleaned
+        assert cleaned.count("Body") == len(pages)
+
+
 def test_numbered_headings_and_single_words_are_not_running_heads() -> None:
     pages = [f"{no} Introduction\n\nBody {no}." for no in range(1, 6)]
     pages += [f"{no} Methods\n\nBody {no}." for no in range(6, 9)]

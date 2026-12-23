@@ -22,6 +22,7 @@ from kacore.domain.footnotes import FootnoteBlock
 from kacore.managers.artifact_cleaning import clean_page_structure
 from kacore.managers.figure_noise import mask_figure_text, strip_figure_noise
 from kacore.managers.footnote_linking import link_footnotes
+from kacore.managers.glyph_repair import repair_raw_pages
 from kacore.managers.marginal_noise import (
     access_stamp_indices,
     is_running_heading,
@@ -40,7 +41,7 @@ CONVERTER_NAME = "pymupdf"
 _PAGE_JOINER = "\n\n"
 _MIN_REPEATED_HEADER_PAGES = 3
 _MARGINAL_LINE_WINDOW = 4
-_PAGE_NUMBER_RE = re.compile(r"^\s*\d{1,4}\s*$")
+_PAGE_NUMBER_RE = re.compile(r"^\s*(?:\d{1,4}|page\s+\d{1,4}(?:\s+of\s+\d{1,4})?)\s*$", re.I)
 # 页眉页脚里与标题文字同行的页码（首尾一个词，含数字；OCR 常把 1 读成 I / l / |，0 读成 O）。
 _FOLIO_TOKEN = r"[0-9IlO|]*[0-9][0-9IlO|]*"
 _EDGE_FOLIO_RE = re.compile(rf"^{_FOLIO_TOKEN}\s+(?P<a>.+)$|^(?P<b>.+?)\s+{_FOLIO_TOKEN}$")
@@ -48,6 +49,12 @@ _EDGE_FOLIO_RE = re.compile(rf"^{_FOLIO_TOKEN}\s+(?P<a>.+)$|^(?P<b>.+?)\s+{_FOLI
 _MIN_FOLIO_HEADER_WORDS = 2
 _MAX_FOLIO_HEADER_WORDS = 10
 _FOLIO_KEY_PREFIX = "\x00folio:"
+_STEPPED_HEAD_RES = (
+    re.compile(r"^(?P<folio>\d{1,4}) (?P<rest>.+)$"),
+    re.compile(r"^(?P<rest>.+) (?P<folio>\d{1,4})$"),
+)
+_HEAD_WORD_RE = re.compile(r"[^\W\d_]{4,}")
+_PAGE_OF_RE = re.compile(r"\bPAGE \d{1,4}(?: OF \d{1,4})?\b")
 _BLANK_PARAGRAPH_RE = re.compile(r"\n[ \t]*\n+")
 _FALSE_PARAGRAPH_BREAK_RE = re.compile(
     r"(?P<left>[^\s。？！.!?:;])\n\n(?P<right>(?:[\"'“‘(\[])?[a-z])"
@@ -119,19 +126,41 @@ def _folio_key(normalized: str) -> str | None:
         return None
     # OCR 常在页码旁留下零星标点（「‘17」「118 |」），比较前一律当空格。
     plain = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", normalized)).strip()
-    match = _EDGE_FOLIO_RE.match(plain)
-    if match is None:
-        return None
-    rest = (match.group("a") or match.group("b") or "").strip()
+    rest, page_marks = _PAGE_OF_RE.subn(" ", plain)
+    if page_marks:  # 「Spahn et al. Critical Care (2019) 23:98 Page 5 of 74」
+        rest = re.sub(r"\s+", " ", rest).strip()
+    else:
+        match = _EDGE_FOLIO_RE.match(plain)
+        if match is None:
+            return None
+        rest = (match.group("a") or match.group("b") or "").strip()
     words = len(re.findall(r"[^\W\d_]{2,}", rest))
     if not _MIN_FOLIO_HEADER_WORDS <= words <= _MAX_FOLIO_HEADER_WORDS:
         return None
     return _FOLIO_KEY_PREFIX + rest
 
 
+def _stepped_heads(normalized: str) -> list[tuple[int, str]]:
+    """首或尾是页码的行 → `(页码, 比较键)`，供「页码与页序同步」判据用。
+
+    `_folio_key` 要求页眉至少两个词，漏掉「2 Introduction」「10 Chapter 1」
+    「1966 Diabetologia (2022) 65:1925–1966」。这类光凭重复认不准，调用方另外要求页码每翻一页加一，
+    且只在书页的同一面（隔页）出现。
+    """
+    if normalized.rstrip().endswith((".", "!", "?", "。", "！", "？")):
+        return []
+    plain = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", normalized)).strip()
+    if len(plain.split()) > _MAX_FOLIO_HEADER_WORDS or not _HEAD_WORD_RE.search(plain):
+        return []
+    return [(int(match["folio"]), f"{_FOLIO_KEY_PREFIX}step:{match['rest']}")
+            for match in (pattern.match(plain) for pattern in _STEPPED_HEAD_RES) if match]
+
+
 def _is_repeated_marginal(line: str, repeated_headers: set[str]) -> bool:
     normalized = _normalize_marginal_line(line)
     if normalized in repeated_headers:
+        return True
+    if any(key in repeated_headers for _, key in _stepped_heads(normalized)):
         return True
     key = _folio_key(normalized)
     return key is not None and key in repeated_headers
@@ -150,6 +179,8 @@ def _detect_repeated_marginal_headers(page_texts: list[str]) -> set[str]:
     """
     counts: dict[str, set[int]] = {}
     folio_counts: dict[str, set[int]] = {}
+    # (比较键, 页码 - 页序) → 页；页码与页序同步的才是页眉
+    in_step: dict[tuple[str, int], set[int]] = {}
     for page_idx, text in enumerate(page_texts):
         lines = text.split("\n")
         for line_idx in _marginal_line_indices(lines):
@@ -163,6 +194,8 @@ def _detect_repeated_marginal_headers(page_texts: list[str]) -> set[str]:
             key = _folio_key(normalized)
             if key is not None:
                 folio_counts.setdefault(key, set()).add(page_idx)
+            for folio, stepped in _stepped_heads(normalized):
+                in_step.setdefault((stepped, folio - page_idx), set()).add(page_idx)
 
     if len(page_texts) < _MIN_REPEATED_HEADER_PAGES:
         return set()
@@ -170,6 +203,10 @@ def _detect_repeated_marginal_headers(page_texts: list[str]) -> set[str]:
     repeated = {line for line, pages in counts.items() if len(pages) >= min_pages}
     repeated.update(
         key for key, pages in folio_counts.items() if len(pages) >= _MIN_REPEATED_HEADER_PAGES
+    )
+    repeated.update(
+        key for (key, _), pages in in_step.items()
+        if len(pages) >= _MIN_REPEATED_HEADER_PAGES and len({page % 2 for page in pages}) == 1
     )
     return repeated
 
@@ -389,6 +426,7 @@ def build_pdf_artifact(
     scanned_pages: list[int] | None = None,
 ) -> MarkdownArtifact:
     """把逐页原始 Markdown 汇总清洗为完整制品（跨页页眉页脚、段落拼接、脚注与偏移）。"""
+    raw_page_texts = repair_raw_pages(raw_page_texts)
     clean_markdown, spans, footnotes = clean_raw_pages(page_numbers, raw_page_texts)
     return MarkdownArtifact(
         clean_markdown=clean_markdown,

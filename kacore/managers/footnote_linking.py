@@ -25,15 +25,27 @@ _FOOTNOTE_ZONE_MAX_LINES = 15
 _NUMERIC_MARKER_RE = re.compile(r"^(?P<marker>\d{1,3})(?!\d)[.\):]?\s+(?=\S)")
 # 符号标号：常见脚注符号 * † ‡ § ¶（1-2 个重复，如 "**"）。
 _SYMBOL_MARKER_RE = re.compile(r"^(?P<marker>[*†‡¶]{1,2})\s*(?=\S)")
-# 字母标号：单个字母 + 句点/括号（如 "a." "b)"）。
-_LETTER_MARKER_RE = re.compile(r"^(?P<marker>[a-zA-Z])[.\)]\s+(?=\S)")
+# 字母标号：单个小写字母 + 句点/括号（如 "a." "b)"）。大写字母加句点是人名缩写（「L. Tadesse」），
+# 「p.」是页码引用的后半截，都不是标号。
+_LETTER_MARKER_RE = re.compile(r"^(?P<marker>[a-oq-z])[.\)]\s+(?=\S)")
+
+# 小节标题不是脚注：整行粗体（抽取器给标题包的 `**…**`，开头两个星号会被当成符号标号），
+# 或标号后全大写（「C. LEARNING」「3 SAMPLING: …」）。
+_BOLD_LINE_RE = re.compile(r"^\*\*[^*\s][^*]*\*\*$")
+_CAPS_HEADING_RE = re.compile(r"^(?:\d{1,2}|[A-Z])[.)]?\s+(?=(?:[^A-Za-z]*[A-Z]){5})[^a-z]+$")
+
+_LIST_HEADING_RE = re.compile(
+    r"^[#*\s\d.]*(?:references|bibliography|works cited|literature cited|(?:end)?notes"
+    r"|参考文献|注释)[*:\s]*$",
+    re.I,
+)
 
 _MARKER_PATTERNS = (_NUMERIC_MARKER_RE, _SYMBOL_MARKER_RE, _LETTER_MARKER_RE)
 
 
 def _match_marker(line: str) -> re.Match[str] | None:
     stripped = line.strip()
-    if not stripped:
+    if not stripped or _BOLD_LINE_RE.match(stripped) or _CAPS_HEADING_RE.match(stripped):
         return None
     for pattern in _MARKER_PATTERNS:
         match = pattern.match(stripped)
@@ -107,6 +119,28 @@ def extract_footnote_candidates(page_text: str, *, page: int) -> tuple[str, list
     return body_text, footnotes
 
 
+def is_numbered_list(body_text: str, footnotes: list[FootnoteBlock]) -> bool:
+    """页尾这几条是不是编号列表（参考文献、尾注）的后半截，而不是脚注。
+
+    三种情形：上面没有正文（整页都是条目）；正文里已有以上一个编号起头的行（「34. …」之后的
+    「35. …」）；紧挨着的上一行是「References」「Notes」一类的标题。
+    """
+    if not footnotes or not footnotes[0].marker.isdigit():
+        return False
+    lines = [line.strip() for line in body_text.split("\n") if line.strip()]
+    if not lines or _LIST_HEADING_RE.match(lines[-1]):
+        return True
+    previous = str(int(footnotes[0].marker) - 1)
+    return any((match := _NUMERIC_MARKER_RE.match(line)) is not None
+               and match.group("marker") == previous for line in lines)
+
+
+def is_referenced(body_text: str, footnote: FootnoteBlock) -> bool:
+    """正文里有没有紧贴在词或标点后面的引用点（「结论14」）；隔着空格的「lost 189 hours」不算。"""
+    glued = r"(?:(?<=[^\W\d_])|(?<=[)\].,;:!?”’\"']))"
+    return re.search(rf"{glued}{re.escape(footnote.marker)}(?!\w|%|\.\d)", body_text) is not None
+
+
 def link_footnotes(body_text: str, footnotes: list[FootnoteBlock]) -> list[FootnoteBlock]:
     """在正文中查找与脚注 marker 贴靠的引用点，回填 link_status/body_marker_span。
 
@@ -148,6 +182,8 @@ def separate_footnotes(page_text: str, *, page: int) -> tuple[str, list[Footnote
 
 
 __all__ = [
+    "is_numbered_list",
+    "is_referenced",
     "extract_footnote_candidates",
     "link_footnotes",
     "separate_footnotes",

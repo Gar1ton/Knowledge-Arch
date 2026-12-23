@@ -10,7 +10,12 @@ import re
 from dataclasses import replace
 
 from kacore.domain.footnotes import FootnoteBlock, FootnoteLinkStatus
-from kacore.managers.footnote_linking import extract_footnote_candidates, link_footnotes
+from kacore.managers.footnote_linking import (
+    extract_footnote_candidates,
+    is_numbered_list,
+    is_referenced,
+    link_footnotes,
+)
 from kacore.managers.structural_protection import repair_wrapped_text_preserving_blocks
 
 _BIBLIO = re.compile(
@@ -27,6 +32,13 @@ def clean_page_structure(raw: str, *, page: int) -> tuple[str, list[FootnoteBloc
     credible = bool(linked) and all(
         n.link_status == FootnoteLinkStatus.LINKED or _BIBLIO.search(n.text) for n in linked
     )
+    # 数字标号还要正文里确有引用点：以数字开头的正文行（「189 potential labour hours …」）只要
+    # 带年份就满足上一条。参考文献列表的后半截也不是脚注。拿不准一律留在正文。
+    numeric = [n for n in linked if n.marker.isdigit()]
+    if numeric and (
+        is_numbered_list(body, linked) or not any(is_referenced(body, n) for n in numeric)
+    ):
+        credible = False
     if not credible or any(_HEADING.match(line) for line in raw[len(body) :].splitlines()):
         body, linked = raw, []
     cleaned = repair_wrapped_text_preserving_blocks(body).strip("\n")
