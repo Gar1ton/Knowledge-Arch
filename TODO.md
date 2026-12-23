@@ -1155,3 +1155,15 @@
     子进程启动时盯住父进程，父进程消失即自行退出（覆盖 macOS / Linux）。
   - 验证：新增 2 项测试（`shutdown()` 结束正在解析的子进程且可重建进程池；后端被 `os._exit` 直接结束后忙碌的子进程随之退出，旧代码下失败）；
     全量 pytest 1827 passed、ruff、mypy。Rust 与 NSIS 部分本机无工具链，由 Desktop build（Windows runner）编译验证。
+- [x] P56 · PDF 抽取修复（归入 `cleaning-v7`）。用户 12-23：「保证 ka 那个 extraction 问题能解决，之前换了自己的 extractor 有各种 bug」。
+  根因：一行页脚或居中标题跨过栏沟就让分栏判据失效，整页左右两栏逐行混读；页边文字与校样行号先被并进正文行；
+  抽取器自己给小节标题包的 `**…**` 被当成「**」脚注，后面的正文从 `clean.md` 消失、搜不到；部分期刊字体把 fi / fl 存成 ª º ½。
+  - [x] ① 分栏（新文件 `kacore/managers/pdf_reading_order.py`）：数左右并排的行来找栏沟，允许页脚、标题、摘要横跨；跨栏块只认真正跨过竖线的；页眉页脚先取出再排。
+  - [x] ② 页边文字与行号（新文件 `kacore/managers/pdf_lines.py`）：在同行合并之前分出，行号丢弃，边注放页末；悬挂编号接回它的正文。
+  - [x] ③ 连字（新文件 `kacore/managers/glyph_repair.py`）：错编码的 fi / fl / ff 按整篇用法认回；行尾「pro - cess」接回。
+  - [x] ④ 脚注（`footnote_linking.py`、`artifact_cleaning.py`）：小节标题、参考文献列表、人名缩写、以数字开头的正文行不再当脚注拿走。
+  - [x] ⑤ 页眉（`markdown_extractor.py`）：「Page 5 of 74」、单词页眉「2 Introduction」。
+  - 验证：94 篇真实 PDF，以 pdfminer 与 pdfium 都认定的「上一行接下一行」为准，清洗后正文里仍相接的比例：32 份课程阅读 91.0 → 97.6%、
+    62 篇 ResearchQA 论文 96.4 → 98.9%（以前的 pymupdf4llm 为 85.3% / 95.3%）；图数与耗时不变。v3.1.0 建的库换新代码启动后自动重抽，无报错。
+    新增 33 项测试（现画的 PDF），全量 pytest 1875 passed、ruff、mypy。
+  - 已知限制（要特例才能修，没有做）：绕着照片排的作者简介、无框线且单元格折行的表格、两栏几乎贴着的扫描页、少于 10 个的行号；中文双栏论文没有真实样本核对过。

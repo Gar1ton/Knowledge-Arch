@@ -15,10 +15,10 @@ if TYPE_CHECKING:
 
 PROVENANCE_FILE = "provenance.json"
 _PROVENANCE_VERSION_RE = re.compile(r'"processing_version"\s*:\s*"([^"]+)"')
-# 一次发布只升一次：已发布版（main / v3.0.0-preview.3）是 v5，下一次发布前对抽取 / 清洗 / 切分的
-# 所有改动都归入 v6（P39 原生抽取内核、P46 扫描件与老字体与页眉、P48 重音合成），触发旧文档重抽与
-# 向量重建。改这个值前先看 main 上的值：与 main 已不同就不再加。
-PROCESSING_VERSION = "cleaning-v6"
+# 一次发布只升一次：已发布版（main / v3.1.0）是 v6，下一次发布前对抽取 / 清洗 / 切分的所有改动
+# 都归入 v7（P56 阅读顺序、页边文字、连字、脚注误判），触发旧文档重抽与向量重建。
+# 改这个值前先看 main 上的值：与 main 已不同就不再加。
+PROCESSING_VERSION = "cleaning-v7"
 
 
 def save_provenance(directory: Path, artifact: MarkdownArtifact) -> None:

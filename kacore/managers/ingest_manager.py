@@ -56,6 +56,7 @@ from kacore.managers.chunking import (
 )
 from kacore.managers.extraction_pool import run_in_subprocess, worker_count
 from kacore.managers.figure_detection import collect_logo_digests, detect_figures_in_file
+from kacore.managers.glyph_repair import repair_raw_pages
 from kacore.managers.markdown_extractor import (
     MarkdownArtifact,
     PageSpan,
@@ -743,6 +744,7 @@ class IngestManager(BaseIngestManager):
         stale = doc.local_meta.get("processing_version") != PROCESSING_VERSION
         if stale and original_pages and len(original_pages) == len(page_spans):
             # 清洗规则升级（如去图表污染）：从保存的原始页重洗，不需要原 PDF。
+            original_pages = repair_raw_pages(original_pages)
             clean_markdown, spans, footnotes = clean_raw_pages(
                 [span.page for span in page_spans], original_pages
             )
