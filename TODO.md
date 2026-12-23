@@ -1163,7 +1163,8 @@
   - [x] ③ 连字（新文件 `kacore/managers/glyph_repair.py`）：错编码的 fi / fl / ff 按整篇用法认回；行尾「pro - cess」接回。
   - [x] ④ 脚注（`footnote_linking.py`、`artifact_cleaning.py`）：小节标题、参考文献列表、人名缩写、以数字开头的正文行不再当脚注拿走。
   - [x] ⑤ 页眉（`markdown_extractor.py`）：「Page 5 of 74」、单词页眉「2 Introduction」。
+  - [x] ⑥ 不占宽度的空格（`pdf_dict_extractor._drop_ghost_spaces`）：排版软件在可断词处留下的空格，纸面上看不见、读出来是「tor tured」；改用逐字坐标的 rawdict 判断（取字一步 828 页 3.5 → 5.1 秒）。
   - 验证：94 篇真实 PDF，以 pdfminer 与 pdfium 都认定的「上一行接下一行」为准，清洗后正文里仍相接的比例：32 份课程阅读 91.0 → 97.6%、
-    62 篇 ResearchQA 论文 96.4 → 98.9%（以前的 pymupdf4llm 为 85.3% / 95.3%）；图数与耗时不变。v3.1.0 建的库换新代码启动后自动重抽，无报错。
-    新增 33 项测试（现画的 PDF），全量 pytest 1875 passed、ruff、mypy。
+    62 篇 ResearchQA 论文 96.4 → 98.9%（以前的 pymupdf4llm 为 85.3% / 95.3%）；图数不变。v3.1.0 建的库换新代码启动后自动重抽，无报错。
+    新增 34 项测试（现画的 PDF），全量 pytest 1876 passed、ruff、mypy。
   - 已知限制（要特例才能修，没有做）：绕着照片排的作者简介、无框线且单元格折行的表格、两栏几乎贴着的扫描页、少于 10 个的行号；中文双栏论文没有真实样本核对过。
