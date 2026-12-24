@@ -1175,7 +1175,7 @@
   - [x] 批次 2：KA 独有垂直模块归位（`notion` / `backup` / `graph` / `zotero` / `figures` / `legacy_import` / `capabilities`；456 项垂直与 API 测试全绿）。
   - [x] 批次 3：核心引擎归位（`documents` / `search` / `papers` / `answers`）+ 删除空旧目录 + 拆分 `llm/api_providers.py`（实现 `engine/` 全包 0 运行期环、0 `TYPE_CHECKING` 环；分段全量 pytest 通过）。
   - [x] 批次 4：独立服务类（3A：抽离 `DocumentService` / `IndexService` / `GraphService` / `ZoteroService` / `NotionService` / `BackupService` / `ChatService` + `domain/errors.py`，`api.py` 5303→1365 行）+ `app_initializer.initialize()` 644→55 行按阶段拆分（0 环 DAG，分段全量 1876 passed）。
-  - [ ] 批次 5：拆分 SQLite 仓储并独立 Notion / Graph 仓储（3C-2）。
+  - [x] 批次 5：拆分 SQLite / Memory 仓储（`sqlite.py` 2029→810 行，`memory.py` 840→372 行，拆出 `graph_*` / `notion_*` / `chat_notes_*` / `zotero_*` + 独立 `engine/graph/store.py` 与 `engine/notion/store.py`；475 项仓储与服务测试全绿）。
   - [ ] 批次 6：移除 `SettingsStore → bridge → Config` 双层字典桥（3B）。
   - [ ] 批次 7：前端定向拆分（`ChatPanel.tsx`、`styles/tokens.css`）。
   - [ ] 批次 8：文档收口 + `TODO.md` 归档 + 架构 DAG 守卫测试 + 全量验收。
