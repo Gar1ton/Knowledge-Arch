@@ -5,13 +5,13 @@
 """
 from __future__ import annotations
 
-from engine.domain.footnotes import FootnoteBlock, FootnoteLinkStatus
-from engine.managers.artifact_cleaning import clean_page_structure
-from engine.managers.footnote_linking import (
+from engine.documents.artifact_cleaning import clean_page_structure
+from engine.documents.footnote_linking import (
     extract_footnote_candidates,
     link_footnotes,
     separate_footnotes,
 )
+from engine.domain.footnotes import FootnoteBlock, FootnoteLinkStatus
 
 
 def test_single_footnote_extracted_and_linked() -> None:

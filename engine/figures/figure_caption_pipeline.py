@@ -18,9 +18,9 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Protocol
 
+from engine.documents.figure_detection import render_figure_image
 from engine.domain.figures import FIGURE_DONE, FIGURE_FAILED, DocumentFigure
 from engine.domain.llm_generation import STATUS_LENGTH, STATUS_OK
-from engine.managers.figure_detection import render_figure_image
 
 if TYPE_CHECKING:
     from engine.domain.llm_generation import GenerationResult

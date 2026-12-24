@@ -17,7 +17,7 @@ from settings_helpers import legacy_settings
 from engine.api import KnowledgeRepositoryApi
 from engine.app_initializer import AppInitializer
 from engine.domain.models import DocumentChunk
-from engine.repository.vector_store.milvus_lite import MilvusLiteVectorStore
+from engine.search.vector_store.milvus_lite import MilvusLiteVectorStore
 from engine.storage.memory import InMemorySourceDocumentStore
 
 _REAL_MILVUS = all(importlib.util.find_spec(name) is not None
@@ -199,9 +199,9 @@ async def test_initializer_closes_store_after_generic_validation_failure(tmp_pat
     with (
         patch("engine.app_initializer.milvus_runtime_status", return_value={"ready": True}),
         patch("engine.app_initializer._module_available", return_value=True),
-        patch("engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+        patch("engine.search.embedding.factory.EmbeddingProviderFactory.create_provider",
               return_value=provider),
-        patch("engine.repository.vector_store.milvus_lite.MilvusLiteVectorStore",
+        patch("engine.search.vector_store.milvus_lite.MilvusLiteVectorStore",
               return_value=client),
     ):
         initializer = AppInitializer(legacy_settings({
@@ -274,7 +274,7 @@ async def test_real_initializer_reload_and_reinstallation_keep_vectors(tmp_path:
     vector = [1.0, 0.0, 0.0, 0.0]
     with (
         patch("engine.app_initializer._module_available", return_value=True),
-        patch("engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+        patch("engine.search.embedding.factory.EmbeddingProviderFactory.create_provider",
               return_value=provider),
     ):
         try:
@@ -341,7 +341,7 @@ async def test_real_store_close_allows_other_process_to_read_existing_vectors(
     script = """
 import asyncio
 import sys
-from engine.repository.vector_store.milvus_lite import MilvusLiteVectorStore
+from engine.search.vector_store.milvus_lite import MilvusLiteVectorStore
 
 async def main():
     store = MilvusLiteVectorStore(sys.argv[1], dim=4)

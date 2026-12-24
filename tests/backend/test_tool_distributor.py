@@ -7,8 +7,6 @@ from typing import Any
 
 import pytest
 
-from engine.adapters.tools.base import Tool, ToolEnv
-from engine.adapters.tools.registry import ToolBox
 from engine.domain.llm_generation import GenerationResult
 from engine.domain.tool_calls import (
     Block,
@@ -19,13 +17,15 @@ from engine.domain.tool_calls import (
     UserTurn,
 )
 from engine.llm.base import ERROR_NO_TOOLS, ProviderError
-from engine.managers.tool_distributor import (
+from engine.papers.external_prompts import FINAL_ROUND_NOTE
+from engine.papers.tool_distributor import (
     REASON_NO_TOOLS,
     REASON_UNSUPPORTED,
     ExternalUnavailable,
     ToolDistributor,
 )
-from engine.pipelines.external_prompts import FINAL_ROUND_NOTE
+from engine.papers.tools.base import Tool, ToolEnv
+from engine.papers.tools.registry import ToolBox
 from engine.settings.config import ToolsConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 

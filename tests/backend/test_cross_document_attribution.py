@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import pytest
 
+from engine.answers.answer_synthesis import source_tag, synthesize_answer
+from engine.answers.deep_thinking_prompts import build_sea_prompt, build_verify_prompt
 from engine.domain.deep_thinking import Checklist, ChecklistItem, EvidenceItem
 from engine.domain.llm_generation import GenerationResult
 from engine.domain.models import DocumentChunk, SourceDocument
-from engine.pipelines.answer_synthesis import source_tag, synthesize_answer
-from engine.pipelines.deep_thinking_prompts import build_sea_prompt, build_verify_prompt
-from engine.pipelines.retrieval_orchestrator import RetrievalOrchestrator
+from engine.search.retrieval_orchestrator import RetrievalOrchestrator
 from engine.settings.config import Config
 from engine.storage.memory import InMemorySourceDocumentStore
 

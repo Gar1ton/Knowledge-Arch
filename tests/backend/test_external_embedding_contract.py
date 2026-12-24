@@ -10,10 +10,10 @@ from pathlib import Path
 import pytest
 
 from engine.api import KnowledgeRepositoryApi
-from engine.repository.embedding import external
-from engine.repository.embedding.base import EmbeddingProvider
-from engine.repository.embedding.cached import CachedEmbeddingProvider
-from engine.repository.embedding.external import ExternalEmbeddingProvider
+from engine.search.embedding import external
+from engine.search.embedding.base import EmbeddingProvider
+from engine.search.embedding.cached import CachedEmbeddingProvider
+from engine.search.embedding.external import ExternalEmbeddingProvider
 
 
 def response(vectors, indices=None):

@@ -4,15 +4,15 @@ from __future__ import annotations
 import pytest
 
 from engine.common.token_budget import ConservativeCharTokenizer, TokenBudgetConfig
-from engine.managers.chunk_boundaries import sentence_boundaries
-from engine.managers.chunk_token_limits import limit_chunk_spans
-from engine.managers.chunking import ChunkSpan, build_structural_chunk_spans, parse_markdown_blocks
-from engine.managers.markdown_extractor import (
+from engine.documents.chunk_boundaries import sentence_boundaries
+from engine.documents.chunk_token_limits import limit_chunk_spans
+from engine.documents.chunking import ChunkSpan, build_structural_chunk_spans, parse_markdown_blocks
+from engine.documents.markdown_extractor import (
     _detect_repeated_marginal_headers,
     _remove_marginal_noise,
     join_cleaned_markdown_pages,
 )
-from engine.managers.structural_protection import repair_wrapped_text_preserving_blocks
+from engine.documents.structural_protection import repair_wrapped_text_preserving_blocks
 
 
 def test_single_publication_footer_removed_without_deleting_citations():

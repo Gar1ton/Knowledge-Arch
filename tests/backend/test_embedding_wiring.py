@@ -13,11 +13,11 @@ from engine.api import KnowledgeRepositoryApi
 from engine.app_initializer import AppInitializer
 from engine.capabilities.pipeline import detect_pipeline
 from engine.domain.models import DocumentChunk, SourceDocument
-from engine.index_compatibility import IndexCompatibilityStore, embedding_fingerprint
-from engine.repository.embedding.cached import CachedEmbeddingProvider
-from engine.repository.embedding.external import ExternalEmbeddingProvider
-from engine.repository.embedding.factory import EmbeddingProviderFactory
-from engine.repository.embedding.local import LocalEmbeddingProvider
+from engine.search.embedding.cached import CachedEmbeddingProvider
+from engine.search.embedding.external import ExternalEmbeddingProvider
+from engine.search.embedding.factory import EmbeddingProviderFactory
+from engine.search.embedding.local import LocalEmbeddingProvider
+from engine.search.index_compatibility import IndexCompatibilityStore, embedding_fingerprint
 from engine.settings.config import Config, EmbeddingConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 from tests.backend.test_embedding import MockEmbeddingProvider
@@ -116,7 +116,7 @@ def test_factory_builds_cached_local_and_external_providers(tmp_path: Path) -> N
 
 
 async def _api_with_compatible_index(tmp_path: Path, raw: dict[str, Any]) -> tuple[Any, ...]:
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
 
     store = InMemorySourceDocumentStore()
     await store.add_document(
@@ -191,7 +191,7 @@ def milvus_stub():
     _Milvus.dims = []
     _Milvus.created_collection = True
     with (
-        patch("engine.repository.vector_store.milvus_lite.MilvusLiteVectorStore", _Milvus),
+        patch("engine.search.vector_store.milvus_lite.MilvusLiteVectorStore", _Milvus),
         patch("engine.app_initializer._module_available", return_value=True),
     ):
         yield _Milvus
@@ -206,7 +206,7 @@ async def test_startup_probes_dimension_and_builds_fingerprint(
 
     raw = {"vector_db": {"backend": "milvus"}, "graph": {"enabled": False}}
     with patch(
-        "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+        "engine.search.embedding.factory.EmbeddingProviderFactory.create_provider",
         return_value=Provider(),
     ):
         initializer = AppInitializer(legacy_settings(raw), tmp_path)
@@ -240,7 +240,7 @@ async def test_legacy_embedding_source_flags_existing_index_for_rebuild(
         "embedding": {"provider": "astr"},
     }
     with patch(
-        "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+        "engine.search.embedding.factory.EmbeddingProviderFactory.create_provider",
         return_value=Provider(),
     ):
         initializer = AppInitializer(legacy_settings(raw), tmp_path)

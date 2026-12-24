@@ -13,7 +13,7 @@ from engine.domain.models import (
     PageChunk,
     SourceDocument,
 )
-from engine.pipelines.retrieval_orchestrator import RetrievalOrchestrator
+from engine.search.retrieval_orchestrator import RetrievalOrchestrator
 from engine.settings.config import Config
 from engine.storage.migration_runner import run_migrations
 from engine.storage.search_index import backfill_search_index

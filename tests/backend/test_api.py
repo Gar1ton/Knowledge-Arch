@@ -596,8 +596,8 @@ async def test_default_ask_never_calls_lightrag() -> None:
 async def test_graph_mixed_uses_context_and_one_outer_llm_call(
     tmp_path: Path, requested_mode: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.pipelines.retrieval_orchestrator import RetrievalOutcome
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.retrieval_orchestrator import RetrievalOutcome
 
     class Registry:
         def has_workspace(self, collection: str) -> bool:
@@ -672,7 +672,7 @@ async def test_graph_mixed_requires_ready_lightrag() -> None:
 
 async def test_lightrag_build_resets_incompatible_workspace(tmp_path: Path) -> None:
     from engine.graph.lightrag_core import BuildJob
-    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
 
     calls: list[str] = []
 
@@ -715,7 +715,7 @@ async def test_lightrag_build_resets_incompatible_workspace(tmp_path: Path) -> N
 
 
 async def test_graph_stats_skip_pending_lightrag_workspace(tmp_path: Path) -> None:
-    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
 
     class Registry:
         exports = 0
@@ -755,7 +755,7 @@ async def test_lightrag_build_only_indexes_pending_docs_when_workspace_is_compat
     tmp_path: Path,
 ) -> None:
     from engine.graph.lightrag_core import BuildJob
-    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
 
     inserted: list[str] = []
 
@@ -799,8 +799,8 @@ async def test_lightrag_build_only_indexes_pending_docs_when_workspace_is_compat
 
 
 async def test_graph_mixed_can_answer_with_only_lightrag_context(tmp_path: Path) -> None:
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.pipelines.retrieval_orchestrator import RetrievalOutcome
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.retrieval_orchestrator import RetrievalOutcome
 
     class Registry:
         def has_workspace(self, collection: str) -> bool:
@@ -851,8 +851,8 @@ async def test_graph_mixed_can_answer_with_only_lightrag_context(tmp_path: Path)
 async def test_embedding_change_marks_docs_pending_and_rebuilds_incompatible_milvus(
     tmp_path: Path,
 ) -> None:
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
@@ -900,7 +900,7 @@ async def test_embedding_change_marks_docs_pending_and_rebuilds_incompatible_mil
 async def test_rerank_config_update_hot_swaps_deep_thinking(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from engine.repository.reranker.noop import NoopReranker
+    from engine.search.reranker.noop import NoopReranker
     from engine.settings.config import Config
 
     class HotSwapProbe:
@@ -917,7 +917,7 @@ async def test_rerank_config_update_hot_swaps_deep_thinking(
             return self.calls[-1].status
 
     monkeypatch.setattr(
-        "engine.repository.reranker._has_sentence_transformers", lambda: False
+        "engine.search.reranker._has_sentence_transformers", lambda: False
     )
     probe = HotSwapProbe()
     api = KnowledgeRepositoryApi(
@@ -960,8 +960,8 @@ async def test_vector_db_sync_and_rebuild(tmp_path: Path) -> None:
     """测试在 milvus 模式下
     rebuild_vector_store、delete_document 和 delete_collection 的联动一致性。
     """
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
@@ -1020,8 +1020,8 @@ async def test_vector_db_sync_and_rebuild(tmp_path: Path) -> None:
 
 
 async def test_capabilities_reports_milvus_rebuild_required(tmp_path: Path) -> None:
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
@@ -1053,8 +1053,8 @@ async def test_capabilities_reports_milvus_rebuild_required(tmp_path: Path) -> N
 
 
 async def test_capabilities_uses_aggregate_chunk_count(tmp_path: Path) -> None:
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
@@ -1085,7 +1085,7 @@ async def test_capabilities_uses_aggregate_chunk_count(tmp_path: Path) -> None:
 
 
 async def test_zotero_active_keeps_success_briefly() -> None:
-    from engine.zotero_sync_job import ZOTERO_SYNC_SUCCESS, ZoteroSyncJob
+    from engine.zotero.zotero_sync_job import ZOTERO_SYNC_SUCCESS, ZoteroSyncJob
 
     api = await _make_api()
     job = ZoteroSyncJob()
@@ -1103,8 +1103,8 @@ async def test_zotero_active_keeps_success_briefly() -> None:
 
 
 async def test_rebuild_index_pending_retries_transient_embedding_failure(tmp_path: Path) -> None:
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from engine.settings.config import Config
 
     class FlakyEmbedding:
@@ -1149,7 +1149,7 @@ async def test_rebuild_index_pending_retries_transient_embedding_failure(tmp_pat
 # ── Milvus 后台重建进度条 ────────────────────────────────────────────
 
 def test_milvus_build_job_progress_counts_cleaning_and_indexing() -> None:
-    from engine.milvus_build import MilvusBuildJob
+    from engine.search.milvus_build import MilvusBuildJob
 
     job = MilvusBuildJob(
         total_docs=2,
@@ -1168,8 +1168,8 @@ def test_milvus_build_job_progress_counts_cleaning_and_indexing() -> None:
 
 
 async def test_start_milvus_rebuild_progresses_to_success(tmp_path: Path) -> None:
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
@@ -1207,8 +1207,8 @@ async def test_start_milvus_rebuild_progresses_to_success(tmp_path: Path) -> Non
 async def test_start_milvus_rebuild_cleans_legacy_chunks_before_indexing(
     tmp_path: Path,
 ) -> None:
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
@@ -1286,9 +1286,9 @@ async def test_start_milvus_rebuild_cleans_legacy_chunks_before_indexing(
 
 
 async def test_start_milvus_rebuild_is_single_flight(tmp_path: Path) -> None:
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.milvus_build import MilvusBuildJob
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.milvus_build import MilvusBuildJob
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
@@ -1382,8 +1382,8 @@ async def test_enabling_auto_rebuild_wakes_the_scheduler(tmp_path: Path) -> None
 
 async def test_run_milvus_rebuild_to_completion_reuses_running_job(tmp_path: Path) -> None:
     """自动重建借单飞语义搭上手动重建的同一个 job，不并发起第二次。"""
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
@@ -1417,8 +1417,8 @@ async def test_run_milvus_rebuild_to_completion_returns_terminal_snapshot(
     tmp_path: Path,
 ) -> None:
     """调度器靠这个终态快照判成败，因此它必须是**跑完之后**的快照。"""
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
@@ -1445,9 +1445,9 @@ async def test_run_milvus_rebuild_to_completion_returns_terminal_snapshot(
 
 
 async def test_capabilities_degraded_while_milvus_building(tmp_path: Path) -> None:
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.milvus_build import MilvusBuildJob
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.milvus_build import MilvusBuildJob
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
@@ -1487,8 +1487,8 @@ async def test_start_milvus_rebuild_partial_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import engine.api as api_module
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from engine.settings.config import Config
 
     monkeypatch.setattr(api_module, "MILVUS_INDEX_RETRY_DELAYS", (0.0, 0.0))
@@ -1532,8 +1532,8 @@ async def test_start_milvus_rebuild_partial_failure(
 async def test_start_milvus_rebuild_cleaning_failure_skips_index(
     tmp_path: Path,
 ) -> None:
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
@@ -1591,7 +1591,7 @@ async def test_start_milvus_rebuild_cleaning_failure_skips_index(
 # ── LightRAG API 层覆盖补充 ──────────────────────────────────────────
 
 async def test_lightrag_readiness_fully_ready(tmp_path: Path) -> None:
-    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
 
     class Registry:
         def has_workspace(self, collection: str) -> bool:
@@ -1616,7 +1616,7 @@ async def test_lightrag_readiness_fully_ready(tmp_path: Path) -> None:
 
 
 async def test_lightrag_readiness_partially_indexed(tmp_path: Path) -> None:
-    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
 
     class Registry:
         def has_workspace(self, collection: str) -> bool:
@@ -1838,7 +1838,7 @@ class _HangingDeepThinking:
 
 
 async def _hanging_ask_api(orchestrator: _HangingDeepThinking):
-    from engine.ask_progress import ProgressStore
+    from engine.answers.ask_progress import ProgressStore
 
     store = InMemorySourceDocumentStore()
     await store.add_document(_doc("d1", "papers"))
@@ -2477,8 +2477,8 @@ async def test_restart_service_schedules_reload() -> None:
 
 
 async def test_capabilities_excludes_detached_documents_from_vector_stats(tmp_path: Path) -> None:
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
@@ -3064,8 +3064,8 @@ async def test_ask_fulltext_scope_is_the_document(tmp_path: Path) -> None:
 
 async def test_ask_fulltext_over_threshold_requires_confirmation(tmp_path: Path) -> None:
     """超阈值时抛确认门，且**未调用 LLM、未写入任何 chat_history**。"""
+    from engine.answers.retrieval_modes import FULLTEXT_CONFIRM_THRESHOLD_CHARS
     from engine.api import FullTextConfirmationRequiredError
-    from engine.retrieval_modes import FULLTEXT_CONFIRM_THRESHOLD_CHARS
 
     llm = _RecordingFullTextLLM()
     body = "x" * (FULLTEXT_CONFIRM_THRESHOLD_CHARS + 1)
@@ -3085,7 +3085,7 @@ async def test_ask_fulltext_over_threshold_requires_confirmation(tmp_path: Path)
 
 async def test_ask_fulltext_confirmed_sends_whole_document_to_llm(tmp_path: Path) -> None:
     """确认后整篇送入：prompt 必须含文档**末尾**哨兵串，证明没有被截断。"""
-    from engine.retrieval_modes import FULLTEXT_CONFIRM_THRESHOLD_CHARS
+    from engine.answers.retrieval_modes import FULLTEXT_CONFIRM_THRESHOLD_CHARS
 
     llm = _RecordingFullTextLLM()
     body = "x" * (FULLTEXT_CONFIRM_THRESHOLD_CHARS + 5000)
@@ -3188,8 +3188,8 @@ async def test_document_markdown_page_zero_max_chars_reads_to_end(tmp_path: Path
 
 async def test_document_markdown_page_gate_and_confirmed_bypass(tmp_path: Path) -> None:
     """门禁按**本次返回量**判定：小分页零摩擦，整篇读需确认。"""
+    from engine.answers.retrieval_modes import FULLTEXT_CONFIRM_THRESHOLD_CHARS
     from engine.api import FullTextConfirmationRequiredError
-    from engine.retrieval_modes import FULLTEXT_CONFIRM_THRESHOLD_CHARS
 
     api = await _make_fulltext_api(tmp_path, "w" * (FULLTEXT_CONFIRM_THRESHOLD_CHARS + 100))
 
@@ -3251,7 +3251,7 @@ async def test_reprocess_documents_with_stale_cleaning() -> None:
     """一次性重新清洗脚本：按 chunk_kind 标记跳过已是新版本的文档，跳过非 PDF
     文档（无需重新提取），重新提取成功后立刻重新索引，失败单独记录不影响其它文档。
     """
-    from engine.managers.artifact_provenance import PROCESSING_VERSION
+    from engine.documents.artifact_provenance import PROCESSING_VERSION
 
     store = InMemorySourceDocumentStore()
     await store.add_document(_doc("d1_old", "c"))  # 旧版 chunk，无 chunk_kind
@@ -3335,7 +3335,7 @@ async def test_reprocess_documents_with_stale_cleaning_requires_ingest_manager()
 async def test_mark_stale_processing_documents_needs_reindex_is_one_shot() -> None:
     """升级后首次扫描：旧 processing_version 文档进 needs_reindex 队列并唤醒调度器；
     当前版本不动；第二次扫描为 0（一次性语义）。"""
-    from engine.managers.artifact_provenance import PROCESSING_VERSION
+    from engine.documents.artifact_provenance import PROCESSING_VERSION
 
     store = InMemorySourceDocumentStore()
     legacy_no_version = _doc("legacy-no-version")
@@ -3372,8 +3372,8 @@ async def test_zotero_pull_marks_stale_documents_after_sync() -> None:
     """增量同步整篇跳过未变更文档，因此拉取结束必须补一次旧数据扫描并唤醒调度器。"""
     from datetime import datetime, timezone
 
+    from engine.zotero.zotero_sync_job import ZOTERO_SYNC_SUCCESS, ZoteroSyncJob
     from engine.zotero.zotero_sync_pipeline import ZoteroSyncResult
-    from engine.zotero_sync_job import ZOTERO_SYNC_SUCCESS, ZoteroSyncJob
 
     store = InMemorySourceDocumentStore()
     await store.add_document(_doc("legacy"))  # 无 processing_version = 旧分块逻辑处理过
@@ -3416,8 +3416,8 @@ async def test_zotero_strict_pull_with_new_documents_does_not_rebuild_milvus() -
     """strict 同步拉到新文献后不再清空并全量重灌 Milvus（新文献已在同步中逐篇索引）。"""
     from datetime import datetime, timezone
 
+    from engine.zotero.zotero_sync_job import ZOTERO_SYNC_SUCCESS, ZoteroSyncJob
     from engine.zotero.zotero_sync_pipeline import ZoteroSyncResult
-    from engine.zotero_sync_job import ZOTERO_SYNC_SUCCESS, ZoteroSyncJob
 
     api = KnowledgeRepositoryApi(source_store=InMemorySourceDocumentStore(), sync_targets={})
 
@@ -3452,7 +3452,7 @@ async def test_zotero_strict_pull_with_new_documents_does_not_rebuild_milvus() -
 
 async def test_zotero_remove_index_failure_marks_milvus_incompatible(tmp_path: Path) -> None:
     """strict 删除时 Milvus 删不掉：文档随后会从 SQLite 删除，只能靠全量重建清掉残留向量。"""
-    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
 
     store = InMemorySourceDocumentStore()
     await store.add_document(_doc("gone"))
@@ -3532,7 +3532,7 @@ def test_capabilities_marks_zotero_server_mode_without_key_not_ready() -> None:
 
 def test_milvus_build_progress_does_not_drop_when_indexing_starts() -> None:
     """清洗段做完不应显示 100%、进入索引段后再掉回一半（回归）。"""
-    from engine.milvus_build import MILVUS_BUILD_STAGE_INDEXING, MilvusBuildJob
+    from engine.search.milvus_build import MILVUS_BUILD_STAGE_INDEXING, MilvusBuildJob
 
     job = MilvusBuildJob(total_docs=4, total_clean_docs=4, processed_clean_docs=4)
     cleaned = job.to_dict()["progress_percent"]
@@ -3545,7 +3545,7 @@ def test_milvus_build_progress_does_not_drop_when_indexing_starts() -> None:
 
 
 def test_ingest_job_reports_step_x_of_y() -> None:
-    from engine.ingest_job import INGEST_STAGE_INDEXING, IngestJob
+    from engine.documents.ingest_job import INGEST_STAGE_INDEXING, IngestJob
 
     job = IngestJob(title="a.pdf")
     assert (job.to_dict()["step"], job.to_dict()["step_total"]) == (1, 2)

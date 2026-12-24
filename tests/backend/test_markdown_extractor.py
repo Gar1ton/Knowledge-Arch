@@ -14,7 +14,7 @@ from pathlib import Path
 import fitz  # PyMuPDF（仅用于动态生成测试 PDF）
 import pytest
 
-from engine.managers.markdown_extractor import extract_pdf_markdown
+from engine.documents.markdown_extractor import extract_pdf_markdown
 
 _pdf_extract_available = importlib.util.find_spec("pymupdf") is not None
 pytestmark = pytest.mark.skipif(
@@ -95,7 +95,7 @@ def test_extract_pdf_markdown_removes_jstor_access_stamp_and_repairs_seam(
 
 
 def test_marginal_numeric_noise_does_not_delete_formula_or_code():
-    from engine.managers.markdown_extractor import _remove_marginal_noise
+    from engine.documents.markdown_extractor import _remove_marginal_noise
 
     text = "Prose.\n\n$$\n123\n$$\n\n```\n456\n```\n7"
     cleaned = _remove_marginal_noise(text, set())

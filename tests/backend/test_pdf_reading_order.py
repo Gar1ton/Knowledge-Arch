@@ -9,7 +9,7 @@ from pathlib import Path
 
 import fitz
 
-from engine.managers.markdown_extractor import extract_pdf_markdown
+from engine.documents.markdown_extractor import extract_pdf_markdown
 
 LEFT = [
     "The archive opened its doors to visitors in the",

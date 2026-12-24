@@ -11,8 +11,8 @@ import asyncio
 
 import pytest
 
-from engine.auto_reindex import AutoReindexScheduler
-from engine.milvus_build import (
+from engine.search.auto_reindex import AutoReindexScheduler
+from engine.search.milvus_build import (
     MILVUS_BUILD_ERROR,
     MILVUS_BUILD_PARTIAL,
     MILVUS_BUILD_SUCCESS,

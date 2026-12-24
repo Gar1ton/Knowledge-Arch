@@ -8,11 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from engine.domain.deep_thinking import Checklist, ChecklistItem, EvidenceItem
-from engine.domain.models import DocumentChunk
-from engine.pipelines.deep_thinking_evidence import select_final_evidence
-from engine.pipelines.deep_thinking_orchestrator import DeepThinkingOrchestrator
-from engine.pipelines.deep_thinking_prompts import (
+from engine.answers.deep_thinking_orchestrator import DeepThinkingOrchestrator
+from engine.answers.deep_thinking_prompts import (
     build_plan_prompt,
     build_sea_prompt,
     build_verify_prompt,
@@ -20,8 +17,11 @@ from engine.pipelines.deep_thinking_prompts import (
     parse_sea,
     parse_verify,
 )
-from engine.pipelines.retrieval_orchestrator import ChunkSignal, RetrievalOutcome
-from engine.repository.reranker.noop import NoopReranker
+from engine.domain.deep_thinking import Checklist, ChecklistItem, EvidenceItem
+from engine.domain.models import DocumentChunk
+from engine.search.deep_thinking_evidence import select_final_evidence
+from engine.search.reranker.noop import NoopReranker
+from engine.search.retrieval_orchestrator import ChunkSignal, RetrievalOutcome
 from engine.settings.config import DeepThinkingConfig
 
 # ── 脚本化 JSON 响应 ────────────────────────────────────────
@@ -843,14 +843,14 @@ async def test_sufficient_round_with_new_discovery_converges():
 
 
 def test_reranker_is_passthrough_flags():
-    from engine.repository.reranker.bge_local import CrossEncoderReranker
+    from engine.search.reranker.bge_local import CrossEncoderReranker
 
     assert NoopReranker().is_passthrough is True
     assert CrossEncoderReranker(model="x").is_passthrough is False
 
 
 def test_verify_prompt_respects_clip_param():
-    from engine.pipelines.deep_thinking_prompts import build_verify_prompt
+    from engine.answers.deep_thinking_prompts import build_verify_prompt
 
     chunk = DocumentChunk("c1", "d", 0, "X" * 100, "h")
     short = build_verify_prompt("q", "a", [chunk], 10, lang="en")
@@ -861,7 +861,7 @@ def test_verify_prompt_respects_clip_param():
 
 @pytest.mark.asyncio
 async def test_synthesize_answer_deep_style_selects_deep_system():
-    from engine.pipelines.answer_synthesis import synthesize_answer
+    from engine.answers.answer_synthesis import synthesize_answer
 
     llm = ScriptedLLM(["===ANALYSIS===\ncheck 1+1=2\n===ANSWER===\nDeep final [1]."])
     res = await synthesize_answer(llm, "q", [_chunk("c1")], "en", style="deep")
@@ -898,7 +898,7 @@ async def test_synthesize_answer_deep_style_selects_deep_system():
 
 def test_deep_system_checks_premises_before_hedged_inference():
     """P32/P44：先核对前提（矛盾指出、关键环节缺失直说）；前提成立时允许跨来源串联与计算。"""
-    from engine.pipelines.answer_synthesis import _SYNTH_SYSTEM_DEEP
+    from engine.answers.answer_synthesis import _SYNTH_SYSTEM_DEEP
 
     en, zh = _SYNTH_SYSTEM_DEEP["en"], _SYNTH_SYSTEM_DEEP["zh"]
     assert en.index("check the question's premises") < en.index("do NOT refuse merely because")
@@ -913,7 +913,7 @@ def test_deep_warning_prefix_distinguishes_incomplete_and_unverified():
     """P45：未通过校验（missing）/ 证据不全（仅 notes）/ 尚未完成校验（两者皆空）三态文案分离。"""
     from types import SimpleNamespace
 
-    from engine.pipelines.answer_flow import deep_warning_prefix
+    from engine.answers.answer_flow import deep_warning_prefix
 
     hard = deep_warning_prefix(
         SimpleNamespace(degraded=False, verified=False, verify_missing=["缺 A"], verify_notes=[]),
@@ -1017,7 +1017,7 @@ async def test_document_labels_cached_across_rounds():
 @pytest.mark.asyncio
 async def test_rank_candidates_parallel_pools_match_serial_ordering():
     """并行分池 rerank 的混合排序与按池串行时一致（max 聚合与执行顺序无关）。"""
-    from engine.pipelines.deep_thinking_evidence import rank_candidates
+    from engine.search.deep_thinking_evidence import rank_candidates
 
     class EchoReranker:
         """按 chunk 文本内嵌分数打分的确定性 reranker。"""
@@ -1025,7 +1025,7 @@ async def test_rank_candidates_parallel_pools_match_serial_ordering():
         is_passthrough = False
 
         async def rerank(self, query, candidates, top_n=None):
-            from engine.repository.reranker.base import ScoredChunk
+            from engine.search.reranker.base import ScoredChunk
 
             scored = [
                 ScoredChunk(chunk=c, score=float(c.text.rsplit("=", 1)[-1]))

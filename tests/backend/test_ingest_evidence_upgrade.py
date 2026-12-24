@@ -6,22 +6,22 @@ import pytest
 
 from engine.api import KnowledgeRepositoryApi
 from engine.common.token_budget import default_tokenizer
-from engine.domain.footnotes import FootnoteBlock, FootnoteLinkStatus
-from engine.domain.models import DocumentChunk, SourceDocument
-from engine.llm.adapter import LLMAdapter
-from engine.llm.usage_ledger import current_usage, usage_request
-from engine.managers.artifact_provenance import (
+from engine.documents.artifact_provenance import (
     PROCESSING_VERSION,
     fulltext_with_notes,
     save_provenance,
 )
-from engine.managers.chunking import build_structural_chunk_spans
-from engine.managers.ingest_manager import IngestManager
-from engine.managers.markdown_extractor import MarkdownArtifact, PageSpan
-from engine.pipelines.evidence_selection import AspectCandidates, EvidenceCandidate, select_evidence
-from engine.pipelines.evidence_session import EvidenceSession
-from engine.pipelines.evidence_views import evidence_text
-from engine.repository.vector_store.memory import InMemoryVectorStore
+from engine.documents.chunking import build_structural_chunk_spans
+from engine.documents.ingest_manager import IngestManager
+from engine.documents.markdown_extractor import MarkdownArtifact, PageSpan
+from engine.domain.footnotes import FootnoteBlock, FootnoteLinkStatus
+from engine.domain.models import DocumentChunk, SourceDocument
+from engine.llm.adapter import LLMAdapter
+from engine.llm.usage_ledger import current_usage, usage_request
+from engine.search.evidence_selection import AspectCandidates, EvidenceCandidate, select_evidence
+from engine.search.evidence_session import EvidenceSession
+from engine.search.evidence_views import evidence_text
+from engine.search.vector_store.memory import InMemoryVectorStore
 from engine.settings.config import SourceStoreConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 
@@ -88,8 +88,8 @@ async def test_unknown_revision_does_not_join_replaced_document():
 
 
 async def test_read_actions_are_scoped_deduplicated_and_can_read_before():
-    from engine.pipelines.evidence_actions import parse_actions
-    from engine.pipelines.retrieval_orchestrator import RetrievalOutcome
+    from engine.search.evidence_actions import parse_actions
+    from engine.search.retrieval_orchestrator import RetrievalOutcome
 
     a, b = body(text="Previous sentence."), body("b", 1, "Current sentence.")
     store = InMemorySourceDocumentStore()

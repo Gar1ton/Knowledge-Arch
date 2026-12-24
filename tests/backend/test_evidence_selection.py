@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-from engine.pipelines.evidence_selection import (
+from engine.search.evidence_selection import (
     AspectCandidates,
     EvidenceCandidate,
     select_evidence,

@@ -155,10 +155,10 @@ async def test_initializer_passes_probed_dimension_to_milvus_and_lightrag(
     }
     with (
         patch(
-            "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+            "engine.search.embedding.factory.EmbeddingProviderFactory.create_provider",
             return_value=Provider(),
         ),
-        patch("engine.repository.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
+        patch("engine.search.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
         patch("engine.graph.lightrag_core.LightRAGCoreRegistry", Registry),
         patch("engine.app_initializer._module_available", return_value=True),
     ):
@@ -217,7 +217,7 @@ async def test_initializer_probe_failure_disables_embedding_indexes(
     }
     with (
         patch(
-            "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+            "engine.search.embedding.factory.EmbeddingProviderFactory.create_provider",
             return_value=Provider(),
         ),
         patch("engine.app_initializer._module_available", return_value=True),
@@ -257,7 +257,7 @@ async def test_initializer_probe_timeout_keeps_startup_moving(
     }
     with (
         patch(
-            "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+            "engine.search.embedding.factory.EmbeddingProviderFactory.create_provider",
             return_value=HangingProvider(),
         ),
         patch("engine.app_initializer._module_available", return_value=True),
@@ -298,7 +298,7 @@ async def test_fresh_install_uploads_and_lexically_retrieves_when_embedding_prob
 
     with (
         patch(
-            "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+            "engine.search.embedding.factory.EmbeddingProviderFactory.create_provider",
             return_value=Provider(),
         ),
         patch("engine.app_initializer._module_available", return_value=True),
@@ -338,7 +338,7 @@ async def test_fresh_install_uploads_and_lexically_retrieves_when_embedding_prob
 async def test_initializer_keeps_mismatched_milvus_available_for_manual_rebuild(
     temp_dir: Path, raw_config: dict[str, Any]
 ) -> None:
-    from engine.repository.vector_store.milvus_lite import MilvusSchemaMismatchError
+    from engine.search.vector_store.milvus_lite import MilvusSchemaMismatchError
 
     class Provider:
         async def embed_query(self, text: str) -> list[float]:
@@ -361,10 +361,10 @@ async def test_initializer_keeps_mismatched_milvus_available_for_manual_rebuild(
     }
     with (
         patch(
-            "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+            "engine.search.embedding.factory.EmbeddingProviderFactory.create_provider",
             return_value=Provider(),
         ),
-        patch("engine.repository.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
+        patch("engine.search.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
         patch("engine.app_initializer._module_available", return_value=True),
     ):
         initializer = AppInitializer(legacy_settings(config), temp_dir)
@@ -406,10 +406,10 @@ async def test_initializer_records_milvus_init_error_for_generic_failure(
     }
     with (
         patch(
-            "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+            "engine.search.embedding.factory.EmbeddingProviderFactory.create_provider",
             return_value=Provider(),
         ),
-        patch("engine.repository.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
+        patch("engine.search.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
         patch("engine.app_initializer._module_available", return_value=True),
     ):
         initializer = AppInitializer(legacy_settings(config), temp_dir)
@@ -466,10 +466,10 @@ async def test_initializer_marks_recreated_empty_milvus_incompatible_when_docs_e
     }
     with (
         patch(
-            "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+            "engine.search.embedding.factory.EmbeddingProviderFactory.create_provider",
             return_value=Provider(),
         ),
-        patch("engine.repository.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
+        patch("engine.search.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
         patch("engine.app_initializer._module_available", return_value=True),
     ):
         initializer = AppInitializer(legacy_settings(config), temp_dir)

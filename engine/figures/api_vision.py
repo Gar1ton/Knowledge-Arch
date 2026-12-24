@@ -14,6 +14,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
+from engine.documents.ingest_manager import META_SCANNED_PAGES
 from engine.domain.figures import (
     FIGURE_DONE,
     FIGURE_FAILED,
@@ -21,6 +22,14 @@ from engine.domain.figures import (
     DocumentFigure,
 )
 from engine.domain.models import DocumentLifecycle
+from engine.figures.vision_job import (
+    VISION_CANCELLED,
+    VISION_ERROR,
+    VISION_PARTIAL,
+    VISION_RUNNING,
+    VISION_SUCCESS,
+    VisionBuildJob,
+)
 from engine.llm.base import (
     ERROR_AUTH,
     ERROR_NO_IMAGE_INPUT,
@@ -29,21 +38,12 @@ from engine.llm.base import (
     ROLE_VISION,
     ProviderError,
 )
-from engine.managers.ingest_manager import META_SCANNED_PAGES
-from engine.vision_job import (
-    VISION_CANCELLED,
-    VISION_ERROR,
-    VISION_PARTIAL,
-    VISION_RUNNING,
-    VISION_SUCCESS,
-    VisionBuildJob,
-)
 
 if TYPE_CHECKING:
+    from engine.documents.base import BaseIngestManager
     from engine.domain.models import SourceDocument
     from engine.figures.figure_caption_pipeline import FigureCaptionPipeline
     from engine.llm.router import ModelRouter
-    from engine.managers.base import BaseIngestManager
     from engine.settings.config import Config
     from engine.storage.base import SourceDocumentStore
 

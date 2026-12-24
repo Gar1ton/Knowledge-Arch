@@ -13,8 +13,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from engine.domain.models import DocumentChunk
-from engine.repository.vector_store.milvus_lite import MilvusLiteVectorStore
-from engine.repository.vector_store.milvus_service import MilvusLiteService
+from engine.search.vector_store.milvus_lite import MilvusLiteVectorStore
+from engine.search.vector_store.milvus_service import MilvusLiteService
 
 _REAL_MILVUS = all(importlib.util.find_spec(name) is not None
                    for name in ("pymilvus", "milvus_lite"))

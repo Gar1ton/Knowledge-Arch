@@ -1,9 +1,9 @@
 """llm_json_call 的 token 计账测试：真实用量优先、重试耗尽不丢失已消费的 calls/tokens。"""
 from __future__ import annotations
 
+from engine.answers.deep_thinking_prompts import JsonContractError
 from engine.domain.llm_generation import GenerationResult
 from engine.llm.llm_json import llm_json_call
-from engine.pipelines.deep_thinking_prompts import JsonContractError
 
 
 class _StubLLM:

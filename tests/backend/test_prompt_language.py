@@ -6,16 +6,16 @@ import re
 import pytest
 from static_retriever import StaticRetriever
 
+from engine.answers import answer_synthesis as an
+from engine.answers import deep_thinking_prompts as dp
+from engine.answers import enhanced_recall_prompts as ep
+from engine.answers.conversation_context import build_condense_prompt
 from engine.api import KnowledgeRepositoryApi
 from engine.domain.deep_thinking import Checklist, ChecklistItem, EvidenceItem
 from engine.domain.models import DocumentChunk, SourceDocument
 from engine.domain.prompt_language import prompt_lang, uses_chinese
 from engine.llm.llm_json import JSON_RETRY_SUFFIX
-from engine.pipelines import answer_synthesis as an
-from engine.pipelines import deep_thinking_prompts as dp
-from engine.pipelines import enhanced_recall_prompts as ep
-from engine.pipelines.conversation_context import build_condense_prompt
-from engine.pipelines.evidence_actions import ACTION_GUIDANCE
+from engine.search.evidence_actions import ACTION_GUIDANCE
 from engine.storage.memory import InMemorySourceDocumentStore
 
 CHUNK = DocumentChunk("c1", "d1", 0, "evidence text", "h")

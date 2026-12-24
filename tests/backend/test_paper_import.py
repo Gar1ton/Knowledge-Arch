@@ -7,8 +7,6 @@ from pathlib import Path
 import aiosqlite
 import pytest
 
-from engine.adapters.tools.base import Tool, ToolEnv, ToolError
-from engine.adapters.tools.registry import ToolBox
 from engine.api import KnowledgeRepositoryApi
 from engine.domain.models import Collection, DocumentOrigin, SourceDocument
 from engine.domain.paper_import import (
@@ -22,7 +20,9 @@ from engine.domain.paper_import import (
     pdf_candidates,
 )
 from engine.domain.tool_calls import Block, Capture, Citation, ToolCall, ToolResult, ToolSpec
-from engine.managers.paper_importer import PaperImporter
+from engine.papers.paper_importer import PaperImporter
+from engine.papers.tools.base import Tool, ToolEnv, ToolError
+from engine.papers.tools.registry import ToolBox
 from engine.settings.config import PaperImportConfig, ToolsConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 from engine.storage.migration_runner import run_migrations
@@ -367,7 +367,7 @@ async def test_books_in_zotero_or_imported_earlier_count_as_already_in_the_libra
     await store.save_import(ImportRecord("imp_2", "c_1", 2, {"identifier": "9780199253807"},
                                          "y.pdf", "L1", status=IMPORT_IMPORTED, doc_id="gone"))
 
-    from engine.managers.library_identity import LibraryIdentity
+    from engine.papers.library_identity import LibraryIdentity
 
     identity = LibraryIdentity(store)
     assert await identity.match("0822347768") == "z_web"

@@ -6,11 +6,11 @@ from pathlib import Path
 import fitz
 import pytest
 
-from engine.managers import extraction_pool
-from engine.managers.figure_detection import detect_figures_in_file
-from engine.managers.ingest_manager import SHARD_MIN_PAGES, IngestManager, extract_artifact
-from engine.managers.markdown_extractor import extract_pdf_markdown
-from engine.managers.pdf_dict_extractor import TABLE_CAPTION_RE
+from engine.documents import extraction_pool
+from engine.documents.figure_detection import detect_figures_in_file
+from engine.documents.ingest_manager import SHARD_MIN_PAGES, IngestManager, extract_artifact
+from engine.documents.markdown_extractor import extract_pdf_markdown
+from engine.documents.pdf_dict_extractor import TABLE_CAPTION_RE
 from engine.settings.config import SourceStoreConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 

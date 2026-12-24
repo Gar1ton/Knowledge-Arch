@@ -7,11 +7,11 @@ from typing import Any
 
 from static_retriever import StaticRetriever
 
+from engine.answers.answer_synthesis import with_user_system_prompt
 from engine.api import KnowledgeRepositoryApi
 from engine.domain.deep_thinking import DeepThinkingOutcome
 from engine.domain.llm_generation import GenerationResult
 from engine.domain.models import DocumentChunk, SourceDocument
-from engine.pipelines.answer_synthesis import with_user_system_prompt
 from engine.settings.config import Config
 from engine.storage.memory import InMemorySourceDocumentStore
 

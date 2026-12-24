@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from engine.index_compatibility import embedding_fingerprint
 from engine.llm.base import ProviderProfile, api_key_ref_for
+from engine.search.index_compatibility import embedding_fingerprint
 from engine.settings.base import SettingsValidationError
 from engine.settings.config import Config
 from engine.settings.legacy_keys import apply_translation, translate

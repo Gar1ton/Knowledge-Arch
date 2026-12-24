@@ -20,8 +20,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
 
+from engine.answers.agent_evidence import AGENT_EVIDENCE_MODES
+
 # 问答链路的异常定义在 answer_errors（P34 移出）；这里再导出，web 层与测试照旧从 engine.api 导入。
-from engine.answer_errors import (  # noqa: F401
+from engine.answers.answer_errors import (  # noqa: F401
     AskCancelledError,
     AskTaskTimeoutError,
     FullTextConfirmationRequiredError,
@@ -30,13 +32,28 @@ from engine.answer_errors import (  # noqa: F401
     GraphMixedQueryError,
     LightRAGNotReadyError,
 )
-from engine.api_answer import AnswerPromptMixin, AskApiMixin
-from engine.api_answer_modes import AnswerModesMixin
-from engine.api_external import ExternalApiMixin
-from engine.api_library_io import LibraryIoApiMixin
-from engine.api_runtime_models import RuntimeModelsApiMixin
+from engine.answers.answer_flow import build_scope as _build_scope
+from engine.answers.api_answer import AnswerPromptMixin, AskApiMixin
+from engine.answers.api_answer_modes import AnswerModesMixin
+from engine.answers.conversation_context import (
+    build_condense_prompt,
+    clean_rewrite,
+    recent_turns,
+)
+from engine.answers.retrieval_modes import (
+    FULLTEXT_CONFIRM_THRESHOLD_CHARS,
+    normalize_retrieval_mode,
+)
 from engine.capabilities.api_capabilities import CapabilitiesApiMixin
 from engine.common.processing_lock import ProcessingLock, serialized_processing
+from engine.documents.document_biblio import document_biblio
+from engine.documents.ingest_job import (
+    INGEST_ERROR,
+    INGEST_STAGE_INDEXING,
+    INGEST_STAGE_PARSING,
+    INGEST_SUCCESS,
+    IngestJob,
+)
 from engine.domain.citation_rendering import (
     annotate_sources,
 )
@@ -58,17 +75,20 @@ from engine.domain.models import (
 )
 from engine.domain.prompt_language import prompt_lang
 from engine.figures.api_vision import VisionApiMixin
-from engine.ingest_job import (
-    INGEST_ERROR,
-    INGEST_STAGE_INDEXING,
-    INGEST_STAGE_PARSING,
-    INGEST_SUCCESS,
-    IngestJob,
-)
 from engine.legacy_import.api_legacy_import import LegacyImportApiMixin
+from engine.llm.api_providers import ProvidersApiMixin
 from engine.llm.base import ModelRef
-from engine.managers.document_biblio import document_biblio
-from engine.milvus_build import (
+from engine.notion.notion_sync_job import (
+    NOTION_SYNC_ERROR,
+    NOTION_SYNC_PARTIAL,
+    NOTION_SYNC_RUNNING,
+    NOTION_SYNC_SUCCESS,
+    NotionSyncJob,
+)
+from engine.papers.api_external import ExternalApiMixin
+from engine.papers.api_library_io import LibraryIoApiMixin
+from engine.search.api_runtime_models import RuntimeModelsApiMixin
+from engine.search.milvus_build import (
     MILVUS_BUILD_ERROR,
     MILVUS_BUILD_PARTIAL,
     MILVUS_BUILD_RUNNING,
@@ -77,24 +97,6 @@ from engine.milvus_build import (
     MILVUS_BUILD_STAGE_INDEXING,
     MILVUS_BUILD_SUCCESS,
     MilvusBuildJob,
-)
-from engine.notion.notion_sync_job import (
-    NOTION_SYNC_ERROR,
-    NOTION_SYNC_PARTIAL,
-    NOTION_SYNC_RUNNING,
-    NOTION_SYNC_SUCCESS,
-    NotionSyncJob,
-)
-from engine.pipelines.agent_evidence import AGENT_EVIDENCE_MODES
-from engine.pipelines.answer_flow import build_scope as _build_scope
-from engine.pipelines.conversation_context import (
-    build_condense_prompt,
-    clean_rewrite,
-    recent_turns,
-)
-from engine.retrieval_modes import (
-    FULLTEXT_CONFIRM_THRESHOLD_CHARS,
-    normalize_retrieval_mode,
 )
 from engine.settings.api_settings import SettingsApiMixin
 from engine.settings.config import (
@@ -110,7 +112,7 @@ from engine.settings.schema import (
     SPECS_BY_TARGET,
 )
 from engine.settings.store import normalize_value
-from engine.zotero_sync_job import (
+from engine.zotero.zotero_sync_job import (
     ZOTERO_SYNC_ERROR,
     ZOTERO_SYNC_PARTIAL,
     ZOTERO_SYNC_RUNNING,
@@ -329,29 +331,29 @@ def _assert_doc_writable(doc: SourceDocument) -> None:
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from engine.ask_progress import ProgressStore
+    from engine.answers.agent_evidence import AgentEvidenceOrchestrator
+    from engine.answers.ask_progress import ProgressStore
+    from engine.answers.deep_thinking_orchestrator import DeepThinkingOrchestrator
+    from engine.answers.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
     from engine.backup.quota_manager import BaseQuotaManager
     from engine.backup.sync_pipeline import SyncPipeline
     from engine.common.log_capture import RuntimeEventSink
+    from engine.documents.base import (
+        BaseCategoryManager,
+        BaseIngestManager,
+    )
     from engine.domain.models import DocumentChunk
     from engine.extras.manager import ExtrasManager
     from engine.figures.figure_caption_pipeline import FigureCaptionPipeline
     from engine.graph.lightrag_core import BuildJob, LightRAGCoreRegistry
-    from engine.index_compatibility import IndexCompatibilityStore
     from engine.llm.adapter import LLMAdapter
     from engine.llm.registry import ProviderRegistry
     from engine.llm.router import ModelRouter
-    from engine.managers.base import (
-        BaseCategoryManager,
-        BaseIngestManager,
-    )
-    from engine.pipelines.agent_evidence import AgentEvidenceOrchestrator
-    from engine.pipelines.deep_thinking_orchestrator import DeepThinkingOrchestrator
-    from engine.pipelines.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
-    from engine.pipelines.retrieval_orchestrator import RetrievalOrchestrator
-    from engine.repository.embedding.base import EmbeddingProvider
-    from engine.repository.reranker.base import Reranker
-    from engine.repository.vector_store.base import VectorStore
+    from engine.search.embedding.base import EmbeddingProvider
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.reranker.base import Reranker
+    from engine.search.retrieval_orchestrator import RetrievalOrchestrator
+    from engine.search.vector_store.base import VectorStore
     from engine.settings.base import SecretStore
     from engine.settings.config import Config
     from engine.settings.store import SettingsStore
@@ -424,6 +426,7 @@ class KnowledgeRepositoryApi(
     ExternalApiMixin,
     LegacyImportApiMixin,
     LibraryIoApiMixin,
+    ProvidersApiMixin,
     RuntimeModelsApiMixin,
     SettingsApiMixin,
     VisionApiMixin,
@@ -1011,7 +1014,7 @@ class KnowledgeRepositoryApi(
         """显式读取所有脚注（含无正文页面）；不触发重建，找不到文档返回 None。"""
         from dataclasses import asdict
 
-        from engine.managers.artifact_provenance import load_provenance
+        from engine.documents.artifact_provenance import load_provenance
 
         doc = await self._source_store.get_document(doc_id)
         if doc is None:
@@ -1046,7 +1049,7 @@ class KnowledgeRepositoryApi(
             doc, doc.markdown_rel_path or "clean.md"
         )
         if artifact_path is not None:
-            from engine.managers.artifact_provenance import fulltext_with_notes
+            from engine.documents.artifact_provenance import fulltext_with_notes
 
             content = await asyncio.to_thread(fulltext_with_notes, content, artifact_path.parent)
         return doc, content
@@ -1729,7 +1732,7 @@ class KnowledgeRepositoryApi(
         if self._ingest_manager is None:
             raise RuntimeError("IngestManager not configured")
 
-        from engine.managers.artifact_provenance import PROCESSING_VERSION
+        from engine.documents.artifact_provenance import PROCESSING_VERSION
 
         docs = await self._source_store.list_documents()
         if dry_run:
@@ -2132,7 +2135,7 @@ class KnowledgeRepositoryApi(
         IngestManager 会写回当前版本，之后再扫都为空，因此是事实上的一次性迁移。
         返回本次新标记的文档数。
         """
-        from engine.managers.artifact_provenance import PROCESSING_VERSION
+        from engine.documents.artifact_provenance import PROCESSING_VERSION
 
         marked = 0
         for doc in await self._source_store.list_documents():
@@ -3055,7 +3058,7 @@ class KnowledgeRepositoryApi(
 
     async def test_embedding_connection(self, base_url: str, model_name: str) -> dict:
         """临时创建一个 ExternalEmbeddingProvider 并发送测试请求，验证云端 API 可连通性。"""
-        from engine.repository.embedding.external import ExternalEmbeddingProvider
+        from engine.search.embedding.external import ExternalEmbeddingProvider
 
         if (
             not isinstance(base_url, str)
@@ -4234,7 +4237,7 @@ class KnowledgeRepositoryApi(
     def _apply_rerank_runtime_config(self) -> None:
         if self._config is None:
             return
-        from engine.repository.reranker import build_reranker
+        from engine.search.reranker import build_reranker
 
         rerank_cfg = self._config.get_rerank_config()
         reranker = build_reranker(

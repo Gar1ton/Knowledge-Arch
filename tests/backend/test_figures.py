@@ -6,6 +6,8 @@ from pathlib import Path
 import aiosqlite
 import pytest
 
+from engine.documents.figure_detection import detect_figures_in_file, render_figure_png
+from engine.documents.ingest_manager import META_SCANNED_PAGES, IngestManager
 from engine.domain.figures import (
     FIGURE_DONE,
     FIGURE_FAILED,
@@ -16,8 +18,6 @@ from engine.domain.figures import (
     figure_id_for,
     merge_figure_descriptions,
 )
-from engine.managers.figure_detection import detect_figures_in_file, render_figure_png
-from engine.managers.ingest_manager import META_SCANNED_PAGES, IngestManager
 from engine.settings.config import SourceStoreConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 from engine.storage.migration_runner import run_migrations
@@ -278,7 +278,7 @@ def test_photo_like_figures_are_sent_as_jpeg(tmp_path: Path) -> None:
     """照片类的图 PNG 很大：改用 JPEG（像素不变），线框图仍是 PNG。"""
     import random
 
-    from engine.managers.figure_detection import render_figure_image
+    from engine.documents.figure_detection import render_figure_image
 
     doc = fitz.open()
     page = doc.new_page()

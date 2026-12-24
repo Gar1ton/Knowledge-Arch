@@ -30,7 +30,7 @@ from engine.settings.config import GraphConfig
 
 if TYPE_CHECKING:
     from engine.llm.adapter import LLMAdapter
-    from engine.repository.embedding.base import EmbeddingProvider
+    from engine.search.embedding.base import EmbeddingProvider
 
 logger = logging.getLogger("LightRAGCore")
 

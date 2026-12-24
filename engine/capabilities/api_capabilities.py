@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from engine.answers.retrieval_modes import MODES
 from engine.capabilities.pipeline import (
     STATUS_DEGRADED,
     STATUS_READY,
@@ -20,20 +21,19 @@ from engine.capabilities.pipeline import (
     resolve_dependency,
     resolve_install_spec,
 )
-from engine.milvus_build import (
+from engine.search.milvus_build import (
     MILVUS_BUILD_RUNNING,
     MILVUS_BUILD_STAGE_CLEANING,
     MILVUS_BUILD_STAGE_FINALIZING,
     MILVUS_BUILD_STAGE_INDEXING,
 )
-from engine.retrieval_modes import MODES
 
 if TYPE_CHECKING:
     from engine.extras.manager import ExtrasManager
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.milvus_build import MilvusBuildJob
-    from engine.repository.embedding.base import EmbeddingProvider
-    from engine.repository.vector_store.base import VectorStore
+    from engine.search.embedding.base import EmbeddingProvider
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.milvus_build import MilvusBuildJob
+    from engine.search.vector_store.base import VectorStore
     from engine.settings.config import Config
     from engine.storage.base import SourceDocumentStore
     from engine.zotero.zotero_sync_pipeline import ZoteroSyncPipeline

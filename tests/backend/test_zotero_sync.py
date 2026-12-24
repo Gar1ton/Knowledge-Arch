@@ -13,13 +13,13 @@ from pathlib import Path
 import fitz
 import pytest
 
+from engine.documents.ingest_manager import IngestManager, make_document_id
 from engine.domain.models import DocumentLifecycle, DocumentOrigin
-from engine.managers.ingest_manager import IngestManager, make_document_id
 from engine.settings.config import Config, SourceStoreConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 from engine.zotero.sqlite_reader import ZoteroSqliteReader
+from engine.zotero.zotero_sync_job import ZoteroSyncJob
 from engine.zotero.zotero_sync_pipeline import ZoteroSyncPipeline
-from engine.zotero_sync_job import ZoteroSyncJob
 
 _pdf_available = importlib.util.find_spec("pymupdf") is not None
 pytestmark = pytest.mark.skipif(not _pdf_available, reason="pymupdf not installed")
@@ -842,7 +842,7 @@ def test_probe_local_read_missing_data_dir(tmp_path: Path) -> None:
 
 
 def test_probe_local_read_server_mode_is_skipped(tmp_path: Path) -> None:
-    from engine.managers.ingest_manager import IngestManager
+    from engine.documents.ingest_manager import IngestManager
     from engine.settings.config import Config, SourceStoreConfig
     from engine.storage.memory import InMemorySourceDocumentStore
 

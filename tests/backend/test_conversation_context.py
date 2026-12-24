@@ -4,15 +4,15 @@ from __future__ import annotations
 import pytest
 from static_retriever import StaticRetriever
 
-from engine.api import KnowledgeRepositoryApi
-from engine.domain.deep_thinking import DeepThinkingOutcome
-from engine.domain.models import DocumentChunk, SourceDocument
-from engine.pipelines.conversation_context import (
+from engine.answers.conversation_context import (
     MAX_ANSWER_CHARS,
     build_condense_prompt,
     clean_rewrite,
     recent_turns,
 )
+from engine.api import KnowledgeRepositoryApi
+from engine.domain.deep_thinking import DeepThinkingOutcome
+from engine.domain.models import DocumentChunk, SourceDocument
 from engine.storage.memory import InMemorySourceDocumentStore
 
 REWRITTEN = "What are the limitations of the Transformer?"

@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from engine.managers.glyph_repair import repair_raw_pages
-from engine.managers.markdown_extractor import build_pdf_artifact
+from engine.documents.glyph_repair import repair_raw_pages
+from engine.documents.markdown_extractor import build_pdf_artifact
 
 
 @pytest.mark.parametrize("mark", ["ª", "½", "¢"])
