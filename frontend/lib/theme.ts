@@ -18,7 +18,7 @@ export const THEMES: readonly ThemeName[] = [
   "folio",
 ];
 
-export const DEFAULT_THEME: ThemeName = "nox";
+const DEFAULT_THEME: ThemeName = "nox";
 
 const THEME_KEY = "kr-theme";
 

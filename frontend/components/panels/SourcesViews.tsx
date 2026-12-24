@@ -17,7 +17,7 @@ function byline(s: ExternalSourceDetail): string {
   return [authorsLabel(s), s.fields.year || "n.d.", s.fields.venue].filter(Boolean).join(" · ");
 }
 
-export function SourceCard({ s, selected, onSelect, t }: {
+function SourceCard({ s, selected, onSelect, t }: {
   s: ExternalSourceDetail; selected: boolean; onSelect: () => void; t: T;
 }) {
   return (

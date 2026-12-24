@@ -1,7 +1,7 @@
 # ARCHITECTURE — 架构与边界说明
 
 > 本文件只写**代码里看不出来的规则、决策与边界**：目录划分、依赖方向、装配与持久化约定，以及已安装用户不可破坏的兼容契约。
-> 依赖方向由 `tests/backend/test_architecture_dag.py` 在 CI 中硬校验。
+> 依赖方向、规模预算、路由契约与文案对齐由 CI 守卫测试硬校验：`test_architecture_dag.py`、`test_architecture_budgets.py`、`test_route_contracts.py`、`test_settings_i18n.py`。
 
 ---
 
@@ -11,7 +11,7 @@
 desktop/      Tauri 2 桌面壳（窗口、托盘、单实例、sidecar 启停、卸载清理）
 frontend/     Next.js 静态导出界面（out/ 由桌面壳加载）
 server/       进程薄壳 + aiohttp HTTP 路由（python -I -m server serve）
-engine/       全部业务引擎（框架无关，按业务能力分 17 个子包）
+engine/       全部业务引擎（框架无关，按业务能力分 16 个子包）
 migrations/   SQLite 编号迁移脚本（001_*.sql .. 030_*.sql，按文件名记账）
 ```
 
@@ -24,7 +24,7 @@ migrations/   SQLite 编号迁移脚本（001_*.sql .. 030_*.sql，按文件名�
 - `engine/app_initializer.py` — **组合根（Composition Root）**，`AppInitializer.initialize()` 按 8 个阶段顺序构造子系统并用 `AsyncExitStack` 反序释放；
 - `engine/api.py` — **薄业务门面**，`KnowledgeRepositoryApi` 聚合 7 个独立领域服务与少量轻量 mixin，不含 HTTP 概念。
 
-17 个子包按严格无环 DAG 分层（0 运行期环、0 `TYPE_CHECKING` 环）：
+16 个子包按严格无环 DAG 分层（0 运行期环、0 `TYPE_CHECKING` 环）：
 
 ```
 server/ (进程薄壳 + HTTP routes/*.py)
@@ -37,8 +37,8 @@ engine/api.py · engine/app_initializer.py
   ├─ Layer 4: graph · papers         （LightRAG 知识图谱 / 外部文献检索与入库）
   ├─ Layer 3: search · zotero · figures · backup
   │                                  （混合召回与重排 / Zotero 同步与推送 / 图表识别 / R2 备份与 .kaarch 打包）
-  ├─ Layer 2: llm · documents · notion · legacy_import
-  │                                  （模型路由与提供商 / PDF 抽取清洗分块 / Notion REST 同步 / 旧版插件导入）
+  ├─ Layer 2: llm · documents · notion
+  │                                  （模型路由与提供商 / PDF 抽取清洗分块 / Notion REST 同步）
   ├─ Layer 1: settings · storage · extras
   │                                  （SettingSpec + SettingsStore + 实时 Config 视图 / SQLite+Memory+Milvus 仓储 / uv 可选组件）
   └─ Layer 0: domain · common        （domain: 纯标准库数据模型/错误/常量，零外部依赖；common: 横切工具，零业务依赖）
@@ -49,7 +49,9 @@ engine/api.py · engine/app_initializer.py
 2. `engine/domain/` 只允许 Python 标准库与包内导入；
 3. `engine/common/` 不可反向依赖业务子包（最多仅允许 `engine.domain`）；
 4. `engine/` 永不导入 `server/`；
-5. `engine/` 根目录不得堆积业务模块（仅 `__init__.py`、`api.py`、`app_initializer.py`）。
+5. `engine/` 根目录不得堆积业务模块（仅 `__init__.py`、`api.py`、`app_initializer.py`）；
+6. `server/routes/*.py` 不得绕过 `engine/api.py` 直接导入业务子包内部实现（仅允许 `engine.api`、`engine.domain.*`、`engine.common.*` 与显式白名单）；
+7. `engine/api.py` 禁止新增私有 `_...` 透传方法，存量大文件与路由函数受 `test_architecture_budgets.py` 棘轮天花板保护（只许降、不许涨）。
 
 ---
 
@@ -93,14 +95,13 @@ engine/api.py · engine/app_initializer.py
 
 ---
 
-## 5. 新增能力清单
+## 5. 新增能力的唯一标准落位表
 
-向引擎增加一项新能力时，按以下顺序落地：
+| 变更类型 | 唯一落位路径（禁止顺手塞进既有大文件） | 对应硬守卫 |
+|----------|----------------------------------------|------------|
+| **新后端业务能力** | 归入已有 `engine/<cap>/` 或新建子包 → 业务写入 `service.py`（构造器注入）→ `engine/app_initializer.py` 装配 → `engine/api.py` 仅加 ≤3 行公开委派 → `server/routes/<group>.py` 只做参数校验与响应翻译（≤45 行/handler） | `test_architecture_dag.py`<br>`test_architecture_budgets.py` |
+| **新配置项** | 唯一源 `engine/settings/schema.py`（`SPECS`）→ `Config.from_settings()` 自动生效 → `frontend/lib/i18nDesktop.ts` 补 `set_*` 中英文标签（界面按 schema 自动渲染） | `test_settings_i18n.py` |
+| **新前端面板 / API** | 面板独立建目录 `frontend/components/panels/<feature>/`（不往 `ChatPanel.tsx` / `PdfViewer.tsx` 堆状态）；**冻结 `frontend/lib/api.ts`**，新接口一律按域建 `frontend/lib/<domain>Api.ts` | `test_architecture_budgets.py`<br>`test_route_contracts.py` |
+| **新外部工具 / Agent 能力** | `engine/papers/tools/` 注册 + `server/routes/agent.py` `AGENT_ROUTES` 显式登记 + 同步 `.agents/skills/operate-knowledge-arch/` | `test_route_contracts.py` |
 
-1. **选包**：归入已有能力子包或新建 `engine/<capability>/`；若需纯数据模型或共享错误，放到 `engine/domain/`。
-2. **定契约**：持久化契约进 `engine/storage/base.py`（配 `sqlite` + `memory` 实现），配置项进 `engine/settings/spec.py` + `config.py` / `view.py`。
-3. **写服务**：封装为独立服务或模块，依赖全经构造器注入，不读全局单例。
-4. **接组合根与门面**：在 `engine/app_initializer.py` 对应阶段装配，在 `engine/api.py` 暴露委派入口。
-5. **接路由**：在 `server/routes/` 对应模块注册路由（只做参数与响应翻译）。
-6. **跑守卫与测试**：新增单测，确保 `test_architecture_dag.py`、`ruff`、`mypy` 与对应测试全绿。
-7. **更新治理**：按 `CLAUDE.md` 更新 `TODO.md` 与 `CHANGELOG.md`。
+落地顺序：选包定契约 → 写服务与单测 → 接组合根/门面/路由 → 跑全部守卫与 `ruff`/`mypy`/前端 build → 按 `CLAUDE.md` 更新 `TODO.md` 与 `CHANGELOG.md`。

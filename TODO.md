@@ -4,6 +4,11 @@
 
 ## 当前工作
 
+- [x] P58 · 移除 `legacy_import` 与 pre-2.0.0 兼容 + 全仓死代码清理 + 防退化架构守卫（用户 12-24 批准）。
+  - [x] 批次 1：移除 `engine/legacy_import/`、`engine/settings/legacy_keys.py`、`runtime_config.json` / `portable_config.json` 兼容、简化欢迎页为 `language → assistant`、收紧 `test_no_legacy_host_references.py` 与文档（保留 `wipe.rs`/`hooks.nsh` 的 `.legacy_import` 清理条目）。
+  - [x] 批次 2：全仓死代码清理（`engine/api.py` 50 个私有透传与 2 个零引用属性、`text_chunks.py` 聊天分页、`GraphService._is_milvus_build_running` 与 4 个死常量、`i18n.ts` 380 孤立键与 `i18nDesktop.ts` 孤立键、14 个全局死 CSS 类、前端死类型与 16 处多余 `export`）。
+  - [x] 批次 3：落地防退化架构守卫（扩充 `test_architecture_dag.py` / `test_settings_i18n.py`，新增 `test_architecture_budgets.py` / `test_route_contracts.py` 与 `tools/dead_code_check.py`，更新 `ARCHITECTURE.md` / `CONVENTIONS.md` / `CLAUDE.md`；全量 1,856 passed，ruff/mypy/前端 lint+tsc+build 全绿）。
+
 - [x] P57 · 整体架构重组（用户 12-24 批准）。顶层规范为 `desktop / frontend / server / engine / migrations`；`engine/` 按业务能力分目录并消除全部目录环；引入独立领域服务（3A）、按表拆分仓储并独立 Notion/Graph 仓储（3C-2）、移除 `SettingsStore → Config` 双层字典桥（3B）；前端定向拆 `ChatPanel.tsx` 与 `tokens.css`；精简文档并增加依赖方向守卫测试。
   - [x] 批次 0a：P50 流程去重（`evidence_session` / `agent_evidence` / `deep_thinking_*` / `enhanced_recall_orchestrator`）。
   - [x] 批次 0b：就地解环准备（纯符号抽取，不挪目录；1876 passed）。

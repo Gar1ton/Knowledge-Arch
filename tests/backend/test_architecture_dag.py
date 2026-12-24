@@ -197,3 +197,88 @@ def test_engine_never_imports_server() -> None:
 def test_engine_root_only_contains_composition_and_facade() -> None:
     root_py = sorted(p.name for p in ENGINE_ROOT.glob("*.py"))
     assert root_py == ["__init__.py", "api.py", "app_initializer.py"]
+
+
+# `server/routes/*.py` 只能通过门面 / 领域模型 / 横切工具访问引擎；
+# 仅对以下极少数既有跨层导入保留显式白名单（其余一律禁止，防业务逻辑回流路由层）。
+_ALLOWED_ROUTE_ENGINE_MODULES = frozenset({
+    "engine.api",
+    "engine.settings.schema",  # agent.py 读取设置登记表做参数展示
+    "engine.figures.api_vision",  # vision_tools.py 捕获 VisionError / VisionConflictError
+})
+_ALLOWED_ROUTE_ENGINE_SUBPKGS = frozenset({"domain", "common"})
+
+
+def test_server_routes_do_not_bypass_engine_facade() -> None:
+    routes_dir = ROOT / "server" / "routes"
+    offenders: dict[str, list[str]] = defaultdict(list)
+    for py in sorted(routes_dir.glob("*.py")):
+        rel = py.relative_to(ROOT).as_posix()
+        for _kind, level, module in _collect_imports(py, include_type_checking=True):
+            if level > 0 or not module or not module.startswith("engine."):
+                continue
+            parts = module.split(".")
+            subpkg = parts[1] if len(parts) > 1 else ""
+            if module in _ALLOWED_ROUTE_ENGINE_MODULES or subpkg in _ALLOWED_ROUTE_ENGINE_SUBPKGS:
+                continue
+            offenders[rel].append(module)
+    assert offenders == {}, (
+        f"server/routes/*.py 不可绕过 engine/api.py 直接导入内部实现: {dict(offenders)}"
+    )
+
+
+# 仅保留 mixin 间仍需经 `self.<helper>` 调用的 17 个私有委托；严禁继续往 engine/api.py 堆私有透传。
+_ALLOWED_API_PRIVATE_PASSTHROUGHS = frozenset({
+    "_zotero_server_key",
+    "_check_zotero_access_mode_switch",
+    "_mark_lightrag_pending",
+    "_lightrag_cleanup",
+    "_track_ask_task",
+    "_ask_task_timeout_seconds",
+    "_on_late_ask_result",
+    "_standalone_question",
+    "_milvus_retrieval_fallback_reason",
+    "_notify_auto_reindex",
+    "_index_document",
+    "_remove_document_index",
+    "_invalidate_embedding_indexes",
+    "_load_fulltext_document",
+    "_require_fulltext_confirmation",
+    "_build_document_source_entry",
+    "_build_source_entry",
+})
+
+
+def test_api_facade_does_not_grow_private_passthroughs() -> None:
+    tree = ast.parse((ENGINE_ROOT / "api.py").read_text(encoding="utf-8"))
+    cls = next(
+        n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "KnowledgeRepositoryApi"
+    )
+    found: set[str] = set()
+    for item in cls.body:
+        if not isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if not item.name.startswith("_") or item.name.startswith("__"):
+            continue
+        is_prop = any(
+            (isinstance(d, ast.Name) and d.id == "property")
+            or (isinstance(d, ast.Attribute) and d.attr == "setter")
+            for d in item.decorator_list
+        )
+        if is_prop:
+            continue
+        body = [
+            s
+            for s in item.body
+            if not (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant))
+        ]
+        if len(body) == 1 and isinstance(body[0], ast.Return):
+            found.add(item.name)
+
+    extra = sorted(found - _ALLOWED_API_PRIVATE_PASSTHROUGHS)
+    stale = sorted(_ALLOWED_API_PRIVATE_PASSTHROUGHS - found)
+    assert extra == [], f"engine/api.py 禁止新增私有透传方法: {extra}"
+    assert stale == [], (
+        "以下私有透传已从 engine/api.py 移除，请同步收紧 _ALLOWED_API_PRIVATE_PASSTHROUGHS: "
+        f"{stale}"
+    )

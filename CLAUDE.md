@@ -36,7 +36,7 @@
 
 ## 2. 必读顺序
 
-1. **`ARCHITECTURE.md`** — 顶层布局、`engine/` 17 子包无环 DAG、服务/配置/存储模式与不可破坏的兼容红线。
+1. **`ARCHITECTURE.md`** — 顶层布局、`engine/` 16 子包无环 DAG、标准落位表、服务/配置/存储模式与不可破坏的兼容红线。
 2. **`CONVENTIONS.md`** — 命名、依赖纪律、规模红线与提交前自检。
 3. **`TODO.md`** — 当前进行中与待办任务（历史已完成记录见 `docs/TODO_ARCHIVE.md`）。
 4. （需要时）**`CHANGELOG.md`** — 历史变更与原因。
@@ -57,9 +57,9 @@
 > 经验法则：**先更新 TODO，再动代码；测试通过，才标完成；收尾追加 CHANGELOG。**
 
 1. **动代码前**：在 `TODO.md` 对应计划里勾 `🚧`（进行中）或追加子项 `[ ]`。
-2. **写代码时**：遵循 `CONVENTIONS.md` 与 `ARCHITECTURE.md`（不破坏 `engine/` 0 环 DAG）。
-3. **测试通过后**：才能把 `TODO.md` 中的条目标为 `[x]`（`[x]` = 代码已落地且相关测试已过）。
-4. **任务收尾**：在 `CHANGELOG.md` 顶部按其格式追加本次变更条目（点名涉及的文件/模块）。
+2. **写代码时**：遵循 `CONVENTIONS.md` 与 `ARCHITECTURE.md`（不破坏 0 环 DAG；不往冻结大文件塞新功能，**严禁私自调高 `test_architecture_budgets.py` 的行数上限**）。
+3. **测试通过后**：才能把 `TODO.md` 中的条目标为 `[x]`（`[x]` = 代码已落地，且相关单测 + 4 组架构守卫全部通过）。
+4. **任务收尾**：在 `CHANGELOG.md` 顶部按其格式追加本次变更条目（点名涉及的文件/模块）；发版前跑一次 `.venv/bin/python tools/dead_code_check.py` 清理本轮残留。
 
 ## 5. Build & Test 命令
 

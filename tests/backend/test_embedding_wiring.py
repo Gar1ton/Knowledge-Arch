@@ -7,7 +7,6 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from settings_helpers import legacy_settings
 
 from engine.api import KnowledgeRepositoryApi
 from engine.app_initializer import AppInitializer
@@ -19,6 +18,7 @@ from engine.search.embedding.factory import EmbeddingProviderFactory
 from engine.search.embedding.local import LocalEmbeddingProvider
 from engine.search.index_compatibility import IndexCompatibilityStore, embedding_fingerprint
 from engine.settings.config import Config, EmbeddingConfig
+from engine.settings.store import SettingsStore
 from engine.storage.memory import InMemorySourceDocumentStore
 from tests.backend.test_embedding import MockEmbeddingProvider
 
@@ -44,11 +44,6 @@ def test_pipeline_snapshot_lists_only_local_and_external_sources() -> None:
     assert stages["embedding"]["candidates"] == ["local", "external"]
     assert stages["vector_store"]["candidates"] == ["milvus"]
     assert stages["vector_store"]["switchable"] is False
-
-
-@pytest.mark.parametrize("legacy", ["astr", " Astr "])
-def test_legacy_knowledge_base_backend_normalizes_to_lexical(legacy: str) -> None:
-    assert Config({"vector_db": {"backend": legacy}}).get_vector_db_config().backend == "lexical"
 
 
 # ── 缓存 namespace ───────────────────────────────────────────────
@@ -204,12 +199,16 @@ async def test_startup_probes_dimension_and_builds_fingerprint(
         async def embed_query(self, text: str) -> list[float]:
             return [0.1] * 7
 
-    raw = {"vector_db": {"backend": "milvus"}, "graph": {"enabled": False}}
+    store = SettingsStore.in_memory({
+        "flow.embedding.source": "local",
+        "flow.vector_store.backend": "milvus",
+        "flow.graph.enabled": False,
+    })
     with patch(
         "engine.search.embedding.factory.EmbeddingProviderFactory.create_provider",
         return_value=Provider(),
     ):
-        initializer = AppInitializer(legacy_settings(raw), tmp_path)
+        initializer = AppInitializer(store, tmp_path)
         await initializer.initialize()
         try:
             assert initializer.embedding_dimension == 7
@@ -234,16 +233,16 @@ async def test_legacy_embedding_source_flags_existing_index_for_rebuild(
         "fingerprint-built-with-a-removed-source"
     )
     milvus_stub.created_collection = False
-    raw = {
-        "vector_db": {"backend": "milvus"},
-        "graph": {"enabled": False},
-        "embedding": {"provider": "astr"},
-    }
+    store = SettingsStore.in_memory({
+        "flow.embedding.source": "local",
+        "flow.vector_store.backend": "milvus",
+        "flow.graph.enabled": False,
+    })
     with patch(
         "engine.search.embedding.factory.EmbeddingProviderFactory.create_provider",
         return_value=Provider(),
     ):
-        initializer = AppInitializer(legacy_settings(raw), tmp_path)
+        initializer = AppInitializer(store, tmp_path)
         await initializer.initialize()
         try:
             assert initializer.config.get_embedding_config().provider == "local"

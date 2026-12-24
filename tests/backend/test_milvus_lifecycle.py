@@ -12,12 +12,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from settings_helpers import legacy_settings
 
 from engine.api import KnowledgeRepositoryApi
 from engine.app_initializer import AppInitializer
 from engine.domain.models import DocumentChunk
 from engine.search.vector_store.milvus_lite import MilvusLiteVectorStore
+from engine.settings.store import SettingsStore
 from engine.storage.memory import InMemorySourceDocumentStore
 
 _REAL_MILVUS = all(importlib.util.find_spec(name) is not None
@@ -204,8 +204,10 @@ async def test_initializer_closes_store_after_generic_validation_failure(tmp_pat
         patch("engine.search.vector_store.milvus_lite.MilvusLiteVectorStore",
               return_value=client),
     ):
-        initializer = AppInitializer(legacy_settings({
-            "vector_db": {"backend": "milvus"}, "graph": {"enabled": False},
+        initializer = AppInitializer(SettingsStore.in_memory({
+            "flow.embedding.source": "local",
+            "flow.vector_store.backend": "milvus",
+            "flow.graph.enabled": False,
         }), tmp_path)
         try:
             await initializer.initialize()
@@ -244,7 +246,7 @@ async def test_teardown_stops_scheduler_then_milvus_build_before_store_close(
             await build_started.wait()
             events.append("scheduler_stopped")
 
-    initializer = AppInitializer(legacy_settings({}), tmp_path)
+    initializer = AppInitializer(SettingsStore.in_memory(), tmp_path)
     initializer.api = api
     initializer.vector_store = SimpleNamespace(close=AsyncMock(
         side_effect=lambda: events.append("store_closed"),
@@ -264,13 +266,15 @@ async def test_teardown_stops_scheduler_then_milvus_build_before_store_close(
 
 @pytest.mark.skipif(not _REAL_MILVUS, reason="需要 Milvus Lite 集成依赖")
 async def test_real_initializer_reload_and_reinstallation_keep_vectors(tmp_path: Path) -> None:
-    config = {
-        "vector_db": {"backend": "milvus", "auto_rebuild_enabled": False},
-        "graph": {"enabled": False},
+    values = {
+        "flow.embedding.source": "local",
+        "flow.vector_store.backend": "milvus",
+        "flow.vector_store.auto_rebuild": False,
+        "flow.graph.enabled": False,
     }
     provider = SimpleNamespace(embed_query=AsyncMock(return_value=[0.1] * 4))
-    first = AppInitializer(legacy_settings(config), tmp_path)
-    second = AppInitializer(legacy_settings(config), tmp_path)
+    first = AppInitializer(SettingsStore.in_memory(values), tmp_path)
+    second = AppInitializer(SettingsStore.in_memory(values), tmp_path)
     vector = [1.0, 0.0, 0.0, 0.0]
     with (
         patch("engine.app_initializer._module_available", return_value=True),

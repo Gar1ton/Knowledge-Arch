@@ -102,7 +102,7 @@ async def test_page_insert_failure_rolls_back_and_recovers_after_reopen(tmp_path
         with pytest.raises(RuntimeError, match="recovery required"):
             await api.get_document_footnotes("legacy")
         with pytest.raises(RuntimeError, match="recovery required"):
-            await api._clear_document_needs_reindex("legacy")
+            await api.index._clear_document_needs_reindex("legacy")
 
     # 关闭再打开数据库，模拟进程重启；索引入口必须先恢复抽取再消费 chunks。
     async with aiosqlite.connect(db_path) as db:
@@ -120,8 +120,8 @@ async def test_page_insert_failure_rolls_back_and_recovers_after_reopen(tmp_path
             source_store=store, ingest_manager=manager, vector_store=vectors,
             embedding_provider=SimpleNamespace(embed_documents=embed),
         )
-        await api._index_document_chunks_with_retry("legacy", "default", context="recovery")
-        await api._clear_document_needs_reindex("legacy")
+        await api.index._index_document_chunks_with_retry("legacy", "default", context="recovery")
+        await api.index._clear_document_needs_reindex("legacy")
         doc = await store.get_document("legacy")
         assert not doc.needs_reindex and "processing_pending" not in doc.local_meta
         assert (await store.list_page_chunks("legacy"))[0].markdown_end_char == len(NEW_TEXT)
@@ -183,7 +183,7 @@ async def test_missing_original_never_indexes_or_clears_pending(tmp_path):
         vector_store=InMemoryVectorStore(), embedding_provider=SimpleNamespace(),
     )
     with pytest.raises(FileNotFoundError, match="Original PDF"):
-        await api._index_document_chunks_with_retry("legacy", "default", context="recovery")
+        await api.index._index_document_chunks_with_retry("legacy", "default", context="recovery")
     assert (await store.get_document("legacy")).needs_reindex
 
 
@@ -346,7 +346,7 @@ async def test_missing_pdf_reclean_does_not_falsely_advance_version_and_recovers
     (tmp_path / "linked.pdf").write_bytes(b"%PDF-1.4 restored")
     assert await api.mark_stale_processing_documents_needs_reindex() == 1
     # 走后台重建队列实际走的入口（直接调 manager 会绕过「要不要重做」的判断）。
-    await api._ensure_document_chunks_current("legacy")
+    await api.index._ensure_document_chunks_current("legacy")
     restored = await store.get_document("legacy")
     assert restored.local_meta.get("processing_version") == PROCESSING_VERSION
     assert json.loads((bundle / PROVENANCE_FILE).read_text(encoding="utf-8"))[
@@ -387,7 +387,7 @@ async def test_stale_provenance_self_heals_previously_false_upgraded_pdf(tmp_pat
     (tmp_path / "restored.pdf").write_bytes(b"%PDF-1.4 restored")
     assert await api.mark_stale_processing_documents_needs_reindex() == 1
     # 走后台重建队列实际走的入口（直接调 manager 会绕过「要不要重做」的判断）。
-    await api._ensure_document_chunks_current("legacy")
+    await api.index._ensure_document_chunks_current("legacy")
     assert (await store.list_chunks("legacy"))[0].text == NEW_TEXT
     assert json.loads((bundle / PROVENANCE_FILE).read_text(encoding="utf-8"))[
         "processing_version"

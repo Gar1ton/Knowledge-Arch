@@ -247,7 +247,7 @@ export function FieldControl({
 // ─── 共享：草稿计算 + hook + 字段网格 + 高级折叠 ────────────────
 
 // 比对 draft 与初值得出待提交 updates（required+advanced 合并；Generic 与 Zotero 共用）。
-export function computeUpdates(
+function computeUpdates(
   fields: QuickConfigField[],
   draft: QuickConfigValues,
 ): { updates: QuickConfigUpdate[]; hasInvalidNumber: boolean } {

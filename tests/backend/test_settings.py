@@ -1,4 +1,4 @@
-"""设置子系统：SettingSpec 登记表、SettingsStore、Config 桥、旧键翻译、主密钥、R2 可携设置。"""
+"""设置子系统：SettingSpec 登记表、SettingsStore、Config 视图、主密钥、R2 可携设置。"""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,6 @@ import pytest
 from engine.llm.base import ProviderProfile, api_key_ref_for
 from engine.search.index_compatibility import embedding_fingerprint
 from engine.settings.base import SettingsValidationError
-from engine.settings.legacy_keys import apply_translation, translate
 from engine.settings.memory import MemorySecretStore
 from engine.settings.schema import (
     FLOW_HOMES,
@@ -211,108 +210,6 @@ def test_bridge_reports_model_assignments() -> None:
     assert models.graph_is_local is True  # graph 跟随 chat，落在本机
 
 
-# ── 旧键翻译 ─────────────────────────────────────────────────────
-
-_HOST_PROVIDER_ID_KEY = "astr" + "bot_provider_id"
-
-
-def _legacy_plugin_config() -> dict[str, Any]:
-    return {
-        "web_console": {"enabled": True, "password": "pw", "port": 26618},
-        "source_store": {"default_collection": "papers", "ocr_enabled": True},
-        "vector_db": {"backend": "milvus", "auto_rebuild_delay_seconds": 2},
-        "embedding": {"provider": "local", "model": "BAAI/bge-m3", "device": "cuda:1",
-                      _HOST_PROVIDER_ID_KEY: "emb-a"},
-        "rerank": {"provider": "auto", "device": "cpu"},
-        "graph": {"enabled": True, "query_mode": "hybrid",
-                  "lightrag_llm_base_url": "http://localhost:1234/v1",
-                  "lightrag_llm_model": "phi4"},
-        "deep_thinking": {"max_rounds": 6, "llm_base_url": "https://api.deepseek.com/v1",
-                          "llm_model": "deepseek-chat", "llm_api_key": "sk-deep-0001"},
-        "ask": {"answer_language": "zh", "agent_enabled": True, "persona_enabled": True},
-        "notion_sync": {"enabled": True, "mcp_server_name": "notion", "database_id": "db1"},
-        "r2_sync": {"enabled": True, "account_id": "acc", "access_key_id": "ak",
-                    "secret_access_key": "sk-r2", "bucket": "b"},
-        "zotero_sync": {"enabled": True, "sync_mode": "archive", "auto_sync_interval_sec": 10},
-    }
-
-
-def test_translate_renames_keys_and_reports_dropped_ones(monkeypatch) -> None:
-    envs = ("KR_DEEP_THINKING_LLM_API_KEY", "KR_LIGHTRAG_LLM_API_KEY", "KR_R2_SECRET_ACCESS_KEY")
-    for env in envs:
-        monkeypatch.delenv(env, raising=False)
-    result = translate(_legacy_plugin_config())
-    values = result.values
-    assert values["flow.import.default_collection"] == "papers"
-    assert "flow.import.ocr_enabled" not in values  # 从未生效的「扫描件 OCR」开关已删除
-    assert values["flow.vector_store.auto_rebuild_delay_sec"] == 5  # 旧值按既有规则钳到下限
-    assert values["flow.embedding.local_model"] == "BAAI/bge-m3"
-    assert values["prefs.local_models.device"] == "cuda"  # 两个 device 合并，embedding 优先
-    assert values["flow.retrieval.rerank.provider"] == "auto"  # 原始值，不是运行期解析结果
-    assert values["flow.graph.query_mode"] == "hybrid"
-    assert values["flow.retrieval.deep_thinking.max_rounds"] == 6
-    assert values["flow.answer.language"] == "zh"
-    assert values["flow.notion.database_id"] == "db1"
-    assert values["flow.zotero.sync_mode"] == "archive"
-    assert values["flow.zotero.auto_sync_interval_sec"] == 60
-
-    providers = {p["id"]: p for p in result.providers}
-    assert providers["deepseek"]["base_url"] == "https://api.deepseek.com/v1"
-    assert providers["lmstudio"]["base_url"] == "http://localhost:1234/v1"
-    assert values["flow.models.research"] == {"provider_id": "deepseek", "model": "deepseek-chat"}
-    assert values["flow.models.graph"] == {"provider_id": "lmstudio", "model": "phi4"}
-    assert result.secrets == {
-        "provider.deepseek.api_key": "sk-deep-0001",
-        "flow.r2.access_key_id": "ak",
-        "flow.r2.secret_access_key": "sk-r2",
-    }
-    assert any("lmstudio" in note for note in result.attention)  # 本机服务可留空密钥
-    assert set(result.dropped) >= {
-        "web_console.enabled", "web_console.password", "web_console.port",
-        f"embedding.{_HOST_PROVIDER_ID_KEY}", "ask.agent_enabled", "ask.persona_enabled",
-        "notion_sync.mcp_server_name", "source_store.ocr_enabled",
-    }
-
-
-def test_translate_handles_external_and_removed_embedding_sources(monkeypatch) -> None:
-    monkeypatch.delenv("KR_EMBEDDING_API_KEY", raising=False)
-    external = translate({"embedding": {"provider": "external", "model": "text-embedding-3-small",
-                                        "base_url": "https://api.openai.com/v1"}})
-    assert external.values["flow.embedding.source"] == {
-        "provider_id": "openai", "model": "text-embedding-3-small"
-    }
-    assert any("API key" in note for note in external.attention)
-
-    monkeypatch.setenv("KR_EMBEDDING_API_KEY", "env-emb-key")
-    with_key = translate({"embedding": {"provider": "external", "model": "m",
-                                        "base_url": "https://emb.example/v1"}})
-    assert with_key.secrets == {"provider.emb-example.api_key": "env-emb-key"}
-
-    removed = translate({"embedding": {"provider": "astr", "model": "ignored"}})
-    assert removed.values["flow.embedding.source"] == "local"  # 旧版默认本地，迁移后保持
-    assert "flow.embedding.local_model" not in removed.values
-    assert any("was removed" in note for note in removed.attention)
-
-
-def test_translate_moves_lexical_only_backend_to_milvus() -> None:
-    for legacy in ("lexical", "astr"):
-        result = translate({"vector_db": {"backend": legacy}})
-        assert result.values["flow.vector_store.backend"] == "milvus"
-        assert any("Milvus Lite" in note for note in result.attention)
-    assert not any("Milvus Lite" in note for note in translate({"vector_db": {}}).attention)
-
-
-def test_apply_translation_round_trips_into_config(monkeypatch) -> None:
-    monkeypatch.delenv("KR_R2_SECRET_ACCESS_KEY", raising=False)
-    store = SettingsStore.in_memory()
-    apply_translation(store, translate(_legacy_plugin_config()))
-    cfg = store.as_config()
-    assert cfg.get_r2_sync_config().secret_access_key == "sk-r2"
-    assert cfg.get_graph_config().enabled is True
-    assert cfg.get_model_assignments().research == "deepseek:deepseek-chat"
-    assert store.secrets.get_secret("provider.deepseek.api_key") == "sk-deep-0001"
-
-
 # ── 主密钥：系统钥匙串优先 ─────────────────────────────────────────
 
 
@@ -403,29 +300,6 @@ def test_portable_document_excludes_secrets_local_paths_and_r2() -> None:
     assert target.get("flow.graph.query_mode") == "local"
     assert target.get("flow.zotero.data_dir") == "/mine"
     assert set(ignored) == {"flow.r2.bucket", "bogus"}
-
-
-def test_legacy_snapshot_portable_config_is_translated_on_restore(tmp_path: Path) -> None:
-    from engine.backup.r2_restore import _stage_merged_settings
-
-    data_dir = tmp_path / "data"
-    config_dir = tmp_path / "payload" / "config"
-    config_dir.mkdir(parents=True)
-    data_dir.mkdir()
-    (data_dir / "settings.json").write_text(json.dumps({
-        "version": 1, "values": {"flow.answer.language": "en"}, "providers": []
-    }), encoding="utf-8")
-    (config_dir / "portable_config.json").write_text(json.dumps({
-        "graph": {"query_mode": "naive"}, "ask": {"persona_enabled": True},
-    }), encoding="utf-8")
-    staged = config_dir / "settings.json"
-    _stage_merged_settings(data_dir, config_dir, staged)
-    merged = json.loads(staged.read_text(encoding="utf-8"))["values"]
-    # 旧快照没写 embedding：旧版默认本地，迁移后保持本地（新版默认线上）。
-    assert merged == {
-        "flow.answer.language": "en", "flow.graph.query_mode": "naive",
-        "flow.embedding.source": "local",
-    }
 
 
 def test_fresh_settings_default_to_online_embedding_and_rerank() -> None:

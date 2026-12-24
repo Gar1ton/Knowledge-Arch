@@ -359,25 +359,6 @@
   border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
 }
 
-/* ─── Gradient hairline border (featured cards) ─────────────── */
-.fx-gborder {
-  position: relative;
-}
-.fx-gborder::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(140deg,
-    color-mix(in srgb, var(--accent) 55%, transparent),
-    transparent 40%);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-}
-
 /* ─── Motion keyframes ──────────────────────────────────────── */
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes fadeUp { from { transform: translateY(8px); } to { transform: translateY(0); } }

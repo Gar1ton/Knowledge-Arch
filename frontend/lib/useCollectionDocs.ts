@@ -81,7 +81,7 @@ export function scopeName(scopeKey: string | null): string | undefined {
 }
 
 /** 选中键对应的集合对象：名字相同时按前缀里的来源挑（与对话一样，最终按名字认第一个）。 */
-export function collectionOfScope(
+function collectionOfScope(
   scopeKey: string | null,
   collections: Collection[],
 ): Collection | undefined {

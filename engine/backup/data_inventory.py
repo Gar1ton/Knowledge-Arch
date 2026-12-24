@@ -82,15 +82,12 @@ async def build_inventory(
 
 
 def portable_settings(config: Config, settings: SettingsStore | None) -> dict[str, Any]:
-    """生产由 SettingsStore 给出；没有 SettingsStore 时从 Config 原始值翻译（测试 / 极简装配）。"""
+    """导出可携设置文档；极简测试未注入 SettingsStore 时返回空默认文档。"""
     if settings is not None:
         return settings.portable_document()
-    from engine.settings.legacy_keys import apply_translation, translate
     from engine.settings.store import SettingsStore as _SettingsStore
 
-    store = _SettingsStore.in_memory()
-    apply_translation(store, translate(config.raw))
-    return store.portable_document()
+    return _SettingsStore.in_memory().portable_document()
 
 
 def write_json_atomic(path: Path, value: object) -> None:

@@ -8,7 +8,7 @@
 import { apiFetch } from "@/lib/api";
 import { patchSetting } from "@/lib/settingsApi";
 
-export const AGENT_ACCESS_KEY = "prefs.general.agent_access";
+const AGENT_ACCESS_KEY = "prefs.general.agent_access";
 const JSON_HEADERS = { "Content-Type": "application/json" };
 export const SKILL_TARGETS = ["codex", "claude"] as const;
 export type SkillTarget = (typeof SKILL_TARGETS)[number];

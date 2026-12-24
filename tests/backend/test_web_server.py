@@ -13,7 +13,6 @@ import fitz  # type: ignore[import-untyped]
 import pytest
 from aiohttp import FormData
 from aiohttp.test_utils import TestClient, TestServer
-from settings_helpers import legacy_settings
 from static_retriever import StaticRetriever
 
 from engine.api import KnowledgeRepositoryApi
@@ -29,6 +28,7 @@ from engine.domain.models import (
 from engine.search.index_compatibility import IndexCompatibilityStore
 from engine.settings.config import Config
 from engine.settings.secret_store import EncryptedSecretStore
+from engine.settings.store import SettingsStore
 from engine.storage.memory import InMemorySourceDocumentStore
 from engine.storage.sync_target_memory import InMemorySyncTarget
 from server.app import build_app
@@ -388,7 +388,9 @@ async def test_upload_empty_file_rejected(tmp_path: Path) -> None:
 
 async def test_upload_moves_staging_file_into_managed_pdf_repository(tmp_path: Path) -> None:
     data_dir = tmp_path / "data"
-    initializer = AppInitializer(legacy_settings({"vector_db": {"backend": "lexical"}}), data_dir)
+    initializer = AppInitializer(
+        SettingsStore.in_memory({"flow.vector_store.backend": "lexical"}), data_dir
+    )
     await initializer.initialize()
     assert initializer.api is not None
 

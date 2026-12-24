@@ -176,7 +176,6 @@ class GraphService:
         list_collections: Callable[[], Awaitable[list[Collection]]] | None = None,
         list_scope_documents: Callable[[str], Awaitable[list[SourceDocument]]] | None = None,
         shutdown_vision: Callable[[], Awaitable[None]] | None = None,
-        is_milvus_build_running: Callable[[], bool] | None = None,
     ) -> None:
         self._source_store = source_store
         self._lightrag_registry = lightrag_registry
@@ -189,13 +188,9 @@ class GraphService:
         self._list_collections_cb = list_collections
         self._list_scope_documents_cb = list_scope_documents
         self._shutdown_vision_cb = shutdown_vision
-        self._is_milvus_build_running_cb = is_milvus_build_running
         self._graph_build_jobs: dict[str, BuildJob] = {}
         self._build_tasks: dict[str, asyncio.Task[None]] = {}
         self._build_pause_events: dict[str, asyncio.Event] = {}
-
-    def _is_milvus_build_running(self) -> bool:
-        return bool(self._is_milvus_build_running_cb and self._is_milvus_build_running_cb())
 
     async def shutdown_vision(self, *args: Any, **kwargs: Any) -> None:
         if self._shutdown_vision_cb is not None:

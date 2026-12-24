@@ -83,13 +83,6 @@ export interface ImportPreview {
   in_library: { doc_id: string; title: string } | null;
 }
 
-/** 来源栏每条来源上的入库状态。 */
-export interface SourceImportState {
-  import_id: string;
-  status: ImportStatus;
-  doc_id: string;
-}
-
 export const IMPORTS_CHANGED_EVENT = "ka:imports-changed";
 
 export function notifyImportsChanged(): void {

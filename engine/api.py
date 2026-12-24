@@ -59,7 +59,6 @@ from engine.graph.service import (  # noqa: F401
     _codex_custom_kg,
     _extract_raw_doc_text,
 )
-from engine.legacy_import.api_legacy_import import LegacyImportApiMixin
 from engine.llm.api_providers import ProvidersApiMixin
 from engine.llm.base import ModelRef
 from engine.notion.service import (  # noqa: F401
@@ -154,7 +153,6 @@ class KnowledgeRepositoryApi(
     AnswerPromptMixin,
     CapabilitiesApiMixin,
     ExternalApiMixin,
-    LegacyImportApiMixin,
     LibraryIoApiMixin,
     ProvidersApiMixin,
     RuntimeModelsApiMixin,
@@ -224,8 +222,6 @@ class KnowledgeRepositoryApi(
         self._figure_caption_pipeline = figure_caption_pipeline
         self._vision_job: Any = None
         self._vision_task: asyncio.Task[None] | None = None
-        self._legacy_import_job: dict[str, Any] | None = None
-        self._legacy_import_task: asyncio.Task[None] | None = None
         self._restart_task: asyncio.Task[None] | None = None
         self._tool_distributor: Any = None
         self._paper_importer: Any = None
@@ -270,10 +266,6 @@ class KnowledgeRepositoryApi(
             list_collections=self.list_collections,
             list_scope_documents=self.list_scope_documents,
             shutdown_vision=self.shutdown_vision,
-            is_milvus_build_running=lambda: (
-                self.index._milvus_build_task is not None
-                and not self.index._milvus_build_task.done()
-            ),
         )
         self.documents = DocumentService(
             source_store=source_store,
@@ -502,14 +494,6 @@ class KnowledgeRepositoryApi(
         self.notion._notion_sync_task = value
 
     @property
-    def _notion_sync_pipeline(self) -> Any:
-        return self.notion._notion_sync_pipeline
-
-    @_notion_sync_pipeline.setter
-    def _notion_sync_pipeline(self, value: Any) -> None:
-        self.notion._notion_sync_pipeline = value
-
-    @property
     def _zotero_pipeline(self) -> Any:
         return self.zotero._zotero_pipeline
 
@@ -548,14 +532,6 @@ class KnowledgeRepositoryApi(
     @_ask_tasks.setter
     def _ask_tasks(self, value: dict[str, asyncio.Task[dict[str, Any]]]) -> None:
         self.chat._ask_tasks = value
-
-    @property
-    def _ingest_job(self) -> Any:
-        return self.documents._ingest_job
-
-    @_ingest_job.setter
-    def _ingest_job(self, value: Any) -> None:
-        self.documents._ingest_job = value
 
     # ── 延迟装配挂载点 ──────────────────────────────────────────
     def attach_zotero_pipeline(self, pipeline: Any) -> None:
@@ -861,14 +837,8 @@ class KnowledgeRepositoryApi(
 
     # ── notion 领域服务委派 ────────────────────────────────
 
-    async def _notion_push_all(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.notion._notion_push_all(*args, **kwargs)
-
     async def sync_notion_push(self, *args: Any, **kwargs: Any) -> Any:
         return await self.notion.sync_notion_push(*args, **kwargs)
-
-    async def _run_notion_push(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.notion._run_notion_push(*args, **kwargs)
 
     def get_active_notion_sync_job(self, *args: Any, **kwargs: Any) -> Any:
         return self.notion.get_active_notion_sync_job(*args, **kwargs)
@@ -878,12 +848,6 @@ class KnowledgeRepositoryApi(
 
     async def push_note_to_notion(self, *args: Any, **kwargs: Any) -> Any:
         return await self.notion.push_note_to_notion(*args, **kwargs)
-
-    async def _push_note_keep_local(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.notion._push_note_keep_local(*args, **kwargs)
-
-    async def _push_note_outbox(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.notion._push_note_outbox(*args, **kwargs)
 
     async def get_notion_push_status(self, *args: Any, **kwargs: Any) -> Any:
         return await self.notion.get_notion_push_status(*args, **kwargs)
@@ -899,17 +863,8 @@ class KnowledgeRepositoryApi(
     async def save_zotero_server_key(self, *args: Any, **kwargs: Any) -> Any:
         return await self.zotero.save_zotero_server_key(*args, **kwargs)
 
-    def _arm_zotero_account_change(self, *args: Any, **kwargs: Any) -> Any:
-        return self.zotero._arm_zotero_account_change(*args, **kwargs)
-
     async def resolve_zotero_account_change(self, *args: Any, **kwargs: Any) -> Any:
         return await self.zotero.resolve_zotero_account_change(*args, **kwargs)
-
-    async def _preflight_zotero_snapshot(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.zotero._preflight_zotero_snapshot(*args, **kwargs)
-
-    async def _reset_local_zotero_mirror(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.zotero._reset_local_zotero_mirror(*args, **kwargs)
 
     async def detect_zotero_duplicate_documents(self, *args: Any, **kwargs: Any) -> Any:
         return await self.zotero.detect_zotero_duplicate_documents(*args, **kwargs)
@@ -920,9 +875,6 @@ class KnowledgeRepositoryApi(
     async def confirm_zotero_account_merge(self, *args: Any, **kwargs: Any) -> Any:
         return await self.zotero.confirm_zotero_account_merge(*args, **kwargs)
 
-    async def _delete_zotero_duplicate_document(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.zotero._delete_zotero_duplicate_document(*args, **kwargs)
-
     async def delete_zotero_server_key(self, *args: Any, **kwargs: Any) -> Any:
         return await self.zotero.delete_zotero_server_key(*args, **kwargs)
 
@@ -931,9 +883,6 @@ class KnowledgeRepositoryApi(
 
     async def sync_zotero_pull(self, *args: Any, **kwargs: Any) -> Any:
         return await self.zotero.sync_zotero_pull(*args, **kwargs)
-
-    async def _run_zotero_pull(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.zotero._run_zotero_pull(*args, **kwargs)
 
     def get_active_zotero_sync_job(self, *args: Any, **kwargs: Any) -> Any:
         return self.zotero.get_active_zotero_sync_job(*args, **kwargs)
@@ -952,9 +901,6 @@ class KnowledgeRepositoryApi(
     async def estimate_graph_build(self, *args: Any, **kwargs: Any) -> Any:
         return await self.graph.estimate_graph_build(*args, **kwargs)
 
-    async def _preflight_lightrag_build_ready(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.graph._preflight_lightrag_build_ready(*args, **kwargs)
-
     async def build_graph(self, *args: Any, **kwargs: Any) -> Any:
         return await self.graph.build_graph(*args, **kwargs)
 
@@ -969,12 +915,6 @@ class KnowledgeRepositoryApi(
 
     async def retry_codex_graph_task(self, *args: Any, **kwargs: Any) -> Any:
         return await self.graph.retry_codex_graph_task(*args, **kwargs)
-
-    async def _ensure_codex_graph_job(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.graph._ensure_codex_graph_job(*args, **kwargs)
-
-    async def _sync_codex_graph_job(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.graph._sync_codex_graph_job(*args, **kwargs)
 
     async def cancel_build_tasks(self) -> None:
         """取消图谱、Milvus 构建与识图任务并等待收尾；调用方先停止创建任务的调度器。"""
@@ -1003,44 +943,8 @@ class KnowledgeRepositoryApi(
     async def restore_paused_build_job(self, *args: Any, **kwargs: Any) -> Any:
         return await self.graph.restore_paused_build_job(*args, **kwargs)
 
-    def _build_job_db_snapshot(self, *args: Any, **kwargs: Any) -> Any:
-        return self.graph._build_job_db_snapshot(*args, **kwargs)
-
-    def _build_job_from_snapshot(self, *args: Any, **kwargs: Any) -> Any:
-        return self.graph._build_job_from_snapshot(*args, **kwargs)
-
-    def _refresh_build_progress(self, *args: Any, **kwargs: Any) -> Any:
-        return self.graph._refresh_build_progress(*args, **kwargs)
-
-    async def _enter_build_paused(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.graph._enter_build_paused(*args, **kwargs)
-
-    async def _build_pause_gate(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.graph._build_pause_gate(*args, **kwargs)
-
-    async def _run_lightrag_build_job(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.graph._run_lightrag_build_job(*args, **kwargs)
-
-    async def _lightrag_text_for_doc(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.graph._lightrag_text_for_doc(*args, **kwargs)
-
-    async def _lightrag_docs_for_build(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.graph._lightrag_docs_for_build(*args, **kwargs)
-
-    async def _resolve_collection(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.graph._resolve_collection(*args, **kwargs)
-
     async def get_graph_stats(self, *args: Any, **kwargs: Any) -> Any:
         return await self.graph.get_graph_stats(*args, **kwargs)
-
-    def _graph_build_running(self, *args: Any, **kwargs: Any) -> Any:
-        return self.graph._graph_build_running(*args, **kwargs)
-
-    def _lightrag_index_is_compatible(self, *args: Any, **kwargs: Any) -> Any:
-        return self.graph._lightrag_index_is_compatible(*args, **kwargs)
-
-    def _mark_lightrag_collection_incompatible(self, *args: Any, **kwargs: Any) -> Any:
-        return self.graph._mark_lightrag_collection_incompatible(*args, **kwargs)
 
     async def _mark_lightrag_pending(self, *args: Any, **kwargs: Any) -> Any:
         return await self.graph._mark_lightrag_pending(*args, **kwargs)
@@ -1118,12 +1022,6 @@ class KnowledgeRepositoryApi(
     async def run_milvus_rebuild_to_completion(self, *args: Any, **kwargs: Any) -> Any:
         return await self.index.run_milvus_rebuild_to_completion(*args, **kwargs)
 
-    def _record_milvus_progress(self, *args: Any, **kwargs: Any) -> Any:
-        return self.index._record_milvus_progress(*args, **kwargs)
-
-    async def _run_milvus_rebuild(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.index._run_milvus_rebuild(*args, **kwargs)
-
     def get_active_milvus_build_job(self, *args: Any, **kwargs: Any) -> Any:
         return self.index.get_active_milvus_build_job(*args, **kwargs)
 
@@ -1133,53 +1031,17 @@ class KnowledgeRepositoryApi(
     def delete_local_embedding_model(self, *args: Any, **kwargs: Any) -> Any:
         return self.index.delete_local_embedding_model(*args, **kwargs)
 
-    def _milvus_index_is_compatible(self, *args: Any, **kwargs: Any) -> Any:
-        return self.index._milvus_index_is_compatible(*args, **kwargs)
-
     async def _milvus_retrieval_fallback_reason(self, *args: Any, **kwargs: Any) -> Any:
         return await self.index._milvus_retrieval_fallback_reason(*args, **kwargs)
 
-    def _mark_milvus_incompatible(self, *args: Any, **kwargs: Any) -> Any:
-        return self.index._mark_milvus_incompatible(*args, **kwargs)
-
-    async def _mark_document_needs_reindex(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.index._mark_document_needs_reindex(*args, **kwargs)
-
     def _notify_auto_reindex(self, *args: Any, **kwargs: Any) -> Any:
         return self.index._notify_auto_reindex(*args, **kwargs)
-
-    async def _clear_document_needs_reindex(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.index._clear_document_needs_reindex(*args, **kwargs)
-
-    async def _run_milvus_data_cleaning(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.index._run_milvus_data_cleaning(*args, **kwargs)
-
-    async def _ensure_document_chunks_current(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.index._ensure_document_chunks_current(*args, **kwargs)
-
-    async def _index_document_chunks_with_retry(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.index._index_document_chunks_with_retry(*args, **kwargs)
-
-    async def _run_milvus_op_with_retry(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.index._run_milvus_op_with_retry(*args, **kwargs)
-
-    async def _embed_chunks_with_retry(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.index._embed_chunks_with_retry(*args, **kwargs)
-
-    async def _upsert_vectors_with_retry(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.index._upsert_vectors_with_retry(*args, **kwargs)
-
-    async def _upsert_milvus_chunks_with_retry(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.index._upsert_milvus_chunks_with_retry(*args, **kwargs)
 
     async def _index_document(self, *args: Any, **kwargs: Any) -> Any:
         return await self.index._index_document(*args, **kwargs)
 
     async def _remove_document_index(self, *args: Any, **kwargs: Any) -> Any:
         return await self.index._remove_document_index(*args, **kwargs)
-
-    async def _sync_milvus_collection_move(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.index._sync_milvus_collection_move(*args, **kwargs)
 
     async def _invalidate_embedding_indexes(self, *args: Any, **kwargs: Any) -> Any:
         return await self.index._invalidate_embedding_indexes(*args, **kwargs)
@@ -1201,32 +1063,14 @@ class KnowledgeRepositoryApi(
     def default_collection_name(self, *args: Any, **kwargs: Any) -> Any:
         return self.documents.default_collection_name(*args, **kwargs)
 
-    async def _ensure_default_collection(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.documents._ensure_default_collection(*args, **kwargs)
-
-    def _assert_not_default_collection(self, *args: Any, **kwargs: Any) -> Any:
-        return self.documents._assert_not_default_collection(*args, **kwargs)
-
     async def delete_collection(self, *args: Any, **kwargs: Any) -> Any:
         return await self.documents.delete_collection(*args, **kwargs)
-
-    async def _delete_collection_into_default(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.documents._delete_collection_into_default(*args, **kwargs)
-
-    async def _assert_name_unique_under_parent(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.documents._assert_name_unique_under_parent(*args, **kwargs)
-
-    async def _assert_local_editable(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.documents._assert_local_editable(*args, **kwargs)
 
     async def create_subcollection(self, *args: Any, **kwargs: Any) -> Any:
         return await self.documents.create_subcollection(*args, **kwargs)
 
     async def rename_collection(self, *args: Any, **kwargs: Any) -> Any:
         return await self.documents.rename_collection(*args, **kwargs)
-
-    async def _cascade_collection_rename(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.documents._cascade_collection_rename(*args, **kwargs)
 
     async def repair_renamed_collections(self, *args: Any, **kwargs: Any) -> Any:
         return await self.documents.repair_renamed_collections(*args, **kwargs)
@@ -1291,9 +1135,6 @@ class KnowledgeRepositoryApi(
     async def create_collection_note(self, *args: Any, **kwargs: Any) -> Any:
         return await self.documents.create_collection_note(*args, **kwargs)
 
-    def _resolve_document_artifact_path(self, *args: Any, **kwargs: Any) -> Any:
-        return self.documents._resolve_document_artifact_path(*args, **kwargs)
-
     async def document_biblio_meta(self, *args: Any, **kwargs: Any) -> Any:
         return await self.documents.document_biblio_meta(*args, **kwargs)
 
@@ -1309,15 +1150,6 @@ class KnowledgeRepositoryApi(
     async def register_document(self, *args: Any, **kwargs: Any) -> Any:
         return await self.documents.register_document(*args, **kwargs)
 
-    async def _index_uploaded_document(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.documents._index_uploaded_document(*args, **kwargs)
-
-    async def _commit_uploaded_document_vectors(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.documents._commit_uploaded_document_vectors(*args, **kwargs)
-
-    async def _register_document_without_ingest(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.documents._register_document_without_ingest(*args, **kwargs)
-
     async def classify_document(self, *args: Any, **kwargs: Any) -> Any:
         return await self.documents.classify_document(*args, **kwargs)
 
@@ -1330,17 +1162,11 @@ class KnowledgeRepositoryApi(
     async def reextract_document(self, *args: Any, **kwargs: Any) -> Any:
         return await self.documents.reextract_document(*args, **kwargs)
 
-    def _doc_needs_pdf_reextract(self, *args: Any, **kwargs: Any) -> Any:
-        return self.documents._doc_needs_pdf_reextract(*args, **kwargs)
-
     async def reprocess_documents_with_stale_cleaning(self, *args: Any, **kwargs: Any) -> Any:
         return await self.documents.reprocess_documents_with_stale_cleaning(*args, **kwargs)
 
     def get_active_ingest_job(self, *args: Any, **kwargs: Any) -> Any:
         return self.documents.get_active_ingest_job(*args, **kwargs)
-
-    def _unlink_managed_document(self, *args: Any, **kwargs: Any) -> Any:
-        return self.documents._unlink_managed_document(*args, **kwargs)
 
 
 __all__ = [

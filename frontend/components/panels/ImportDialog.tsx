@@ -151,7 +151,7 @@ export function clip(text: string, max = 48): string {
 }
 
 /** 找不到 PDF 时：说明、能在浏览器打开的链接、试过的链接各自的失败原因。 */
-export function PendingLinks({ record, t }: { record: ImportRecord; t: T }) {
+function PendingLinks({ record, t }: { record: ImportRecord; t: T }) {
   return (
     <div className="imp-pending">
       <div className="imp-warn">{t("imp_pending", { n: record.tried.length })}</div>

@@ -12,11 +12,11 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } fro
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ds/Button";
 import { useToast } from "@/components/ui/Toast";
-import { getCapabilities, type CapabilitiesData } from "@/lib/api";
+import { getCapabilities, getLibrarySummary, type CapabilitiesData } from "@/lib/api";
 import { getAgentPrompt } from "@/lib/agentApi";
 import { useConsole } from "@/lib/ConsoleContext";
 import { useI18n, type I18nKey } from "@/lib/i18n";
-import { getLegacyImportState, listProviders, type Provider } from "@/lib/settingsApi";
+import { listProviders, type Provider } from "@/lib/settingsApi";
 import {
   ASK_SENT_EVENT,
   finishTour,
@@ -162,7 +162,7 @@ export function FirstRunTour() {
     const load = () => {
       getCapabilities().then((c) => { if (alive) setCaps(c); }).catch(() => undefined);
       listProviders().then((l) => { if (alive) setProviders(l.providers); }).catch(() => undefined);
-      getLegacyImportState().then((s) => { if (alive) setLibraryEmpty(s.library_empty); }).catch(() => undefined);
+      getLibrarySummary().then((s) => { if (alive) setLibraryEmpty(s.document_count === 0); }).catch(() => undefined);
     };
     load();
     const timer = setInterval(load, POLL_MS);

@@ -22,7 +22,7 @@ import {
 
 export type SettingInputVariant = "flow" | "ds";
 
-export const DS_INPUT_STYLE: React.CSSProperties = {
+const DS_INPUT_STYLE: React.CSSProperties = {
   height: 30,
   padding: "0 10px",
   border: "1px solid var(--border-strong)",
