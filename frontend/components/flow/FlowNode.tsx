@@ -170,6 +170,8 @@ export function FlowNode({
   onRefresh,
   onInstall,
   onRebuildIndex,
+  onRestartService,
+  restarting,
   onClearMilvusLock,
   clearingMilvusLock,
   onClose,
@@ -196,6 +198,8 @@ export function FlowNode({
   onRefresh?: () => Promise<void>;
   onInstall: (dep: DependencyStatus) => void;
   onRebuildIndex: () => void;
+  onRestartService?: () => void;
+  restarting?: boolean;
   onClearMilvusLock?: () => void;
   clearingMilvusLock?: boolean;
   onClose?: () => void;
@@ -248,6 +252,30 @@ export function FlowNode({
       ? stage.detail.reason
       : "";
   const milvusLockDetected = id === "vector_store" && stage.detail.lock_detected === true;
+  const embeddingProbeStatus =
+    id === "embedding" && typeof stage.detail.probe_status === "string"
+      ? stage.detail.probe_status
+      : "";
+  const embeddingReason =
+    id === "embedding" && typeof stage.detail.reason === "string" ? stage.detail.reason.trim() : "";
+  const showEmbeddingAlert =
+    id === "embedding" &&
+    stage.status === "degraded" &&
+    (embeddingProbeStatus === "timeout" ||
+      embeddingProbeStatus === "failed" ||
+      embeddingProbeStatus === "background_ready");
+  const embeddingAlertTitle =
+    embeddingProbeStatus === "timeout"
+      ? t("flow_embedding_timeout_title")
+      : embeddingProbeStatus === "background_ready"
+        ? t("flow_embedding_bg_ready_title")
+        : t("flow_embedding_failed_title");
+  const vectorWaitingError =
+    id === "vector_store" &&
+    stage.detail.waiting_for_embedding === true &&
+    (stage.detail.embedding_probe_status === "timeout" ||
+      stage.detail.embedding_probe_status === "failed" ||
+      stage.detail.embedding_probe_status === "background_ready");
 
   return (
     <div
@@ -315,8 +343,39 @@ export function FlowNode({
           </div>
         )}
 
+        {showEmbeddingAlert && (
+          <div className="flow-dep-row flow-dep-row--detail" onClick={(event) => event.stopPropagation()}>
+            <div className="flow-dep-head">
+              <span className="flow-dep-icon"><AlertIcon /></span>
+              <span className="flow-dep-name">{embeddingAlertTitle}</span>
+              {onRestartService && (
+                <button
+                  type="button"
+                  className="flow-dep-button"
+                  disabled={restarting}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onRestartService();
+                  }}
+                >
+                  {restarting
+                    ? t("flow_restart_running")
+                    : embeddingProbeStatus === "background_ready"
+                      ? t("flow_restart_service")
+                      : t("flow_embedding_retry")}
+                </button>
+              )}
+            </div>
+            {embeddingReason && <p className="flow-dep-reason">{embeddingReason}</p>}
+          </div>
+        )}
+
         {id === "vector_store" && stage.detail.waiting_for_embedding === true && (
-          <div className="flow-consequence">{t("flow_vector_waiting_embedding")}</div>
+          <div className={`flow-consequence ${vectorWaitingError ? "flow-consequence--warn" : ""}`}>
+            {vectorWaitingError
+              ? t("flow_vector_waiting_embedding_error")
+              : t("flow_vector_waiting_embedding")}
+          </div>
         )}
 
         {canSwitch && stage.consequence !== "none" && (

@@ -24,6 +24,12 @@
 
 ### 修复 (Fixed)
 
+- **模型 API 端点无响应时应用无法启动，并透出前端降级原因（P59）。**
+  - *根因*：此前 `AppInitializer.initialize()` 在打印 `KA_READY` 前同步等待 Embedding 维度探针，且外部 `openai_compatible` 端点复用了本地模型 180s 的 `load_timeout_seconds`（叠加 `ExternalEmbeddingProvider` 60s×2 次重试共 121s），超过 Tauri 桌面壳 60s `READY_TIMEOUT` 后被直接强杀（无探测超时日志与 shutdown 日志）。
+  - *后端解耦与超时收口*（新增 `engine/search/embedding/probe.py`，更新 `engine/app_initializer.py`、`engine/api.py`、`engine/capabilities/api_capabilities.py`）：外部端点启动探针独立采用 10s 短超时并在超时后取消挂起 HTTP 请求；本地模型启动阻塞窗口封顶 30s（低于桌面壳 60s 上限），超时后保留后台下载任务并在完成后将状态切至 `background_ready`；`/api/capabilities` 在 `embedding` 与 `vector_store` 节点叠加结构化 `probe_status`、`reason`、`background_active` 与 `embedding_probe_status`。
+  - *前端可见性*（`frontend/components/flow/FlowNode.tsx`、`FlowDiagram.tsx`、`FlowPageContent.tsx`、`frontend/components/layout/TopBar.tsx`、`frontend/lib/flowHealth.ts`、`frontend/lib/i18n.ts`、`frontend/styles/tokens-flow-controls.css`）：数据流页 Embedding 节点在超时/失败/后台就绪时以可换行告警条展示完整原因并提供「重试连接 / 重启服务」按钮，向量库节点区分未配置与 Embedding 故障文案，顶栏「数据流」按钮补充降级原因 tooltip 并在启动检测到已配置 Embedding 故障时弹一次提示。
+  - *测试*：新增 `tests/backend/test_embedding_startup_probe.py`（含真实本地挂起 TCP 服务端端到端复现）。
+
 - **PDF 正文读串与漏字修复（P56，`cleaning-v7`：旧文档在升级后首次启动时自动重抽并重建索引）。**
   - *双栏读串*（新增 `kacore/managers/pdf_reading_order.py`）：一行页脚、标题或摘要跨过栏沟时，不再把左右两栏逐行混读。
   - *页边文字*（新增 `kacore/managers/pdf_lines.py`）：栏外标题、期号、校样行号不再插进句子。

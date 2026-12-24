@@ -372,6 +372,8 @@ export function FlowPageContent({ onClose }: { onClose?: () => void } = {}) {
           onRefresh={handleManualRefresh}
           onInstall={handleInstall}
           onRebuildIndex={handleRebuildIndex}
+          onRestartService={handleRestartService}
+          restarting={restarting}
           onClearMilvusLock={handleMilvusLockHelp}
           onClose={onClose}
           handleRef={diagramRef}

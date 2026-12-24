@@ -31,6 +31,12 @@ from engine.documents import extraction_pool
 from engine.documents.category_manager import CategoryManager
 from engine.documents.ingest_manager import IngestManager
 from engine.domain.models import Collection, SyncTargetKind
+from engine.search.embedding.probe import (
+    EmbeddingProbeState,
+    EmbeddingProbeTimeoutError,
+    probe_embedding_dimension,
+    startup_probe_timeout,
+)
 from engine.settings.config import Config
 from engine.storage.migration_runner import run_migrations
 from engine.storage.search_index import backfill_search_index
@@ -48,12 +54,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("AppInitializer")
 
-# 维度探针文本：内容无所谓，只为拿到一条真实向量的长度。
-_EMBEDDING_PROBE_TEXT = "knowledge-repository-dimension-probe"
-
-
-class _EmbeddingProbeTimeout(RuntimeError):
-    """维度探针在配置时限内未返回；消息已是面向用户的中文说明。"""
+_EmbeddingProbeTimeout = EmbeddingProbeTimeoutError
 
 
 class AppInitializer:
@@ -107,6 +108,7 @@ class AppInitializer:
         self.embedding_provider: EmbeddingProvider | None = None
         self.embedding_dimension: int | None = None
         self.embedding_fingerprint: str | None = None
+        self.embedding_probe_state: EmbeddingProbeState = EmbeddingProbeState()
         self.index_compatibility: IndexCompatibilityStore | None = None
         self.retrieval_orchestrator: RetrievalOrchestrator | None = None
         self.progress_store: ProgressStore = ProgressStore()
@@ -310,6 +312,10 @@ class AppInitializer:
             embedding_fingerprint,
         )
 
+        self.embedding_provider = None
+        self.embedding_dimension = None
+        self.embedding_fingerprint = None
+        self.embedding_probe_state = EmbeddingProbeState()
         self.index_compatibility = IndexCompatibilityStore(
             self._data_dir / "index_compatibility.json"
         )
@@ -319,14 +325,16 @@ class AppInitializer:
         online_unset = embedding_cfg.provider == "external" and not embedding_cfg.base_url
         embedding_runtime_available = not (local_missing or online_unset)
         if not embedding_runtime_available:
+            reason = (
+                "no online API connection chosen yet"
+                if online_unset
+                else "local model component not installed"
+            )
+            self.embedding_probe_state.mark_unconfigured(reason)
             logger.warning(
                 "Embedding is not ready (%s): Milvus Lite is built in and turns on once embedding "
                 "is set up; until then search uses SQLite keyword recall.",
-                (
-                    "no online API connection chosen yet"
-                    if online_unset
-                    else "local model component not installed"
-                ),
+                reason,
             )
             return False
 
@@ -335,17 +343,26 @@ class AppInitializer:
 
         from engine.search.embedding.factory import EmbeddingProviderFactory
 
+        probe_timeout = startup_probe_timeout(
+            embedding_cfg.provider, embedding_cfg.load_timeout_seconds
+        )
         logger.info(
-            "starting embedding dimension probe: %s timeout %ss",
+            "starting embedding dimension probe: %s timeout %gs",
             self._config.describe_embedding(),
-            embedding_cfg.load_timeout_seconds or "none",
+            probe_timeout,
         )
         probe_started = time.monotonic()
         try:
             self.embedding_provider = EmbeddingProviderFactory.create_provider(
                 self._config, db_dir=str(self._data_dir)
             )
-            probe = await self._probe_embedding_dimension(self.embedding_provider, embedding_cfg)
+            probe = await probe_embedding_dimension(
+                self.embedding_provider,
+                provider_kind=embedding_cfg.provider,
+                model_name=embedding_cfg.model,
+                configured_load_timeout=embedding_cfg.load_timeout_seconds,
+                on_late_done=self._on_late_embedding_probe,
+            )
             if not probe:
                 raise RuntimeError("Embedding dimension probe returned an empty vector")
             self.embedding_dimension = len(probe)
@@ -353,35 +370,46 @@ class AppInitializer:
                 embedding_cfg, self.embedding_dimension
             )
             self._config.set_embedding_dimension(self.embedding_dimension)
+            self.embedding_probe_state.mark_ready()
             logger.info(
                 "embedding dimension probe done: %s dim=%d in %.1fs",
                 self._config.describe_embedding(),
                 self.embedding_dimension,
                 time.monotonic() - probe_started,
             )
-        except _EmbeddingProbeTimeout as exc:
+        except EmbeddingProbeTimeoutError as exc:
+            self._pending_probe_task = exc.pending_task
+            self.embedding_probe_state.mark_timeout(
+                str(exc),
+                background_active=exc.pending_task is not None,
+                timeout_seconds=exc.timeout_seconds,
+            )
             logger.error(
-                "Embedding dimension probe timed out (%ss); starting without vectors/graph: %s",
-                embedding_cfg.load_timeout_seconds,
+                "Embedding dimension probe timed out (%gs); starting without vectors/graph: %s",
+                exc.timeout_seconds or probe_timeout,
                 exc,
             )
             self._config.add_diagnostic(str(exc))
             self.embedding_provider = None
         except NotImplementedError as exc:
+            msg = f"Embedding provider unavailable: {exc}"
+            self.embedding_probe_state.mark_failed(msg)
             logger.warning(
                 "Embedding provider failed to initialize; graph and vector search are off: %s",
                 exc,
             )
-            self._config.add_diagnostic(f"Embedding provider unavailable: {exc}")
+            self._config.add_diagnostic(msg)
             self.embedding_provider = None
         except Exception as exc:
+            msg = f"Embedding dimension probe failed: {exc}"
+            self.embedding_probe_state.mark_failed(msg)
             logger.error(
                 "Embedding provider raised during initialization; graph and vector search are "
                 "off: %s",
                 exc,
                 exc_info=True,
             )
-            self._config.add_diagnostic(f"Embedding dimension probe failed: {exc}")
+            self._config.add_diagnostic(msg)
             self.embedding_provider = None
         return True
 
@@ -629,6 +657,7 @@ class AppInitializer:
             vector_store=self.vector_store,
             vector_store_init_error=self._vector_store_init_error,
             embedding_provider=self.embedding_provider,
+            embedding_probe_state=self.embedding_probe_state,
             retrieval_orchestrator=self.retrieval_orchestrator,
             deep_thinking_orchestrator=self.deep_thinking_orchestrator,
             enhanced_recall_orchestrator=self.enhanced_recall_orchestrator,
@@ -791,68 +820,31 @@ class AppInitializer:
             "AppInitializer.initialize() finished in %.1fs", time.monotonic() - init_started
         )
 
-    # ── Embedding 维度探针 ──────────────────────────────────────
-    async def _probe_embedding_dimension(
-        self, provider: EmbeddingProvider, embedding_cfg: Any
-    ) -> list[float]:
-        """探一次真实向量维度，最多等 `embedding.load_timeout_seconds` 秒。
-
-        为何不用 `asyncio.wait_for`：超时时它会取消探针任务，而本地 provider 的权重下载跑在
-        `asyncio.to_thread` 的线程里、根本无法取消，取消只会丢掉「已下载一半」的进度信息。
-        故改为 `asyncio.wait`——放弃等待但保留任务，完成时由回调补记日志与诊断。
-
-        超时抛 `_EmbeddingProbeTimeout`（消息即用户可读的中文说明），由 `initialize()`
-        按既有失败兜底路径降级：embedding_provider 置空、写诊断、继续把 Web 控制台拉起来。
-        """
-        timeout_seconds = float(getattr(embedding_cfg, "load_timeout_seconds", 0) or 0)
-        if timeout_seconds <= 0:
-            return await provider.embed_query(_EMBEDDING_PROBE_TEXT)
-
-        task = asyncio.create_task(provider.embed_query(_EMBEDDING_PROBE_TEXT))
-        done, _pending = await asyncio.wait({task}, timeout=timeout_seconds)
-        if task in done:
-            return list(task.result())
-
-        self._pending_probe_task = task
-        task.add_done_callback(self._on_late_embedding_probe)
-        if str(getattr(embedding_cfg, "provider", "")) == "local":
-            raise _EmbeddingProbeTimeout(
-                f"Loading the local embedding model {embedding_cfg.model} timed out "
-                f"({timeout_seconds:g}s): the first use downloads the weights from HuggingFace, "
-                "and the download continues in the background. This start skipped vector search "
-                "and the knowledge graph (keyword search still works); click “Restart service” "
-                "again once it finishes."
-            )
-        raise _EmbeddingProbeTimeout(
-            f"Embedding API probe timed out ({timeout_seconds:g}s, model={embedding_cfg.model}): "
-            "check the address, network and API key, then restart the service. "
-            "This start skipped vector search and the knowledge graph (keyword search still works)."
-        )
-
+    # ── Embedding 后台探针回调 ──────────────────────────────────
     def _on_late_embedding_probe(self, task: asyncio.Task[Any]) -> None:
-        """超时后仍在后台跑的探针有了结果时补记一条日志/诊断。
-
-        用户据此知道「模型已经下完了，现在重启就能用」，而不是反复盲试。
-        """
+        """超时后仍在后台跑的本地探针有了结果时补记日志、诊断与运行态。"""
         self._pending_probe_task = None
         if task.cancelled():
             return
         exc = task.exception()
         if exc is not None:
+            msg = f"Background embedding probe failed: {exc}"
+            self.embedding_probe_state.mark_failed(msg)
             logger.error("Background embedding probe finally failed: %s", exc)
+            self._config.add_diagnostic(msg)
             return
         vector = task.result() or []
+        msg = (
+            "The embedding model is ready in the background; click “Restart service” to turn on "
+            "vector search and the knowledge graph."
+        )
+        self.embedding_probe_state.mark_background_ready(msg)
         logger.info(
-            (
-"Background embedding probe finished (dimension %d): the model is ready; "
-                    "click “Restart service” to turn on vector search."
-),
+            "Background embedding probe finished (dimension %d): the model is ready; "
+            "click “Restart service” to turn on vector search.",
             len(vector),
         )
-        self._config.add_diagnostic(
-"The embedding model is ready in the background; click “Restart service” to turn on "
-                    "vector search and the knowledge graph."
-        )
+        self._config.add_diagnostic(msg)
 
     async def _quiesce_indexes_for_backup(self) -> None:
         """完成索引落盘并释放文件锁；后续访问会按现有懒初始化契约重新打开。"""
