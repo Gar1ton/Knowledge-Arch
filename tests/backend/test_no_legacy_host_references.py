@@ -1,6 +1,6 @@
 """守卫：除旧数据导入器外，仓库文本不得再出现旧宿主框架名。
 
-Knowledge Arch 已与原聊天机器人宿主完全解耦；只有 `kacore/legacy_import/`（读取旧插件数据
+Knowledge Arch 已与原聊天机器人宿主完全解耦；只有 `engine/legacy_import/`（读取旧插件数据
 目录）需要知道它的名字；README 的项目来源说明例外。名称在此拼接生成，避免本文件自身命中。
 """
 from __future__ import annotations

@@ -245,17 +245,17 @@ uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requi
 # 2. Local backend server (token passed via KA_TOKEN env var; --port 0 = OS-assigned)
 # --dev-origin http://localhost:3000 is required so browser dev write requests (POST / PATCH)
 # from next dev are allowed by CORS instead of being rejected with 403.
-KA_TOKEN=dev .venv/bin/python -m ka_server serve --port 26618 --data-dir .dev_data \
+KA_TOKEN=dev .venv/bin/python -m server serve --port 26618 --data-dir .dev_data \
   --dev-origin http://localhost:3000
 
 # 3. Frontend dev server (next dev proxies /api/* to port 26618 using NEXT_PUBLIC_KA_TOKEN)
-cd web/frontend && npm ci && NEXT_PUBLIC_KA_TOKEN=dev npm run dev
+cd frontend && npm ci && NEXT_PUBLIC_KA_TOKEN=dev npm run dev
 
 # 4. Desktop shell (requires Rust stable; see desktop/README.md)
 cd desktop && npm ci && npx tauri dev
 ```
 
-- Frontend & HTTP API docs: [`web/frontend/README.md`](./web/frontend/README.md), [`web/README.md`](./web/README.md).
+- Frontend & engine docs: [`frontend/README.md`](./frontend/README.md), [`engine/README.md`](./engine/README.md).
 - Desktop packaging & release process: [`desktop/README.md`](./desktop/README.md), [`docs/RELEASE.md`](./docs/RELEASE.md).
 - Release notes: [GitHub Releases](https://github.com/Gar1ton/Knowledge-Arch/releases).
 

@@ -1132,7 +1132,7 @@ class AppInitializer:
         logger.info("AppInitializer.reload() soft restart triggered")
         await self.teardown()
         self._settings.reload()
-        self._config = Config(self._settings.to_config_raw())
+        self._config = Config.from_settings(self._settings)
         try:
             await self.initialize_or_rollback()
         except Exception:

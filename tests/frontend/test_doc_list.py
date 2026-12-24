@@ -15,15 +15,15 @@ def call(fn: str, *args: Any) -> Any:
     """转译 lib/docList.ts，调用导出函数 `fn(*args)`，返回 JSON 结果。"""
     if shutil.which("node") is None:
         pytest.skip("node is not available")
-    if not (ROOT / "web/frontend/node_modules/typescript").exists():
+    if not (ROOT / "frontend/node_modules/typescript").exists():
         pytest.skip("frontend TypeScript dependency is not installed")
 
     script = textwrap.dedent(
         r"""
         const fs = require("node:fs");
         const path = require("node:path");
-        const ts = require(path.join(process.cwd(), "web/frontend/node_modules/typescript"));
-        const sourcePath = path.join(process.cwd(), "web/frontend/lib/docList.ts");
+        const ts = require(path.join(process.cwd(), "frontend/node_modules/typescript"));
+        const sourcePath = path.join(process.cwd(), "frontend/lib/docList.ts");
         const source = fs.readFileSync(sourcePath, "utf8");
         const output = ts.transpileModule(source, {
           compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },

@@ -9,7 +9,7 @@
                 uv 可执行文件放在解释器旁，供应用内安装可选组件（torch 等大包不进安装包）。
     ka/         kacore/、ka_server/、web/ 的路由模块、migrations/、AI 助手 skill（agent_skill/）；
                 另有标记文件 `.ka_bundle`，运行时据此把字节码缓存写到用户缓存目录。
-    frontend/   web/frontend/out/ 的静态导出（tauri.conf.json 的 frontendDist）。
+    frontend/   frontend/out/ 的静态导出（tauri.conf.json 的 frontendDist）。
 
 用法：
     python desktop/scripts/bundle_python.py                 # 全部

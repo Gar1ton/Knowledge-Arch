@@ -1,4 +1,4 @@
-# web/frontend — Knowledge Arch 界面
+# frontend — Knowledge Arch 界面
 
 Next.js（App Router）静态导出，由桌面壳加载。主窗口有「工作台」（文件 / 文档 / 问答三栏）与
 「数据流」两页；偏好设置（⌘, / Ctrl+,）有通用、外观、存储、本地模型、组件、诊断六组。
@@ -8,7 +8,7 @@ Next.js（App Router）静态导出，由桌面壳加载。主窗口有「工作
 Notion 设置包含本地变更自动同步开关和周期补偿间隔（默认 300 秒）。间隔设为 0
 只关闭周期补偿；关闭全部自动推送请关闭自动同步开关。共享进度条显示本轮笔记
 检查/标记数、调用尝试数、耗时及模型 token（0）。`npm run build` 产出静态导出
-`out/`，由桌面壳打进安装包加载。运行升级和筛选视图见 [Notion 同步指南](../../docs/NOTION_SYNC.md)。
+`out/`，由桌面壳打进安装包加载。运行升级和筛选视图见 [Notion 同步指南](../docs/NOTION_SYNC.md)。
 
 ## 开发
 

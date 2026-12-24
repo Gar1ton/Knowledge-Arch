@@ -244,17 +244,17 @@ uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requi
 
 # 2. 本地后端：token 只经环境变量传入；--port 0 = 系统分配
 # 必须加 --dev-origin http://localhost:3000 放行浏览器开发页的写请求（POST / PATCH），否则会被 CORS 拒绝为 403
-KA_TOKEN=dev .venv/bin/python -m ka_server serve --port 26618 --data-dir .dev_data \
+KA_TOKEN=dev .venv/bin/python -m server serve --port 26618 --data-dir .dev_data \
   --dev-origin http://localhost:3000
 
 # 3. 前端开发（next dev 把 /api/* 代理到 26618，token 取 NEXT_PUBLIC_KA_TOKEN）
-cd web/frontend && npm ci && NEXT_PUBLIC_KA_TOKEN=dev npm run dev
+cd frontend && npm ci && NEXT_PUBLIC_KA_TOKEN=dev npm run dev
 
 # 4. 桌面壳（需 Rust stable；见 desktop/README.md）
 cd desktop && npm ci && npx tauri dev
 ```
 
-- 前端与后端 HTTP 说明：[`web/frontend/README.md`](./web/frontend/README.md)、[`web/README.md`](./web/README.md)。
+- 前端与后端引擎说明：[`frontend/README.md`](./frontend/README.md)、[`engine/README.md`](./engine/README.md)。
 - 桌面端打包与发布流程：[`desktop/README.md`](./desktop/README.md)、[`docs/RELEASE.md`](./docs/RELEASE.md)。
 - 版本记录：[GitHub Releases](https://github.com/Gar1ton/Knowledge-Arch/releases)。
 

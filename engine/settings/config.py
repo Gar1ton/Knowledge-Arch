@@ -1,4 +1,4 @@
-"""类型化配置（见 config.README.md 与 ../ARCHITECTURE.md §5）。
+"""类型化配置（见 ARCHITECTURE.md §5）。
 
 唯一解析原始配置（启动配置与 runtime_config.json 合并后的 dict）的地方：
 原始 dict → Config → get_xxx_config() → XxxConfig。键名、默认值、类型集中于此。

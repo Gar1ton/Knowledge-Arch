@@ -5,7 +5,7 @@
 - `prefs.<group>.<field>`：偏好设置窗口里的应用级选项。
 
 `target` 把新键映射到既有 `Config` 的 (section, key)：`XxxConfig` dataclass 保留，改从
-`SettingsStore.to_config_raw()` 读值，因此业务层无需改动。默认值直接取自这些 dataclass，
+`Config.from_settings(store)` 实时视图读值，因此业务层无需改动。默认值直接取自这些 dataclass，
 保证换存储不改变行为。`owner` 标明谁消费该项：backend（后端）/ shell（桌面壳）/ frontend（界面）。
 """
 
