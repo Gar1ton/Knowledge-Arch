@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### 重构 (Refactored)
+
+- **整体架构重组（P57）：规范顶层布局、按业务能力重组引擎并建立严格无环 DAG，用户数据与全部 204 条 HTTP 接口零破坏。**
+  - *顶层布局与薄壳路由*：`kacore/` → `engine/`，`ka_server/` + `web/*.py` 合并为 `server/`（路由拆为 12 个 `server/routes/*.py` 模块），`web/frontend/` → `frontend/`；同步更新桌面壳 `desktop/src-tauri/src/sidecar.rs`（`python -I -m server serve`）、打包脚本 `bundle_python.py` / `appimage_inject_python.sh` 与 CI 工作流。
+  - *引擎按业务能力分包与 0 环 DAG*：`engine/` 根目录收口为 `__init__.py`、`api.py`、`app_initializer.py` 三个入口，全部业务模块按能力归入 17 个子包（`domain`、`common`、`settings`、`storage`、`extras`、`llm`、`documents`、`search`、`papers`、`answers`、`graph`、`zotero`、`notion`、`backup`、`figures`、`capabilities`、`legacy_import`）；删除空旧目录（`adapters`/`managers`/`pipelines`/`repository`/`utils`/`providers`）；新增 `tests/backend/test_architecture_dag.py` 强制守护 0 运行期环、0 `TYPE_CHECKING` 环与 `domain`/`common` 边界。
+  - *独立领域服务与组合根拆分*：抽离 `DocumentService`、`IndexService`、`GraphService`、`ZoteroService`、`NotionService`、`BackupService`、`ChatService` 及 `engine/domain/errors.py`，`engine/api.py` 从 5,303 行瘦身为 1,365 行薄委派门面；`engine/app_initializer.py::initialize()` 从 644 行拆为 8 个有序阶段方法（主入口 55 行）。
+  - *分表仓储与实时配置视图*：`engine/storage/sqlite.py`（2,029→810 行）与 `memory.py`（840→372 行）按表组拆出 `graph_*`、`notion_*`、`chat_notes_*`、`zotero_*`，并暴露独立的 `engine/graph/store.py` 与 `engine/notion/store.py`；新增 `engine/settings/view.py` 与 `Config.from_settings(store)` 实时视图，删除 `bridge.py` 与手动刷新桥。
+  - *流程去重与前端定向拆分*：合并 P50 遗留的问答会话/检索/校验追踪重复代码；`frontend/components/panels/ChatPanel.tsx`（1,905→1,103 行）拆出 `chat/{types,SourceMini,ThinkingTrace,MessageBubble,GraphBuildDialog}`，`frontend/styles/tokens.css`（2,083→8 行）按原层叠顺序拆为 4 个分片。
+  - *文档治理*：删除过时子目录模板 README，重写 `ARCHITECTURE.md`、`CONVENTIONS.md`、`CLAUDE.md`、`engine/README.md`，修正中英文 README 与子目录文档路径，将 `TODO.md` 的 P0–P56 历史记录归档至 `docs/TODO_ARCHIVE.md`。
+
 ### 修复 (Fixed)
 
 - **PDF 正文读串与漏字修复（P56，`cleaning-v7`：旧文档在升级后首次启动时自动重抽并重建索引）。**

@@ -1,34 +1,30 @@
-# kacore/ — 全部业务逻辑（单向分层）
+# engine/ — Knowledge Arch 业务引擎
 
-本目录承载项目的**所有业务逻辑**。运行环境（进程、HTTP）只在 `ka_server/` 与 `web/` 出现，越往内越纯粹。
+本目录承载项目的**全部核心业务逻辑**，与进程生命周期及 HTTP 传输完全解耦（运行壳在 `server/`，桌面壳在 `desktop/`）。
+所有子包构成严格无环 DAG，由 `tests/backend/test_architecture_dag.py` 强制守护。
 
-## 分层与依赖方向
+## 目录地图
 
-```
-ka_server(进程薄壳) → web(HTTP 路由) → api(业务门面) → managers/pipelines(编排) → repository(仓储) → domain(纯模型)
-                                                        └──── 横切：adapters · utils · config ────┘
-```
+| 路径 | 职责 |
+|------|------|
+| `app_initializer.py` | **组合根**：`AppInitializer` 分 8 个阶段装配子系统并反序 teardown。 |
+| `api.py` | **业务门面**：`KnowledgeRepositoryApi` 聚合 7 个领域服务与少量轻量 mixin；`server/routes/` 统一委派于此。 |
+| `domain/` | 纯标准库数据模型、领域错误（`errors.py`）、提供商与工具规格常量（零外部依赖）。 |
+| `common/` | 横切工具（文件锁、安全路径、时间工具、运行时探针、口令盒、Agent Skill 生成；零业务依赖）。 |
+| `settings/` | `SettingSpec` 唯一登记表、`SettingsStore`、加密机密库、`Config` 实时视图（`view.py`）与旧键翻译。 |
+| `storage/` | 持久化抽象（`base.py`）、SQLite/Memory 分表仓储、迁移执行器、Milvus Lite 向量库与嵌入缓存。 |
+| `extras/` | `uv` 按需安装可选组件（本地模型 / LightRAG / R2）到数据目录 `extras/<pack>/`。 |
+| `llm/` | 模型供应商注册表、`ModelRouter`、OpenAI/Anthropic 聊天客户端、嵌入客户端、JSON 契约与 Provider API。 |
+| `documents/` | PDF/Markdown 抽取、阅读顺序/连字/脚注清洗、分块、产物溯源与 `DocumentService`。 |
+| `search/` | 词法 FTS5 + 向量 + 结构锚点混合召回、本地/远程重排与 `IndexService`。 |
+| `papers/` | 外部学术文献检索（Crossref / arXiv / OpenAlex / Semantic Scholar 等）、PDF 解析与自动入库。 |
+| `answers/` | 默认 / 增强 / 深度思考 / 全文 / 图谱问答流水线、引文格式、证据会话与 `ChatService`。 |
+| `graph/` | LightRAG 知识图谱封装、独立图谱存储门面（`store.py`）与 `GraphService`。 |
+| `zotero/` | Zotero Web API 读写客户端、拉取同步、双向认领、本地文件推送与 `ZoteroService`。 |
+| `notion/` | Notion REST API 客户端、单向同步与正文保护、独立存储门面（`store.py`）与 `NotionService`。 |
+| `backup/` | Cloudflare R2 备份恢复、`.kaarch` 打包导入/合并、配额管理与 `BackupService`。 |
+| `figures/` | PDF 图表定位、视觉模型描述生成与 Vision API。 |
+| `capabilities/` | 只读系统能力与数据流各环节就绪度快照。 |
+| `legacy_import/` | 旧版插件数据一次性迁移导入器（唯一允许引用旧宿主框架名的目录）。 |
 
-**依赖只能指向内层（向下），永不反向。** 详见 developer 分支的 [`ARCHITECTURE.md`](https://github.com/Gar1ton/Knowledge-Arch/blob/developer/ARCHITECTURE.md)。
-
-## 本目录成员
-
-| 路径 | 角色 | 说明 |
-|------|------|------|
-| `app_initializer.py` | **组合根** | `AppInitializer`：按依赖序构造全部子系统 + 生命周期管理。 |
-| `config.py` / `config.README.md` | 类型化配置 | 原始 dict → `get_xxx_config()` dataclass。 |
-| `api.py` / `api.README.md` | 业务门面 | 框架无关纯函数；`web/` 委派于此。 |
-| `domain/` | 领域模型 | 纯数据，零依赖（依赖方向的圆心）。 |
-| `repository/` | 仓储 | 接口先行：`base`(ABC) + `sqlite`(生产) + `memory`(测试)。 |
-| `managers/` | 编排服务 | 用例编排，含 ABC 基类层级。 |
-| `adapters/` | 适配翻译 | 外部服务（LLM / Notion / Zotero）↔ `domain` 对象。 |
-| `pipelines/` | 领域管线 | 多步骤业务流水线（检索/同步/深度思考等）。 |
-| `utils/` | 工具 | 无业务语义的横切工具。 |
-| `settings/` / `providers/` | 设置与模型连接 | SettingSpec 登记表、SettingsStore、连接与「模型分配」路由。 |
-| `extras/` | 可选组件 | 用 uv 把本地模型 / 知识图谱 / R2 依赖装进数据目录 `extras/<pack>/`，启动时加入 `sys.path`。 |
-| `legacy_import/` | 旧数据导入 | 复制旧版插件数据 → 改写路径 → 迁移 → 翻译配置；唯一允许出现旧宿主名的目录。 |
-| `api_*.py` | 门面 mixin | 按职责拆出的 `KnowledgeRepositoryApi` 子门面（设置、能力 / 组件、回答提示、旧数据导入…）。 |
-
-## 在此新增代码？
-
-照 [`ARCHITECTURE.md` §8 新增子系统清单](https://github.com/Gar1ton/Knowledge-Arch/blob/developer/ARCHITECTURE.md) 执行：定层级 → 先定接口 → 写实现 → 加配置 → 组合根注入 → 接路由 → 写测试 → 更新治理三件套。
+详细架构规范见 developer 分支的 [`ARCHITECTURE.md`](https://github.com/Gar1ton/Knowledge-Arch/blob/developer/ARCHITECTURE.md)。

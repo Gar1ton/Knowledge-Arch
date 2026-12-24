@@ -1,147 +1,106 @@
-# ARCHITECTURE — 架构圣经
+# ARCHITECTURE — 架构与边界说明
 
-> 本文件解释**为什么这样分层、代码放哪、依赖指向哪**。任何 agent 在落地代码前必须理解本文件。
-> 核心理念一句话：**单向分层 + 组合根集中装配 + 接口先行 + 类型化配置**。
+> 本文件只写**代码里看不出来的规则、决策与边界**：目录划分、依赖方向、装配与持久化约定，以及已安装用户不可破坏的兼容契约。
+> 依赖方向由 `tests/backend/test_architecture_dag.py` 在 CI 中硬校验。
 
 ---
 
-## 1. 依赖方向（最重要的一张图）
+## 1. 顶层布局
 
 ```
-          桌面壳 (Tauri) / 开发脚本 / 测试
-                              │  启动进程、HTTP 请求
-                              ▼
-   ┌──────────────────────────────────────────────────────────┐
-   │  shell (ka_server)       进程薄壳：目录/锁/信号/HTTP 生命周期 │  最外层
-   ├──────────────────────────────────────────────────────────┤
-   │  web (HTTP 路由)         请求 ↔ kacore/api 的翻译，零业务     │
-   ├──────────────────────────────────────────────────────────┤
-   │  managers / pipelines    编排服务：业务流程、用例编排         │
-   ├──────────────────────────────────────────────────────────┤
-   │  repository              仓储：持久化抽象（ABC）+ 实现        │
-   ├──────────────────────────────────────────────────────────┤
-   │  domain                  纯数据模型：零依赖（圆心）           │  最内层
-   └──────────────────────────────────────────────────────────┘
-
-   横切支撑（被各层使用，自身不反向依赖业务）：
-     adapters（框架↔domain 翻译） · mixins（可复用行为） · utils（工具） · config（类型化配置）
+desktop/      Tauri 2 桌面壳（窗口、托盘、单实例、sidecar 启停、卸载清理）
+frontend/     Next.js 静态导出界面（out/ 由桌面壳加载）
+server/       进程薄壳 + aiohttp HTTP 路由（python -I -m server serve）
+engine/       全部业务引擎（框架无关，按业务能力分 17 个子包）
+migrations/   SQLite 编号迁移脚本（001_*.sql .. 030_*.sql，按文件名记账）
 ```
 
-**铁律：依赖只能指向内层（向下），永不反向。**
-
-- `domain` 不 import 任何其他层（连框架、连数据库都不知道）。
-- `repository` 只依赖 `domain`。
-- `managers` 依赖 `repository` 接口 + `domain`，**不直接 import 框架**。
-- `web` / `ka_server` 依赖 aiohttp 与运行环境，但把业务全部委派给 `kacore/api` 与 managers。
-- 需要框架数据进入业务时，先经 `adapters` 翻译成 `domain` 对象。
-
-> 这条规则是「可视性」的根：看一个文件的 import，就能判断它属于哪层、是否越界。
-> 越界 import（如 `domain` 里出现 `import sqlite3` 或框架 API）= 架构腐坏的第一信号。
-
 ---
 
-## 2. 薄壳原则（Thin Shell）
+## 2. `engine/` 业务能力分包与无环 DAG
 
-桌面壳 `desktop/src-tauri`（Tauri 2）只管窗口、菜单 / 托盘、单实例、原生对话框、系统通知与后端进程
-的启停（见 `desktop/README.md`）；它和界面之间只有一组 `invoke` 命令，和后端之间只有「环境变量 token +
-命令行参数 + stdout 的 KA_READY + HTTP」。
+`engine/` 根目录只保留三个装配/门面文件：
+- `engine/__init__.py`
+- `engine/app_initializer.py` — **组合根（Composition Root）**，`AppInitializer.initialize()` 按 8 个阶段顺序构造子系统并用 `AsyncExitStack` 反序释放；
+- `engine/api.py` — **薄业务门面**，`KnowledgeRepositoryApi` 聚合 7 个独立领域服务与少量轻量 mixin，不含 HTTP 概念。
 
-进程入口 `ka_server/__main__.py`（`python -I -m ka_server serve`）**只做进程生命周期**：
-
-1. 解析数据目录（`ka_server/paths.py`）、取数据目录独占锁、装配组合根；
-2. 在 127.0.0.1 上起 HTTP（`web/server.py` 的 `build_app`），打印 `KA_READY port=…`；
-3. 等待退出（`/api/shutdown`、SIGTERM/SIGINT、父进程消失），再反序拆除。
-
-入口里**不写任何业务逻辑**。好处：
-
-- 换运行方式（桌面壳 sidecar / 开发脚本 / 测试子进程）时只换启动方式，业务层一行不动。
-- 服务软重启只重建组合根，HTTP 服务与端口不变；业务状态集中在组合根，便于干净重建。
-
----
-
-## 3. 组合根模式（Composition Root）
-
-**所有对象的创建与装配集中在一个地方**：`kacore/app_initializer.py` 的 `AppInitializer`（组合根）。
-
-- 按**依赖顺序**构造：先建无依赖的（config、repository），再建依赖它们的（managers、pipelines），最后建薄壳引用。
-- **构造器注入**：每个组件通过构造参数接收依赖，**自己绝不 new 依赖**、绝不读全局单例。
-  - 好处：组件可被单测独立实例化，注入 mock；依赖关系在组合根一目了然。
-- **生命周期对称**：用 `AsyncExitStack`（或等价机制）注册资源，`teardown` 时**反序**释放。
-  - `initialize()`：构造 → start → 注册定时任务。
-  - `teardown()`：cancel 任务 → stop 子系统 → 关闭连接（与构造顺序相反）。
-
-> 判断「装配代码该放哪」：凡是 `X = SomeClass(...)` 把零件接起来的代码，都属于组合根，不属于业务层。
-
----
-
-## 4. 接口先行（Interface-First）
-
-每一层用**抽象基类（ABC）**定义契约，实现与契约分离：
+17 个子包按严格无环 DAG 分层（0 运行期环、0 `TYPE_CHECKING` 环）：
 
 ```
-repository/
-  base.py      # ABC：定义方法签名 + docstring 契约（唯一真相源）
-  sqlite.py    # 生产实现
-  memory.py    # 内存实现（测试用，无 I/O）
-managers/
-  base.py      # ABC：BaseManager → BaseXxxManager（抽象方法 + 契约）
-  xxx.py       # 具体编排实现
+server/ (进程薄壳 + HTTP routes/*.py)
+  │  仅依赖 engine/api.py 与 engine/app_initializer.py
+  ▼
+engine/api.py · engine/app_initializer.py
+  │
+  ├─ Layer 6: capabilities           （只读系统能力与环节诊断快照）
+  ├─ Layer 5: answers                （问答编排、深度思考、引文与 ChatService）
+  ├─ Layer 4: graph · papers         （LightRAG 知识图谱 / 外部文献检索与入库）
+  ├─ Layer 3: search · zotero · figures · backup
+  │                                  （混合召回与重排 / Zotero 同步与推送 / 图表识别 / R2 备份与 .kaarch 打包）
+  ├─ Layer 2: llm · documents · notion · legacy_import
+  │                                  （模型路由与提供商 / PDF 抽取清洗分块 / Notion REST 同步 / 旧版插件导入）
+  ├─ Layer 1: settings · storage · extras
+  │                                  （SettingSpec + SettingsStore + 实时 Config 视图 / SQLite+Memory+Milvus 仓储 / uv 可选组件）
+  └─ Layer 0: domain · common        （domain: 纯标准库数据模型/错误/常量，零外部依赖；common: 横切工具，零业务依赖）
 ```
 
-- **生产实现 + 测试实现共用同一接口** → 「接口对换测试」：测试里注入 `memory` 实现，无需真实 DB/网络。
-- 契约（同步顺序、主键约定、返回 None 的语义等）写在 `base.py` 的 docstring 里，是该层的**唯一真相源**。
-- 改接口 = 改契约：必须同时更新 `base.py` docstring、所有实现、所有调用方、相关测试。
+**硬规则（CI 守卫）：**
+1. `engine/*` 任意两个子包之间不得形成运行期或 `TYPE_CHECKING` 循环依赖；
+2. `engine/domain/` 只允许 Python 标准库与包内导入；
+3. `engine/common/` 不可反向依赖业务子包（最多仅允许 `engine.domain`）；
+4. `engine/` 永不导入 `server/`；
+5. `engine/` 根目录不得堆积业务模块（仅 `__init__.py`、`api.py`、`app_initializer.py`）。
 
 ---
 
-## 5. 类型化配置（Typed Config）
+## 3. 核心架构模式
 
-原始配置（dict / JSON / 环境变量）**只在一个地方**被解析成结构化对象：
+### 3.1 薄壳与路由分组（`server/`）
+- `server/__main__.py`、`lifecycle.py`、`paths.py`、`allocator.py`、`bytecode_cache.py` 只管进程生命周期、数据目录锁、父进程监听、`KA_READY port=N` 协议与退出清理。
+- `server/app.py` 装配中间件（固定顺序：`CORS → observability → error → auth`）与 12 组 `server/routes/*.py` 路由模块；路由只做参数解析、委派给 `engine.api`、序列化响应，**不写业务逻辑**。
+- `GET /api/documents/{doc_id}` 为 catch-all 动态路由，必须保持在同类静态子路由之后注册。
 
-```
-原始 dict ──► Config（kacore/config）──► get_xxx_config() ──► XxxConfig (dataclass)
-                                                              ▲
-                                          各子系统只接收自己的 XxxConfig
-```
+### 3.2 独立领域服务（Service-First）
+7 个核心垂直领域各自拥有独立 `*Service` 类，由组合根显式注入依赖并挂在 `KnowledgeRepositoryApi` 上：
+- `DocumentService`（`engine/documents/service.py`）
+- `IndexService`（`engine/search/index_service.py`）
+- `GraphService`（`engine/graph/service.py`）
+- `ZoteroService`（`engine/zotero/service.py`）
+- `NotionService`（`engine/notion/service.py`）
+- `BackupService`（`engine/backup/service.py`）
+- `ChatService`（`engine/answers/chat_service.py`）
 
-- 杜绝业务代码里散落的 `cfg.get("some_key", default)`：键名、默认值、类型集中在 `Config`。
-- 每个子系统拿到**专属的 dataclass**，可独立单测，IDE 有补全与类型检查。
-- 配置项的默认值与界面保持同源（P2 起由 `kacore/settings` 的 SettingSpec 统一登记）。
+### 3.3 实时类型化配置视图（`engine/settings/`）
+- 所有配置项唯一登记在 `engine/settings/spec.py`（`SPECS`），通过 `SettingsStore`（`settings.json` + 加密机密库）持久化。
+- `Config.from_settings(store)` / `store.as_config()`（`engine/settings/view.py`）是直读 `SettingsStore` 的**实时视图**：修改设置后立即生效，不再存在字典快照拷贝或手动刷新桥。
 
----
-
-## 6. 持久化与迁移
-
-- 数据库 schema 用**编号迁移**演进：`migrations/NNN_描述.sql`（`001`, `002`, …）。
-- 一个**幂等 runner**：每次启动按文件名顺序应用未执行的迁移，用 `_migrations` 跟踪表去重。
-- 详见 `migrations/README.md`。
-
----
-
-## 7. 可选全栈（web）
-
-界面与后端遵循「**业务门面 + 路由委派**」：
-
-- `kacore/api.py`：**框架无关**的纯业务函数（不含 HTTP 概念）。
-- `web/server.py`：HTTP 层，把请求参数翻译后**委派给 `kacore/api`**，再把结果包装成响应；
-  只监听 127.0.0.1，按每次启动的 token 鉴权，CORS 只放行桌面壳窗口。
-- `web/frontend/`：前端源码（Next.js 静态导出）；产物由桌面壳从安装包加载，后端不托管静态文件。
-
-详见 `web/README.md`。
+### 3.4 分表仓储与接口对换（`engine/storage/`）
+- `engine/storage/base.py` 定义持久化 ABC 契约，`sqlite.py` / `memory.py` 分别承载文档主表核心实现，并按表组拆出 `graph_*`、`notion_*`、`chat_notes_*`、`zotero_*`；
+- `engine/graph/store.py` 与 `engine/notion/store.py` 对外暴露各自领域的独立 Store 门面，便于领域内单独演进或裁剪。
 
 ---
 
-## 8. ✅ 新增子系统清单（Agent 落地代码时照此执行）
+## 4. 不可破坏的兼容契约（已安装用户红线）
 
-向项目加入一个新业务能力（如 "notifier"）时，按序执行：
+修改涉及下列任意项时，必须保证已有用户**无感升级（无需重新导入、无需手工迁移）**：
 
-1. **定位层级**：它是编排逻辑（→ `managers/` 或 `pipelines/`）、持久化（→ `repository/`）还是纯模型（→ `domain/`）？
-2. **先定接口**：在该层 `base.py` 增加 ABC / 抽象方法，**用 docstring 写清契约**（输入、输出、副作用、错误语义）。
-3. **写实现**：生产实现 + （若涉及 I/O）内存/桩实现各一份，满足同一接口。
-4. **加配置**：若需配置，在 `kacore/config` 增加 `XxxConfig` dataclass 与 `get_xxx_config()`，并登记写入策略。
-5. **在组合根注入**：在 `kacore/app_initializer.py` 按依赖顺序构造它、传入依赖、注册生命周期/定时任务。
-6. **接路由**（若需界面触发）：在 `web/server.py` 注册路由并委派给 `kacore/api`，**不在路由里写业务**。
-7. **写测试**：用内存实现做接口对换测试，覆盖契约。
-8. **更新治理**：在 `TODO.md` 勾对应 Phase；收尾在 `CHANGELOG.md` 追加条目（点名新增文件/模块）。
+1. **进程与协议**：桌面壳启动 `python -I -m server serve`、`KA_TOKEN` 环境变量、`KA_READY port=N` stdout 协议、多实例退出码 `3`、`.ka_server.lock` 与 `ka_server.log` 文件名。
+2. **数据目录与卸载清单**：数据目录内 24 个固定文件/子目录名与 `desktop/src-tauri/src/wipe.rs`、`desktop/src-tauri/windows/hooks.nsh` 严格对应。
+3. **迁移文件名**：`migrations/NNN_*.sql` 按文件名记账，已发布的迁移文件绝不重命名或篡改历史编号。
+4. **配置与机密**：`settings.json` 的键名语义、系统钥匙串 / `master.key` Fernet 加密格式。
+5. **备份与索引指纹**：R2 备份前缀格式、`.kaarch` 归档格式、Embedding 指纹计算规则与 `PROCESSING_VERSION` 升级触发语义。
+6. **HTTP 接口**：前端与 `.agents/skills/operate-knowledge-arch/` 依赖的全部 `/api/*` 路径、方法与响应结构。
 
-> 任一步缺失（尤其 2、5、7）都视为未完成——这是「可视性」不被 vibe coding 侵蚀的保证。
+---
+
+## 5. 新增能力清单
+
+向引擎增加一项新能力时，按以下顺序落地：
+
+1. **选包**：归入已有能力子包或新建 `engine/<capability>/`；若需纯数据模型或共享错误，放到 `engine/domain/`。
+2. **定契约**：持久化契约进 `engine/storage/base.py`（配 `sqlite` + `memory` 实现），配置项进 `engine/settings/spec.py` + `config.py` / `view.py`。
+3. **写服务**：封装为独立服务或模块，依赖全经构造器注入，不读全局单例。
+4. **接组合根与门面**：在 `engine/app_initializer.py` 对应阶段装配，在 `engine/api.py` 暴露委派入口。
+5. **接路由**：在 `server/routes/` 对应模块注册路由（只做参数与响应翻译）。
+6. **跑守卫与测试**：新增单测，确保 `test_architecture_dag.py`、`ruff`、`mypy` 与对应测试全绿。
+7. **更新治理**：按 `CLAUDE.md` 更新 `TODO.md` 与 `CHANGELOG.md`。

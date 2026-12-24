@@ -1,7 +1,7 @@
 # desktop/ — Knowledge Arch 桌面壳（Tauri 2）
 
 壳只管进程与窗口：单实例、菜单 / 托盘、原生对话框、系统通知、壳偏好，以及后端 sidecar 的启停。
-业务全部在 Python 后端（`ka_server` → `kacore`），界面是 `web/frontend` 的静态导出。
+业务全部在 Python 后端（`server` → `engine`），界面是 `frontend` 的静态导出。
 
 ```
 desktop/
@@ -20,7 +20,7 @@ desktop/
 ## 后端 sidecar
 
 1. 每次启动生成 256 位随机 token，只经环境变量 `KA_TOKEN` 交给后端；
-2. 启动 `python -I -m ka_server serve --port 0 --parent-pid <壳 pid> --uv <内置 uv> [--data-dir <覆盖>]`；
+2. 启动 `python -I -m server serve --port 0 --parent-pid <壳 pid> --uv <内置 uv> [--data-dir <覆盖>]`；
 3. 读 stdout 的 `KA_READY port=N`，前端经 `invoke("backend_info")` 取 `{base_url, token}`；
    60 秒内未就绪或运行中退出 → `backend://exited` 事件 → 崩溃页（最后几行日志、重启服务、打开日志目录）；
 4. 退出应用时 `POST /api/shutdown`，10 秒内没退出再强制结束；壳被强杀时后端靠 `--parent-pid` 自行退出。
@@ -35,7 +35,7 @@ desktop/
 libayatana-appindicator3-dev librsvg2-dev patchelf`。
 
 ```bash
-cd web/frontend && npm ci && npm run build && cd -     # 1. 界面静态导出
+cd frontend && npm ci && npm run build && cd -     # 1. 界面静态导出
 python desktop/scripts/bundle_python.py                # 2. 后端资源（Linux 约 460 MB，未压缩）
 cd desktop && npm ci && npx tauri build                # 3. 出包（Linux 加 --bundles deb，AppImage 见下）
 ```
@@ -53,7 +53,7 @@ bash desktop/scripts/appimage_inject_python.sh desktop/src-tauri/target/release/
   desktop/src-tauri/resources/python
 ```
 
-开发期可以 `npx tauri dev`：界面来自 `next dev`（26619 端口，需先在 web/frontend 里启动），
+开发期可以 `npx tauri dev`：界面来自 `next dev`（26619 端口，需先在 frontend 里启动），
 壳会给后端加上 `--dev-origin http://localhost:26619`。环境变量 `KA_SIDECAR_PYTHON` 可指定别的解释器。
 
 ## 体积
@@ -63,7 +63,7 @@ pandas、PyMuPDF。torch / sentence-transformers、lightrag、boto3 不进安装
 「偏好设置 › 组件」按需安装到数据目录。
 
 打包脚本的裁剪（`prune_runtime`）：
-- 不带字节码：运行时由 `ka_server/bytecode_cache.py` 把 `sys.pycache_prefix` 指到用户缓存目录
+- 不带字节码：运行时由 `server/bytecode_cache.py` 把 `sys.pycache_prefix` 指到用户缓存目录
   （应用目录只读），首次启动编译一次；
 - 删去 site-packages 里的 `tests/` 与 `include/`；
 - 删去 pyarrow 的 Flight / S3 扩展与 C++ 自测库（`libarrow_substrait` 被核心库直接链接，必须保留）；

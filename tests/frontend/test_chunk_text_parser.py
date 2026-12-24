@@ -12,15 +12,15 @@ ROOT = Path(__file__).resolve().parents[2]
 def parse_samples(samples: list[str]) -> list[list[dict[str, str]]]:
     if shutil.which("node") is None:
         pytest.skip("node is not available")
-    if not (ROOT / "web/frontend/node_modules/typescript").exists():
+    if not (ROOT / "frontend/node_modules/typescript").exists():
         pytest.skip("frontend TypeScript dependency is not installed")
 
     script = textwrap.dedent(
         r"""
         const fs = require("node:fs");
         const path = require("node:path");
-        const ts = require(path.join(process.cwd(), "web/frontend/node_modules/typescript"));
-        const sourcePath = path.join(process.cwd(), "web/frontend/lib/chunkText.ts");
+        const ts = require(path.join(process.cwd(), "frontend/node_modules/typescript"));
+        const sourcePath = path.join(process.cwd(), "frontend/lib/chunkText.ts");
         const source = fs.readFileSync(sourcePath, "utf8");
         const output = ts.transpileModule(source, {
           compilerOptions: {
