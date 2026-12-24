@@ -27,6 +27,7 @@ from kacore.adapters.tools.openlibrary import OpenLibrarySearch
 from kacore.adapters.tools.read_open_pdf import ReadOpenPdf
 from kacore.adapters.tools.semantic_scholar import SemanticScholarSearch
 from kacore.domain.tool_calls import SETTING_SECRET, ToolResult, ToolSpec, clip_blocks
+from kacore.domain.tool_specs import SETTINGS_HOME, builtin_specs, secret_ref, setting_key
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,22 +44,6 @@ BUILTIN: tuple[type[Tool], ...] = (
     OpenLibrarySearch,
     ReadOpenPdf,
 )
-
-SETTINGS_HOME = "flow.external.tools"
-
-
-def builtin_specs() -> list[ToolSpec]:
-    return [cls.spec for cls in BUILTIN]
-
-
-def setting_key(tool: str, name: str) -> str:
-    """设置项的键：`flow.external.tools.<工具>.<设置>`（开关的设置名是 enabled）。"""
-    return f"{SETTINGS_HOME}.{tool}.{name}"
-
-
-def secret_ref(tool: str, name: str) -> str:
-    """机密设置在加密库里的条目名。"""
-    return f"tools.{tool}.{name}"
 
 
 @dataclass

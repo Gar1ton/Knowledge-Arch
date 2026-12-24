@@ -230,7 +230,7 @@ def test_bridge_turns_remote_without_connection_into_noop() -> None:
 
 
 def test_remote_rerank_is_ready_without_local_component(monkeypatch) -> None:
-    monkeypatch.setattr("kacore.capabilities.module_available", lambda name: False)
+    monkeypatch.setattr("kacore.runtime_probe.module_available", lambda name: False)
     config = Config({"rerank": {"provider": "remote", "model": "rr",
                                 "base_url": "https://r.example/v1"}})
     ask = {stage["id"]: stage for stage in detect_pipeline(config)}["ask"]

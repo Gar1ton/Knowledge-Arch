@@ -31,14 +31,16 @@ from kacore.config import (
     VECTOR_BACKEND_MILVUS,
     Config,
 )
-from kacore.providers.anthropic import DEFAULT_BASE_URL as ANTHROPIC_BASE_URL
-from kacore.providers.base import (
+from kacore.domain.provider_presets import PRESETS
+from kacore.domain.providers import (
+    ANTHROPIC_DEFAULT_BASE_URL as ANTHROPIC_BASE_URL,
+)
+from kacore.domain.providers import (
     KIND_ANTHROPIC,
     KIND_OPENAI_COMPATIBLE,
     ProviderProfile,
     api_key_ref_for,
 )
-from kacore.providers.presets import PRESETS
 from kacore.settings.base import SettingsValidationError
 from kacore.settings.schema import EMBEDDING_SOURCE_LOCAL, SPECS_BY_TARGET, spec_for
 from kacore.settings.store import normalize_value

@@ -23,10 +23,10 @@ from kacore.adapters.tools.base import (
     no_results,
     query_args,
     record_block,
-    search_schema,
     year_of,
 )
-from kacore.domain.tool_calls import SETTING_SECRET, Block, ToolResult, ToolSetting, ToolSpec
+from kacore.domain.tool_calls import Block, ToolResult
+from kacore.domain.tool_specs import OPENALEX_SPEC
 
 API = "https://api.openalex.org/works"
 SELECT = ",".join([
@@ -40,16 +40,7 @@ _H_RESET = "x-ratelimit-reset"
 
 
 class OpenAlexSearch(Tool):
-    spec = ToolSpec(
-        name="openalex_search",
-        description=(
-            "Search OpenAlex, a cross-disciplinary index of scholarly works. Returns title, "
-            "authors, year, venue, DOI, retraction flag, abstract and an open-access PDF link "
-            "when one exists."
-        ),
-        input_schema=search_schema("Keywords: topic words, author names, title."),
-        settings=(ToolSetting("api_key", SETTING_SECRET),),
-    )
+    spec = OPENALEX_SPEC
 
     def __init__(self, *, api_key: str = "", opener: Opener | None = None,
                  clock: Callable[[], float] = time.time) -> None:

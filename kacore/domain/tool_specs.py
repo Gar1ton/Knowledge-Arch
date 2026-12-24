@@ -1,0 +1,160 @@
+"""内置联网工具的静态声明清单（domain 层·纯数据，零 IO 依赖）。
+
+设置表（`settings/schema.py`）与能力快照（`capabilities.py`）只需要每个工具的元数据
+（名称、描述、参数 schema、声明的设置项），不需要加载 HTTP 客户端或 PDF 解析代码。
+具体工具实现类在 `adapters/tools/`（后续 `papers/`）里直接引用这里的 `*_SPEC` 常量。
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from kacore.domain.tool_calls import SETTING_INT, SETTING_SECRET, ToolSetting, ToolSpec
+
+SETTINGS_HOME = "flow.external.tools"
+
+# 检索类工具每次最多返回几条（输入格式里的上限；各家 API 都支持到这个数）。
+MAX_RESULTS = 25
+DEFAULT_RESULTS = 8
+
+# read_open_pdf 的段落数与 PDF 大小默认值（与工具实现共用唯一真相源）。
+DEFAULT_PASSAGES = 3
+MAX_PASSAGES = 6
+DEFAULT_MAX_PDF_MB = 40
+
+
+def search_schema(query_hint: str) -> dict[str, Any]:
+    """检索类工具共用的输入格式：query + limit。"""
+    return {
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "description": query_hint},
+            "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": MAX_RESULTS,
+                "description": f"Number of results (default {DEFAULT_RESULTS}).",
+            },
+        },
+        "required": ["query"],
+    }
+
+
+def setting_key(tool: str, name: str) -> str:
+    """设置项的键：`flow.external.tools.<工具>.<设置>`（开关的设置名是 enabled）。"""
+    return f"{SETTINGS_HOME}.{tool}.{name}"
+
+
+def secret_ref(tool: str, name: str) -> str:
+    """机密设置在加密库里的条目名。"""
+    return f"tools.{tool}.{name}"
+
+
+CROSSREF_SPEC = ToolSpec(
+    name="crossref_search",
+    description=(
+        "Search Crossref for journal articles, conference papers and books. Returns title, "
+        "authors, year, venue, DOI, retraction notices and the abstract when the publisher "
+        "deposited one."
+    ),
+    input_schema=search_schema("Bibliographic keywords: topic words, author names, title."),
+    settings=(ToolSetting("contact_email"),),
+)
+
+OPENALEX_SPEC = ToolSpec(
+    name="openalex_search",
+    description=(
+        "Search OpenAlex, a cross-disciplinary index of scholarly works. Returns title, "
+        "authors, year, venue, DOI, retraction flag, abstract and an open-access PDF link "
+        "when one exists."
+    ),
+    input_schema=search_schema("Keywords: topic words, author names, title."),
+    settings=(ToolSetting("api_key", SETTING_SECRET),),
+)
+
+ARXIV_SPEC = ToolSpec(
+    name="arxiv_search",
+    description=(
+        "Search arXiv preprints. Returns title, authors, year, abstract, the arXiv id, the "
+        "open-access PDF link and the DOI of the published version when the authors added one."
+    ),
+    input_schema=search_schema("Keywords in English; arXiv matches title and abstract."),
+)
+
+SEMANTIC_SCHOLAR_SPEC = ToolSpec(
+    name="semantic_scholar_search",
+    description=(
+        "Search Semantic Scholar across disciplines. Returns title, authors, year, venue, "
+        "DOI / arXiv / PubMed ids, abstract and an open-access PDF link when one exists."
+    ),
+    input_schema=search_schema("Keywords: topic words, author names, title."),
+    settings=(ToolSetting("api_key", SETTING_SECRET, required=True),),
+    default_enabled=False,
+)
+
+OPENLIBRARY_SPEC = ToolSpec(
+    name="openlibrary_search",
+    description=(
+        "Search Open Library for books. Returns title, authors, first publication year, "
+        "publishers and ISBNs. Books rarely have abstracts here."
+    ),
+    input_schema=search_schema("Book title, author name or subject words."),
+)
+
+READ_OPEN_PDF_SPEC = ToolSpec(
+    name="read_open_pdf",
+    description=(
+        "Download an open-access PDF (a link from a search result) and return the passages "
+        "most relevant to `query`, each marked with its page. Use it to quote a paper's own "
+        "text instead of its abstract."
+    ),
+    input_schema={
+        "type": "object",
+        "properties": {
+            "url": {"type": "string", "description": "Open-access PDF link."},
+            "query": {"type": "string", "description": "What the passages should be about."},
+            "passages": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": MAX_PASSAGES,
+                "description": f"How many passages (default {DEFAULT_PASSAGES}).",
+            },
+        },
+        "required": ["url", "query"],
+    },
+    settings=(ToolSetting("max_pdf_mb", SETTING_INT, DEFAULT_MAX_PDF_MB),),
+)
+
+BUILTIN_TOOL_SPECS: tuple[ToolSpec, ...] = (
+    CROSSREF_SPEC,
+    OPENALEX_SPEC,
+    ARXIV_SPEC,
+    SEMANTIC_SCHOLAR_SPEC,
+    OPENLIBRARY_SPEC,
+    READ_OPEN_PDF_SPEC,
+)
+
+
+def builtin_specs() -> list[ToolSpec]:
+    return list(BUILTIN_TOOL_SPECS)
+
+
+__all__ = [
+    "ARXIV_SPEC",
+    "BUILTIN_TOOL_SPECS",
+    "CROSSREF_SPEC",
+    "DEFAULT_MAX_PDF_MB",
+    "DEFAULT_PASSAGES",
+    "DEFAULT_RESULTS",
+    "MAX_PASSAGES",
+    "MAX_RESULTS",
+    "OPENALEX_SPEC",
+    "OPENLIBRARY_SPEC",
+    "READ_OPEN_PDF_SPEC",
+    "SEMANTIC_SCHOLAR_SPEC",
+    "SETTINGS_HOME",
+    "builtin_specs",
+    "search_schema",
+    "secret_ref",
+    "setting_key",
+]

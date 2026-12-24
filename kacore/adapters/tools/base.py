@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from kacore.domain.tool_calls import Block, ToolResult, ToolSpec
+from kacore.domain.tool_specs import DEFAULT_RESULTS, MAX_RESULTS, search_schema
 
 if TYPE_CHECKING:
     from kacore.repository.reranker.base import Reranker
@@ -39,9 +40,6 @@ USER_AGENT = "KnowledgeArch/3.0 (desktop literature assistant)"
 DEFAULT_TIMEOUT = 20.0
 # 429 时按 Retry-After 等待的上限（秒）；超过就不等，直接报错给模型（假设值）。
 MAX_RETRY_WAIT = 5.0
-# 检索类工具每次最多返回几条（输入格式里的上限；各家 API 都支持到这个数）。
-MAX_RESULTS = 25
-DEFAULT_RESULTS = 8
 
 Opener = Callable[..., Any]
 
@@ -158,19 +156,6 @@ async def fetch_json(http: HttpClient, url: str, params: Mapping[str, Any] | Non
 
 
 # ── 参数与输出的共用写法 ────────────────────────────────────
-
-
-def search_schema(query_hint: str) -> dict[str, Any]:
-    """检索类工具共用的输入格式：query + limit。"""
-    return {
-        "type": "object",
-        "properties": {
-            "query": {"type": "string", "description": query_hint},
-            "limit": {"type": "integer", "minimum": 1, "maximum": MAX_RESULTS,
-                      "description": f"Number of results (default {DEFAULT_RESULTS})."},
-        },
-        "required": ["query"],
-    }
 
 
 def query_args(arguments: Mapping[str, Any]) -> tuple[str, int]:

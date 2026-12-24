@@ -20,10 +20,6 @@ import aiosqlite
 
 from kacore.api import KnowledgeRepositoryApi
 from kacore.ask_progress import ProgressStore
-
-# 依赖探测收口至能力注册表；保留模块内 _module_available 名以兼容既有测试的 monkeypatch。
-from kacore.capabilities import milvus_runtime_status
-from kacore.capabilities import module_available as _module_available
 from kacore.config import Config
 from kacore.domain.models import Collection, SyncTargetKind
 from kacore.managers import extraction_pool
@@ -35,6 +31,10 @@ from kacore.pipelines.sync_pipeline import SyncPipeline
 from kacore.repository.source_store.search_index import backfill_search_index
 from kacore.repository.source_store.sqlite import SQLiteSourceDocumentStore
 from kacore.repository.sync_targets.r2 import R2SyncTarget
+
+# 依赖探测收口至 runtime_probe；保留模块内 _module_available 名以兼容既有测试的 monkeypatch。
+from kacore.runtime_probe import milvus_runtime_status
+from kacore.runtime_probe import module_available as _module_available
 
 if TYPE_CHECKING:
     from kacore.extras.manager import ExtrasManager

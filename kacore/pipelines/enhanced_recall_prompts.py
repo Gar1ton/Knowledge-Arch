@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from kacore.domain.prompt_language import PromptLang
 from kacore.pipelines.answer_synthesis import (
     _ANALYSIS_SCRATCHPAD_RULE,
     _SYNTH_SYSTEM_ENHANCED,
@@ -24,10 +25,9 @@ from kacore.pipelines.answer_synthesis import (
     source_context_tag,
     split_analysis_answer,
 )
-from kacore.pipelines.deep_thinking_prompts import JsonContractError, extract_json_object
 from kacore.pipelines.evidence_actions import ACTION_GUIDANCE, parse_actions
 from kacore.pipelines.evidence_views import evidence_text
-from kacore.pipelines.prompt_language import PromptLang
+from kacore.pipelines.llm_json import JsonContractError, extract_json_object
 
 if TYPE_CHECKING:
     from kacore.domain.models import DocumentChunk

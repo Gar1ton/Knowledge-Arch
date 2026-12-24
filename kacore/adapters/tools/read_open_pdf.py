@@ -17,7 +17,13 @@ from typing import TYPE_CHECKING, Any
 
 from kacore.adapters.tools.base import USER_AGENT, Tool, ToolEnv, ToolError
 from kacore.domain.models import DocumentChunk
-from kacore.domain.tool_calls import SETTING_INT, Block, ToolResult, ToolSetting, ToolSpec
+from kacore.domain.tool_calls import Block, ToolResult
+from kacore.domain.tool_specs import (
+    DEFAULT_MAX_PDF_MB,
+    DEFAULT_PASSAGES,
+    MAX_PASSAGES,
+    READ_OPEN_PDF_SPEC,
+)
 
 if TYPE_CHECKING:
     from kacore.repository.reranker.base import Reranker
@@ -28,10 +34,6 @@ _READ_BLOCK = 256 * 1024
 PASSAGE_CHARS = 1200
 _MIN_PASSAGE_CHARS = 200
 _MAX_PAGES = 80
-# 每次返回几段：默认与上限（假设值；模型可以换个 query 再读）。
-DEFAULT_PASSAGES = 3
-MAX_PASSAGES = 6
-DEFAULT_MAX_PDF_MB = 40
 
 
 @dataclass(frozen=True)
@@ -41,26 +43,7 @@ class PagePassage:
 
 
 class ReadOpenPdf(Tool):
-    spec = ToolSpec(
-        name="read_open_pdf",
-        description=(
-            "Download an open-access PDF (a link from a search result) and return the passages "
-            "most relevant to `query`, each marked with its page. Use it to quote a paper's own "
-            "text instead of its abstract."
-        ),
-        input_schema={
-            "type": "object",
-            "properties": {
-                "url": {"type": "string", "description": "Open-access PDF link."},
-                "query": {"type": "string",
-                          "description": "What the passages should be about."},
-                "passages": {"type": "integer", "minimum": 1, "maximum": MAX_PASSAGES,
-                             "description": f"How many passages (default {DEFAULT_PASSAGES})."},
-            },
-            "required": ["url", "query"],
-        },
-        settings=(ToolSetting("max_pdf_mb", SETTING_INT, DEFAULT_MAX_PDF_MB),),
-    )
+    spec = READ_OPEN_PDF_SPEC
 
     def __init__(self, *, cache_dir: Path, reranker: Reranker | None,
                  max_pdf_mb: int = DEFAULT_MAX_PDF_MB,

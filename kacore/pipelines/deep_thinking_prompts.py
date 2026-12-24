@@ -9,16 +9,15 @@ next_sub_queries（每个未收敛轮省一次 LLM 调用），独立 REFINE 步
 """
 from __future__ import annotations
 
-import json
-import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from kacore.domain.deep_thinking import ChecklistItem
+from kacore.domain.prompt_language import PromptLang
 from kacore.pipelines.answer_synthesis import source_context_tag
 from kacore.pipelines.evidence_actions import ACTION_GUIDANCE, parse_actions
 from kacore.pipelines.evidence_views import evidence_text
-from kacore.pipelines.prompt_language import PromptLang
+from kacore.pipelines.llm_json import JsonContractError, extract_json_object
 
 if TYPE_CHECKING:
     from kacore.domain.deep_thinking import Checklist, EvidenceItem
@@ -26,31 +25,6 @@ if TYPE_CHECKING:
 
 # 单条证据注入 prompt 时的文本截断长度，防止 prompt 体积随证据线性膨胀。
 _EVIDENCE_TEXT_CLIP = 320
-
-
-class JsonContractError(ValueError):
-    """LLM 有响应但 JSON 不符合契约（缺字段/非对象/无法解析）。
-
-    与 LLM 调用异常（generate 抛出）语义不同：本错误可重试/按步降级，调用异常则回退。
-
-    calls/tokens/measurement 由 `llm_json.llm_json_call` 在重试耗尽后回填，记录本次
-    调用（含全部失败重试）实际消耗的调用次数与 token 量，避免调用方在 except 分支里
-    把「解析失败」误当作「零消费」（见 ingest-evidence-upgrade-plan.md 的重试丢失量契约
-    差异）。parse_fn 内部直接抛出、不经 llm_json_call 包装时保持 0/'estimated' 默认值。
-    """
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        calls: int = 0,
-        tokens: int = 0,
-        measurement: str = "estimated",
-    ) -> None:
-        super().__init__(message)
-        self.calls = calls
-        self.tokens = tokens
-        self.measurement = measurement
 
 
 def _str_list(value: Any) -> list[str]:
@@ -77,29 +51,6 @@ def _dedup(items: list[str]) -> list[str]:
         if item and item not in out:
             out.append(item)
     return out
-
-
-# ── 通用 JSON 抽取 ──────────────────────────────────────────
-def extract_json_object(raw: str) -> dict[str, Any]:
-    """从 LLM 原始输出中抽取首个 JSON 对象。
-
-    容忍 ```json fence 包裹与前后说明文字：去 fence 后截取首个 '{' 到末个 '}'。
-    无法定位或解析失败、根非对象 → JsonContractError。
-    """
-    text = raw.strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*", "", text)
-        text = re.sub(r"\s*```$", "", text)
-    start, end = text.find("{"), text.rfind("}")
-    if start == -1 or end == -1 or end < start:
-        raise JsonContractError("no JSON object found")
-    try:
-        obj = json.loads(text[start : end + 1])
-    except json.JSONDecodeError as exc:
-        raise JsonContractError(str(exc)) from exc
-    if not isinstance(obj, dict):
-        raise JsonContractError("JSON root is not an object")
-    return obj
 
 
 # ── PLAN：分解 + checklist（合并单次调用）──────────────────

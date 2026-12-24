@@ -25,9 +25,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from kacore.capabilities import OPTIONAL_DEPENDENCIES, OptionalDependency, resolve_dependency
 from kacore.extras.base import ExtrasInstaller, ExtrasUnavailableError, LineSink
 from kacore.extras.failure import classify_install_failure
+from kacore.runtime_probe import OPTIONAL_DEPENDENCIES, OptionalDependency, resolve_dependency
 
 logger = logging.getLogger("ExtrasManager")
 
@@ -109,7 +109,7 @@ class ExtrasManager:
 
     def status(self) -> dict[str, Any]:
         """组件页数据：安装器是否可用 + 每个组件的状态（不含核心依赖）。"""
-        from kacore.capabilities import module_available
+        from kacore.runtime_probe import module_available
 
         components = []
         for dep in OPTIONAL_DEPENDENCIES:

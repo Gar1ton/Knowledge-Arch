@@ -36,7 +36,7 @@ def _stage(pipeline: list[dict], stage_id: str) -> dict:
 
 def _patch_modules(monkeypatch: pytest.MonkeyPatch, available: set[str]) -> None:
     monkeypatch.setattr(
-        "kacore.capabilities.module_available", lambda name: name in available
+        "kacore.runtime_probe.module_available", lambda name: name in available
     )
     monkeypatch.setattr("kacore.config._module_available", lambda name: name in available)
 

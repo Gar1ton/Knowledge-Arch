@@ -12,8 +12,12 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from kacore.domain.llm_generation import STATUS_EMPTY, GenerationResult
-from kacore.pipelines.evidence_views import evidence_text
-from kacore.pipelines.prompt_language import PromptLang, prompt_lang
+from kacore.domain.prompt_language import PromptLang, prompt_lang
+from kacore.pipelines.evidence_views import (
+    chunk_section_label,
+    evidence_text,
+    rerank_passage_text,
+)
 
 if TYPE_CHECKING:
     from kacore.adapters.llm import LLMAdapter
@@ -312,25 +316,6 @@ def source_tag(doc_id: str, source_labels: dict[str, str] | None, lang: PromptLa
     return f"（来源：{label}）" if lang == "zh" else f" (Source: {label})"
 
 
-def chunk_section_label(chunk: DocumentChunk, doc_label: str = "") -> str:
-    """提取 chunk 的非冗余章节路径（跳过 front_matter 与与文档标题重复的首节）。"""
-    raw_path = chunk.metadata.get("section_path")
-    if not isinstance(raw_path, (list, tuple)):
-        return ""
-    doc_title = doc_label.split(" (", 1)[0].strip().casefold() if doc_label else ""
-    parts: list[str] = []
-    for entry in raw_path:
-        text = str(entry).strip()
-        if not text:
-            continue
-        low = text.casefold()
-        if low == "front_matter" or (doc_title and low == doc_title):
-            continue
-        if text not in parts:
-            parts.append(text)
-    return " > ".join(parts)
-
-
 def source_context_tag(
     chunk: DocumentChunk, source_labels: dict[str, str] | None, lang: PromptLang
 ) -> str:
@@ -346,22 +331,6 @@ def source_context_tag(
             else f" (Source: {label} | Section: {section})"
         )
     return f"（节：{section}）" if lang == "zh" else f" (Section: {section})"
-
-
-def rerank_passage_text(chunk: DocumentChunk, doc_label: str = "") -> str:
-    """为重排器构造带文档标题与章节路径的临时文本视图（不修改 canonical chunk.text）。"""
-    section = chunk_section_label(chunk, doc_label)
-    parts: list[str] = []
-    if doc_label:
-        doc_title = doc_label.split(" (", 1)[0].strip()
-        head = chunk.text[:120].casefold()
-        if not doc_title or doc_title.casefold() not in head:
-            parts.append(doc_label)
-    if section:
-        parts.append(section)
-    if not parts:
-        return chunk.text
-    return f"[{' | '.join(parts)}]\n{chunk.text}"
 
 
 def _strip_analysis_segment(text: str) -> tuple[str, str]:

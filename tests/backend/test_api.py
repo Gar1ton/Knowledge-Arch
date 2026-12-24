@@ -2532,7 +2532,7 @@ async def test_rebuild_reports_missing_milvus_lite_instead_of_generic_hint(
     from kacore.config import Config
 
     monkeypatch.setattr(
-        "kacore.capabilities.module_available", lambda name: name == "pymilvus"
+        "kacore.runtime_probe.module_available", lambda name: name == "pymilvus"
     )
     api = KnowledgeRepositoryApi(
         source_store=InMemorySourceDocumentStore(),
@@ -2554,7 +2554,7 @@ async def test_rebuild_reports_embedding_not_ready_when_deps_are_installed(
     """依赖齐全但 embedding 探针失败/超时时，原因指向 embedding 而不是「去装 Milvus」。"""
     from kacore.config import Config
 
-    monkeypatch.setattr("kacore.capabilities.module_available", lambda name: True)
+    monkeypatch.setattr("kacore.runtime_probe.module_available", lambda name: True)
     api = KnowledgeRepositoryApi(
         source_store=InMemorySourceDocumentStore(),
         config=Config({"vector_db": {"backend": "milvus"}}),
@@ -2571,7 +2571,7 @@ async def test_rebuild_reports_lexical_backend_without_telling_user_to_install_m
     """后端选的是 lexical 时，没有 Milvus 索引可重建——不该把用户送去装依赖。"""
     from kacore.config import Config
 
-    monkeypatch.setattr("kacore.capabilities.module_available", lambda name: False)
+    monkeypatch.setattr("kacore.runtime_probe.module_available", lambda name: False)
     api = KnowledgeRepositoryApi(
         source_store=InMemorySourceDocumentStore(),
         config=Config({"vector_db": {"backend": "lexical"}}),
@@ -2604,7 +2604,7 @@ async def test_install_dependency_installs_milvus_lite_explicitly(
                 "restart_required": True, "message": "ok"}
 
     monkeypatch.setattr(api, "_run_extras_install", _capture)
-    monkeypatch.setattr("kacore.capabilities.module_available", lambda name: True)
+    monkeypatch.setattr("kacore.runtime_probe.module_available", lambda name: True)
 
     result = await api.install_dependency("milvus")
     assert result["status"] == "ok"
@@ -2617,7 +2617,7 @@ async def test_install_dependency_flags_pip_success_that_left_milvus_unusable(
 ) -> None:
     """pip 退出码 0 ≠ 功能可用：装完仍缺 milvus-lite 时必须报错而不是「重启即可生效」。"""
     monkeypatch.setattr(
-        "kacore.capabilities.module_available", lambda name: name == "pymilvus"
+        "kacore.runtime_probe.module_available", lambda name: name == "pymilvus"
     )
     api = KnowledgeRepositoryApi(
         source_store=InMemorySourceDocumentStore(),

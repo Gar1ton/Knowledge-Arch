@@ -6,14 +6,15 @@ deep_thinking 与 enhanced_recall 两条管线共用的「调 LLM → 严格解�
 """
 from __future__ import annotations
 
+import json
 import logging
+import re
 from collections.abc import Callable
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from kacore.domain.llm_generation import STATUS_LENGTH
+from kacore.domain.prompt_language import PromptLang
 from kacore.managers.token_budget import default_tokenizer
-from kacore.pipelines.deep_thinking_prompts import JsonContractError
-from kacore.pipelines.prompt_language import PromptLang
 from kacore.utils.usage_ledger import current_usage, usage_stage
 
 if TYPE_CHECKING:
@@ -23,6 +24,53 @@ if TYPE_CHECKING:
 logger = logging.getLogger("LLMJsonCall")
 
 T = TypeVar("T")
+
+
+class JsonContractError(ValueError):
+    """LLM 有响应但 JSON 不符合契约（缺字段/非对象/无法解析）。
+
+    与 LLM 调用异常（generate 抛出）语义不同：本错误可重试/按步降级，调用异常则回退。
+
+    calls/tokens/measurement 由 `llm_json.llm_json_call` 在重试耗尽后回填，记录本次
+    调用（含全部失败重试）实际消耗的调用次数与 token 量，避免调用方在 except 分支里
+    把「解析失败」误当作「零消费」（见 ingest-evidence-upgrade-plan.md 的重试丢失量契约
+    差异）。parse_fn 内部直接抛出、不经 llm_json_call 包装时保持 0/'estimated' 默认值。
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        calls: int = 0,
+        tokens: int = 0,
+        measurement: str = "estimated",
+    ) -> None:
+        super().__init__(message)
+        self.calls = calls
+        self.tokens = tokens
+        self.measurement = measurement
+
+
+def extract_json_object(raw: str) -> dict[str, Any]:
+    """从 LLM 原始输出中抽取首个 JSON 对象。
+
+    容忍 ```json fence 包裹与前后说明文字：去 fence 后截取首个 '{' 到末个 '}'。
+    无法定位或解析失败、根非对象 → JsonContractError。
+    """
+    text = raw.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end == -1 or end < start:
+        raise JsonContractError("no JSON object found")
+    try:
+        obj = json.loads(text[start : end + 1])
+    except json.JSONDecodeError as exc:
+        raise JsonContractError(str(exc)) from exc
+    if not isinstance(obj, dict):
+        raise JsonContractError("JSON root is not an object")
+    return obj
 
 # 默认重试后缀：针对纯 JSON 步骤（PLAN/SEA/VERIFY 等）。
 # 解析失败重试时追加在 prompt 后的提醒，与该次 prompt 同语言（见 prompt_language）。
@@ -107,4 +155,10 @@ async def llm_json_call(
     )
 
 
-__all__ = ["est_tokens", "llm_json_call"]
+__all__ = [
+    "JSON_RETRY_SUFFIX",
+    "JsonContractError",
+    "est_tokens",
+    "extract_json_object",
+    "llm_json_call",
+]

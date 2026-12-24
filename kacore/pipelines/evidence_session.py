@@ -15,7 +15,6 @@ from functools import wraps
 from typing import TYPE_CHECKING, Any, ParamSpec
 
 from kacore.managers.token_budget import TokenBudgetConfig, default_tokenizer
-from kacore.pipelines.answer_synthesis import rerank_passage_text
 from kacore.pipelines.evidence_cache import EvidenceSessionCache
 from kacore.pipelines.evidence_selection import (
     AspectCandidates,
@@ -25,6 +24,7 @@ from kacore.pipelines.evidence_selection import (
 from kacore.pipelines.evidence_views import (
     build_evidence_views,
     prefix_within_budget,
+    rerank_passage_text,
     with_table_header,
 )
 from kacore.utils.search_text import query_terms

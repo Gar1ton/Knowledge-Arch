@@ -9,7 +9,7 @@ import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Protocol
 
 from kacore.domain.citation import source_label
 from kacore.domain.models import DocumentChunk, DocumentLifecycle
@@ -21,11 +21,18 @@ from kacore.utils.search_text import fts_match_expression, query_terms
 if TYPE_CHECKING:
     from kacore.config import Config
     from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.lightrag_core import LightRAGCoreRegistry
     from kacore.repository.embedding.base import EmbeddingProvider
     from kacore.repository.reranker.base import Reranker
     from kacore.repository.source_store.base import SourceDocumentStore
     from kacore.repository.vector_store.base import VectorStore
+
+
+class _LightRAGRegistry(Protocol):
+    def has_workspace(self, collection: str) -> bool: ...
+
+    async def query(
+        self, collection: str, query: str, *, only_need_context: bool = True
+    ) -> dict[str, Any]: ...
 
 logger = logging.getLogger("RetrievalOrchestrator")
 
@@ -97,7 +104,7 @@ class RetrievalOrchestrator:
         config: Config,
         vector_store: VectorStore | None = None,
         embedding_provider: EmbeddingProvider | None = None,
-        lightrag_registry: LightRAGCoreRegistry | None = None,
+        lightrag_registry: _LightRAGRegistry | None = None,
         index_compatibility: IndexCompatibilityStore | None = None,
         embedding_fingerprint: str | None = None,
     ) -> None:
