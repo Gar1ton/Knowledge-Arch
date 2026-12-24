@@ -1,0 +1,78 @@
+/*
+ * Knowledge Repository · Flow 结构样式 + 布局变量
+ * 颜色 token 已全部迁往 ds-tokens.css（种子 + 派生架构，含 --flow-* 与 --color-fd-*）。
+ * 本文件只保留：布局变量、z-index 量表、.flow-* / .dir-picker-* 结构类与专用动画。
+ */
+
+/* ─── 布局变量与响应式面板宽度 ───────────────────────────────── */
+:root {
+  --rail-w: 220px;
+}
+@media (max-width: 860px) {
+  [data-panel="left"] { display: none !important; }
+  [data-panel="inspector"] { display: none !important; }
+}
+
+/* ─── z-index 量表（与 lib/zLayers.ts 同步，浮层层级单一真源） ─── */
+:root {
+  --z-tour: 950;     /* 首次使用引导：低于 dialog */
+  --z-dialog: 1000;   /* modal 遮罩 + 对话框 */
+  --z-dropdown: 1200; /* 下拉 / popover / 菜单（高于 dialog 以支持嵌套） */
+}
+
+/* ─── 全局视效工具类 ──────────────────────────────────────────── */
+.fx-glass-edge {
+  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.kr-topbar {
+  height: var(--topbar-h);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+}
+/* 顶栏字标：Bitcount 的大写字母在行框里偏上 0.06em（按字体度量算出）。
+   支持 text-box 时裁到大写字母高度再居中，否则下移 0.06em。 */
+.kr-wordmark {
+  line-height: 1;
+  transform: translateY(0.06em);
+}
+@supports (text-box: trim-both cap alphabetic) {
+  .kr-wordmark {
+    transform: none;
+    text-box: trim-both cap alphabetic;
+  }
+}
+
+/* ─── 动画 keyframes ──────────────────────────────────────────── */
+@keyframes dotTwinkle {
+  0%, 100% { opacity: 0.10; }
+  50% { opacity: 0.32; }
+}
+@keyframes sunSpin {
+  to { transform: rotate(360deg); }
+}
+@keyframes sunBreathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+@keyframes sparkleFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes dotPulse {
+  0%, 100% { transform: scale(1);   opacity: 1; }
+  50%       { transform: scale(1.8); opacity: 0.45; }
+}
+@keyframes dotGlow {
+  0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 30%, transparent); }
+  50%       { box-shadow: 0 0 0 6px color-mix(in srgb, var(--warn)  8%, transparent); }
+}
+@keyframes connectorDraw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes tileActivate {
+  0%   { background-color: color-mix(in srgb, var(--accent) 34%, var(--surface)); }
+  100% { background-color: var(--accent-soft); }
+}
+
+

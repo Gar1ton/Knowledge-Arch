@@ -1177,5 +1177,5 @@
   - [x] 批次 4：独立服务类（3A：抽离 `DocumentService` / `IndexService` / `GraphService` / `ZoteroService` / `NotionService` / `BackupService` / `ChatService` + `domain/errors.py`，`api.py` 5303→1365 行）+ `app_initializer.initialize()` 644→55 行按阶段拆分（0 环 DAG，分段全量 1876 passed）。
   - [x] 批次 5：拆分 SQLite / Memory 仓储（`sqlite.py` 2029→810 行，`memory.py` 840→372 行，拆出 `graph_*` / `notion_*` / `chat_notes_*` / `zotero_*` + 独立 `engine/graph/store.py` 与 `engine/notion/store.py`；475 项仓储与服务测试全绿）。
   - [x] 批次 6：移除 `SettingsStore → bridge → Config` 双层字典桥（3B：新增 `engine/settings/view.py` 与 `Config.from_settings(store)` 实时视图，删除 `bridge.py` 与 `_refresh_config_from_settings()`；371 项配置/能力/API 测试全绿）。
-  - [ ] 批次 7：前端定向拆分（`ChatPanel.tsx`、`styles/tokens.css`）。
+  - [x] 批次 7：前端定向拆分（`ChatPanel.tsx` 1905→1103 行拆出 `chat/{types,SourceMini,ThinkingTrace,MessageBubble,GraphBuildDialog}`；`styles/tokens.css` 2083→8 行拆出 `tokens-{base,flow-canvas,flow-controls,panels}.css`；lint/tsc/build 全绿）。
   - [ ] 批次 8：文档收口 + `TODO.md` 归档 + 架构 DAG 守卫测试 + 全量验收。

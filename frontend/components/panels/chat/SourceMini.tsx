@@ -1,0 +1,102 @@
+"use client";
+import React from "react";
+import { Badge } from "@/components/ds/Badge";
+import { Icon } from "@/components/ds/Icon";
+import type { AskSource } from "@/lib/api";
+
+// ─── SourceMini card ──────────────────────────────────────────
+
+export function SourceMini({ s, onClick }: { s: AskSource; onClick: () => void }) {
+  return (
+    <div
+      onClick={onClick}
+      style={{
+        display: "flex",
+        gap: 7,
+        padding: "7px 9px",
+        borderRadius: "var(--radius-md)",
+        border: "1px solid var(--border)",
+        background: "var(--surface)",
+        cursor: "pointer",
+        marginTop: 6,
+      }}
+    >
+      <span
+        style={{
+          width: 16,
+          height: 16,
+          flexShrink: 0,
+          borderRadius: "50%",
+          background: "var(--accent)",
+          color: "#fff",
+          fontSize: 9.5,
+          fontWeight: 700,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        {s.n}
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <span
+            title={s.title}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              fontSize: 11,
+              fontWeight: 600,
+              color: "var(--heading)",
+            }}
+          >
+            {s.title}
+          </span>
+          {s.metadata?.chunk_kind === "figure" && (
+            // 图块：来源是图表（标题 + 识图描述 + 图内文字），不是正文段落。
+            <span
+              title={s.metadata.figure_label || "Figure"}
+              style={{
+                display: "inline-flex", alignItems: "center", gap: 3, flexShrink: 0,
+                fontSize: 9.5, fontWeight: 600, color: "var(--accent)",
+              }}
+            >
+              <Icon name="image" size={10} />
+              {s.metadata.figure_label || "Figure"}
+              {s.pages?.[0] != null ? ` · p.${s.pages[0]}` : ""}
+            </span>
+          )}
+          {s.origin === "external" && (
+            // 3.0.0 外部来源：点它打开来源栏（没有库内原文可跳）；标出给出原文的工具与位置。
+            <Badge tone="info">
+              <Icon name="globe" size={9} /> {s.source_id} · {s.tool}{s.pages?.[0] != null ? ` · p.${s.pages[0]}` : ""}
+            </Badge>
+          )}
+          {s.rrf_score != null && (
+            <span style={{ fontSize: 9.5, fontFamily: "var(--font-mono)", color: "var(--accent)" }}>
+              RRF {s.rrf_score.toFixed(4)}
+            </span>
+          )}
+        </div>
+        <p
+          style={{
+            margin: "3px 0 0",
+            fontSize: 10.5,
+            lineHeight: 1.5,
+            color: "var(--fg-muted)",
+            display: "-webkit-box",
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: "vertical",
+            overflow: "hidden",
+          }}
+        >
+          {s.text}
+        </p>
+      </div>
+    </div>
+  );
+}
+
