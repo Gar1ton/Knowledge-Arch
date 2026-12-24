@@ -140,9 +140,6 @@ class AppInitializer:
 
         self._log_handler = _install_log_capture()
         logger.info("AppInitializer.initialize() started")
-
-        # 启动是一条长链路，任何一环卡住都表现为「重启没反应」。逐段落记累计耗时，
-        # 让终端页最后一条 INFO 直接指出卡在哪一步。
         init_started = time.monotonic()
 
         def _stage_done(stage: str) -> None:
@@ -150,7 +147,64 @@ class AppInitializer:
                 "startup step done: %s (%.1fs so far)", stage, time.monotonic() - init_started
             )
 
-        # 完整恢复必须发生在 SQLite/Milvus/LightRAG 建立连接之前。
+        await self._apply_pending_disk_swaps()
+        self._exit_stack = AsyncExitStack()
+
+        # 1) 解析各子系统专属 typed config（此处已可用，供后续构造使用）。
+        source_cfg = self._config.get_source_store_config()
+        r2_cfg = self._config.get_r2_sync_config()
+        notion_cfg = self._config.get_notion_sync_config()
+        graph_cfg = self._config.get_graph_config()
+        vdb_cfg = self._config.get_vector_db_config()
+        embedding_cfg = self._config.get_embedding_config()
+        ask_cfg = self._config.get_ask_agent_config()
+
+        # 2) DB 连接 + 迁移 + 仓储生产实现
+        db_path = await self._init_database_and_store(source_cfg)
+        _stage_done(f"SQLite migrations and repositories ({db_path.name})")
+
+        # 3-4) 同步目标与基础编排层
+        sync_targets, r2_target, notion_target = self._init_sync_targets_and_managers(
+            db_path, source_cfg, r2_cfg, notion_cfg
+        )
+        _stage_done("sync targets and orchestration (managers/pipelines)")
+
+        # 4.5) LLM 角色路由
+        llm_adapter, research_llm_adapter = self._init_llm_adapters(ask_cfg)
+
+        # 4.6) Embedding 探针 + Milvus / LightRAG 索引存储
+        probed = await self._init_embedding_provider(vdb_cfg, graph_cfg, embedding_cfg)
+        if probed:
+            _stage_done("embedding probe")
+
+        milvus_runtime = await self._init_vector_store(vdb_cfg)
+        if vdb_cfg.backend == "milvus":
+            _stage_done(
+                f"Milvus vector store ({'ready' if self.vector_store is not None else 'inactive'})"
+            )
+        self._init_lightrag_registry(graph_cfg, embedding_cfg)
+
+        # 4.7-4.8) 统一检索、重排与问答编排器
+        self._init_retrieval_and_answer_orchestrators(research_llm_adapter)
+
+        # 4.9-5.55) 备份、业务门面与各垂直管线
+        await self._init_api_and_vertical_pipelines(
+            db_path=db_path,
+            sync_targets=sync_targets,
+            r2_target=r2_target,
+            notion_target=notion_target,
+            r2_cfg=r2_cfg,
+            llm_adapter=llm_adapter,
+            research_llm_adapter=research_llm_adapter,
+        )
+        _stage_done("business API facade and retrieval orchestration")
+
+        # 6) 周期与后台任务 + 收尾提交
+        await self._start_background_tasks(r2_cfg, vdb_cfg)
+        await self._finalize_startup(milvus_runtime, init_started)
+
+    async def _apply_pending_disk_swaps(self) -> None:
+        """在 SQLite/Milvus/LightRAG 建立连接前应用待生效的完整恢复与旧版导入。"""
         self._data_dir.mkdir(parents=True, exist_ok=True)
         from engine.backup.r2_backup_manager import apply_pending_restore
 
@@ -159,30 +213,19 @@ class AppInitializer:
             self._config = Config(self._settings.to_config_raw())
             logger.info("Pending R2 restore applied; continuing startup with the restored settings")
 
-        # 旧版插件数据导入：staging 已在上一轮准备好，这里在连接数据库前换入。
         from engine.legacy_import.apply import apply_pending_legacy_import
 
         if await asyncio.to_thread(apply_pending_legacy_import, self._data_dir, self._settings):
             self._config = Config(self._settings.to_config_raw())
             logger.info("Old plugin data swapped in; continuing startup with the imported settings")
 
-        self._exit_stack = AsyncExitStack()
-
-        # 1) 解析各子系统专属 typed config（此处已可用，供后续构造使用）。
-        source_cfg = self._config.get_source_store_config()
-        r2_cfg = self._config.get_r2_sync_config()
-        notion_cfg = self._config.get_notion_sync_config()
-
-        _ask_cfg = self._config.get_ask_agent_config()
-
-        # 2) 无依赖层先行：DB 连接 + 迁移 + 仓储生产实现（v0.3.0 接入 sqlite）。
+    async def _init_database_and_store(self, source_cfg: Any) -> Path:
+        """阶段 2：建立 SQLite 连接、运行迁移、回填关键词索引并装配 SourceDocumentStore。"""
+        assert self._exit_stack is not None
         db_path = self._data_dir / source_cfg.db_filename
-
         db = await self._exit_stack.enter_async_context(aiosqlite.connect(str(db_path)))
         await db.execute("PRAGMA foreign_keys = ON")
         await run_migrations(db)
-        # 关键词索引（迁移 028）只能在 Python 里算派生文本：补齐还没有索引的分块（升级后首次启动
-        # 补全部，之后通常为 0；不动分块与向量）。
         indexed = await backfill_search_index(db)
         if indexed:
             logger.info("Keyword index: added %d chunk(s)", indexed)
@@ -205,20 +248,21 @@ class AppInitializer:
                     description="Default collection",
                 )
             )
-        _stage_done(f"SQLite migrations and repositories ({db_path.name})")
+        return db_path
 
-        # 3) 构造同步目标
+    def _init_sync_targets_and_managers(
+        self, db_path: Path, source_cfg: Any, r2_cfg: Any, notion_cfg: Any
+    ) -> tuple[dict[SyncTargetKind, Any], R2SyncTarget, Any]:
+        """阶段 3–4：构造同步目标与基础管理器。"""
+        from engine.notion.notion import NotionSyncTarget
+        from engine.notion.notion_rest import NotionRestClient
         from engine.storage.sync_target_base import SyncTarget
 
+        assert self.source_store is not None
         sync_targets: dict[SyncTargetKind, SyncTarget] = {}
-        # R2SyncTarget 延迟初始化 boto3.client，故总是先实例化并配置。
         r2_target = R2SyncTarget(r2_cfg)
         sync_targets[SyncTargetKind.R2] = r2_target
 
-        from engine.notion.notion import NotionSyncTarget
-        from engine.notion.notion_rest import NotionRestClient
-
-        # Notion 直连 REST API；token 每次请求从设置现取（节点里换 token 无需重启）。
         settings = self._settings
         notion_client = NotionRestClient(
             lambda: str(settings.get("flow.notion.token") or ""),
@@ -228,9 +272,6 @@ class AppInitializer:
             config=notion_cfg, source_store=self.source_store, adapter=notion_client
         )
         sync_targets[SyncTargetKind.NOTION] = notion_target
-
-        # 4) 依赖前者的编排层 managers/pipelines
-        graph_cfg = self._config.get_graph_config()
 
         self.ingest_manager = IngestManager(
             source_store=self.source_store,
@@ -245,19 +286,18 @@ class AppInitializer:
             quota_manager=self.quota_manager,
             db_path=db_path,
         )
+        return sync_targets, r2_target, notion_target
 
-        _stage_done("sync targets and orchestration (managers/pipelines)")
-
-        # 4.5) 三个 LLM 角色都经「模型分配」路由；未分配时 LLMAdapter 走离线占位。
-        # RoleClient 每次调用现取分配与密钥，改选模型 / 换密钥无需重启。
+    def _init_llm_adapters(self, ask_cfg: Any) -> tuple[Any, Any]:
+        """阶段 4.5：按模型角色路由构造 chat 与 research LLM 适配器。"""
         from engine.llm.adapter import LLMAdapter
 
         llm_adapter = LLMAdapter(
-            self.model_router.client_for("chat"), timeout_seconds=_ask_cfg.llm_timeout_seconds
+            self.model_router.client_for("chat"), timeout_seconds=ask_cfg.llm_timeout_seconds
         )
         research_llm_adapter = LLMAdapter(
             self.model_router.client_for("research"),
-            timeout_seconds=_ask_cfg.llm_timeout_seconds,
+            timeout_seconds=ask_cfg.llm_timeout_seconds,
         )
         logger.info(
             "model assignment: chat=%s research=%s graph=%s",
@@ -265,10 +305,12 @@ class AppInitializer:
             self.model_router.describe("research") or "follows chat",
             self.model_router.describe("graph") or "follows chat",
         )
+        return llm_adapter, research_llm_adapter
 
-        # 4.6) 构造共享 Embedding，并用真实探针维度装配 Milvus/LightRAG。
-        vdb_cfg = self._config.get_vector_db_config()
-        embedding_cfg = self._config.get_embedding_config()
+    async def _init_embedding_provider(
+        self, vdb_cfg: Any, graph_cfg: Any, embedding_cfg: Any
+    ) -> bool:
+        """阶段 4.6a：构造共享 Embedding 并探测真实维度与指纹；返回是否执行了探针。"""
         from engine.search.index_compatibility import (
             IndexCompatibilityStore,
             embedding_fingerprint,
@@ -288,65 +330,71 @@ class AppInitializer:
                 "is set up; until then search uses SQLite keyword recall.",
                 (
                     "no online API connection chosen yet"
-                ) if online_unset else "local model component not installed",
+                    if online_unset
+                    else "local model component not installed"
+                ),
             )
+            return False
 
-        if (vdb_cfg.backend == "milvus" or graph_cfg.enabled) and embedding_runtime_available:
-            from engine.search.embedding.factory import EmbeddingProviderFactory
+        if not (vdb_cfg.backend == "milvus" or graph_cfg.enabled):
+            return False
 
+        from engine.search.embedding.factory import EmbeddingProviderFactory
+
+        logger.info(
+            "starting embedding dimension probe: %s timeout %ss",
+            self._config.describe_embedding(),
+            embedding_cfg.load_timeout_seconds or "none",
+        )
+        probe_started = time.monotonic()
+        try:
+            self.embedding_provider = EmbeddingProviderFactory.create_provider(
+                self._config, db_dir=str(self._data_dir)
+            )
+            probe = await self._probe_embedding_dimension(self.embedding_provider, embedding_cfg)
+            if not probe:
+                raise RuntimeError("Embedding dimension probe returned an empty vector")
+            self.embedding_dimension = len(probe)
+            self.embedding_fingerprint = embedding_fingerprint(
+                embedding_cfg, self.embedding_dimension
+            )
+            self._config.set_embedding_dimension(self.embedding_dimension)
             logger.info(
-                "starting embedding dimension probe: %s timeout %ss",
+                "embedding dimension probe done: %s dim=%d in %.1fs",
                 self._config.describe_embedding(),
-                embedding_cfg.load_timeout_seconds or "none",
+                self.embedding_dimension,
+                time.monotonic() - probe_started,
             )
+        except _EmbeddingProbeTimeout as exc:
+            logger.error(
+                "Embedding dimension probe timed out (%ss); starting without vectors/graph: %s",
+                embedding_cfg.load_timeout_seconds,
+                exc,
+            )
+            self._config.add_diagnostic(str(exc))
+            self.embedding_provider = None
+        except NotImplementedError as exc:
+            logger.warning(
+                "Embedding provider failed to initialize; graph and vector search are off: %s",
+                exc,
+            )
+            self._config.add_diagnostic(f"Embedding provider unavailable: {exc}")
+            self.embedding_provider = None
+        except Exception as exc:
+            logger.error(
+                "Embedding provider raised during initialization; graph and vector search are "
+                "off: %s",
+                exc,
+                exc_info=True,
+            )
+            self._config.add_diagnostic(f"Embedding dimension probe failed: {exc}")
+            self.embedding_provider = None
+        return True
 
-            probe_started = time.monotonic()
-            try:
-                self.embedding_provider = EmbeddingProviderFactory.create_provider(
-                    self._config, db_dir=str(self._data_dir)
-                )
-                probe = await self._probe_embedding_dimension(
-                    self.embedding_provider, embedding_cfg
-                )
-                if not probe:
-                    raise RuntimeError("Embedding dimension probe returned an empty vector")
-                self.embedding_dimension = len(probe)
-                self.embedding_fingerprint = embedding_fingerprint(
-                    embedding_cfg, self.embedding_dimension
-                )
-                self._config.set_embedding_dimension(self.embedding_dimension)
-                logger.info(
-                    "embedding dimension probe done: %s dim=%d in %.1fs",
-                    self._config.describe_embedding(),
-                    self.embedding_dimension,
-                    time.monotonic() - probe_started,
-                )
-            except _EmbeddingProbeTimeout as exc:
-                logger.error(
-                    "Embedding dimension probe timed out (%ss); starting without vectors/graph: %s",
-                    embedding_cfg.load_timeout_seconds,
-                    exc,
-                )
-                self._config.add_diagnostic(str(exc))
-                self.embedding_provider = None
-            except NotImplementedError as exc:
-                logger.warning(
-                    "Embedding provider failed to initialize; graph and vector search are off: %s",
-                    exc,
-                )
-                self._config.add_diagnostic(f"Embedding provider unavailable: {exc}")
-                self.embedding_provider = None
-            except Exception as exc:
-                logger.error(
-                    "Embedding provider raised during initialization; graph and vector search are "
-                    "off: %s", exc, exc_info=True
-                )
-                self._config.add_diagnostic(f"Embedding dimension probe failed: {exc}")
-                self.embedding_provider = None
-            _stage_done("embedding probe")
-
-        # 就绪判定收口至 capabilities（pymilvus ∧ milvus_lite）：只探 pymilvus 会在 Windows
-        # 上放行一个必然抛 ConnectionConfigException 的装配，并让依赖面板显示假绿灯。
+    async def _init_vector_store(self, vdb_cfg: Any) -> dict[str, Any]:
+        """阶段 4.6b：装配 Milvus Lite 向量库并检查索引兼容性。"""
+        assert self.source_store is not None
+        assert self.index_compatibility is not None
         milvus_runtime = milvus_runtime_status()
         if (
             vdb_cfg.backend == "milvus"
@@ -378,15 +426,9 @@ class AppInitializer:
                 )
                 milvus.validate_schema()
                 self.vector_store = milvus
-                created_collection = bool(
-                    getattr(milvus, "created_collection", is_new_index)
-                )
+                created_collection = bool(getattr(milvus, "created_collection", is_new_index))
                 source_has_documents = bool(await self.source_store.list_documents())
-                if (
-                    created_collection
-                    and source_has_documents
-                    and self.embedding_fingerprint
-                ):
+                if created_collection and source_has_documents and self.embedding_fingerprint:
                     self.index_compatibility.mark_milvus_incompatible(
                         "Milvus collection was recreated while SQLite contains documents."
                     )
@@ -395,9 +437,7 @@ class AppInitializer:
                     )
                     await self._mark_all_documents_needs_reindex()
                 elif created_collection and self.embedding_fingerprint:
-                    self.index_compatibility.mark_milvus_compatible(
-                        self.embedding_fingerprint
-                    )
+                    self.index_compatibility.mark_milvus_compatible(self.embedding_fingerprint)
                 elif (
                     self.embedding_fingerprint
                     and not self.index_compatibility.is_milvus_compatible(
@@ -435,15 +475,13 @@ class AppInitializer:
             and self.embedding_provider is not None
             and self.embedding_dimension is not None
         ):
-            # 缺什么、怎么修，一次说清；不再笼统地说「未安装 Milvus Lite 可选依赖」。
             logger.warning("Local Milvus vector store unavailable: %s", milvus_runtime["hint"])
             self._config.add_diagnostic(f"Milvus unavailable: {milvus_runtime['hint']}")
-        if vdb_cfg.backend == "milvus":
-            _stage_done(
-                f"Milvus vector store ({'ready' if self.vector_store is not None else 'inactive'})"
-            )
+        return milvus_runtime
 
-        # 4.6.5) 构造官方 LightRAG Core registry（按 collection 懒加载实例）。
+    def _init_lightrag_registry(self, graph_cfg: Any, embedding_cfg: Any) -> None:
+        """阶段 4.6.5：按需构造 LightRAG Core registry。"""
+        assert self.index_compatibility is not None
         if (
             graph_cfg.enabled
             and self.embedding_provider is not None
@@ -454,50 +492,55 @@ class AppInitializer:
                     "graph.enabled=true but the LightRAG component is not installed; skipped "
                     "LightRAG Core."
                 )
-            else:
-                from engine.graph.lightrag_core import LightRAGCoreRegistry
+                return
+            from engine.graph.lightrag_core import LightRAGCoreRegistry
+            from engine.llm.adapter import LLMAdapter
 
-                # 图谱构建慢且长：单次超时与重试由 graph 角色的客户端负责，外层不再限时。
-                lightrag_llm_adapter = LLMAdapter(
-                    self.model_router.client_for(
-                        "graph",
-                        timeout_sec=graph_cfg.lightrag_llm_timeout_seconds,
-                        max_retries=graph_cfg.lightrag_llm_max_retries,
-                    ),
-                    timeout_seconds=0,
+            lightrag_llm_adapter = LLMAdapter(
+                self.model_router.client_for(
+                    "graph",
+                    timeout_sec=graph_cfg.lightrag_llm_timeout_seconds,
+                    max_retries=graph_cfg.lightrag_llm_max_retries,
+                ),
+                timeout_seconds=0,
+            )
+            self.lightrag_registry = LightRAGCoreRegistry(
+                config=graph_cfg,
+                data_dir=self._data_dir,
+                llm_adapter=lightrag_llm_adapter,
+                embedding_provider=self.embedding_provider,
+                embedding_dim=self.embedding_dimension,
+                max_token_size=embedding_cfg.max_token_size,
+                embedding_model=embedding_cfg.model,
+            )
+            incompatible_lightrag = [
+                collection
+                for collection in self.lightrag_registry.existing_collections()
+                if not self.embedding_fingerprint
+                or not self.index_compatibility.is_lightrag_compatible(
+                    collection, self.embedding_fingerprint
                 )
-
-                self.lightrag_registry = LightRAGCoreRegistry(
-                    config=graph_cfg,
-                    data_dir=self._data_dir,
-                    llm_adapter=lightrag_llm_adapter,
-                    embedding_provider=self.embedding_provider,
-                    embedding_dim=self.embedding_dimension,
-                    max_token_size=embedding_cfg.max_token_size,
-                    embedding_model=embedding_cfg.model,
+            ]
+            if incompatible_lightrag:
+                self._config.add_diagnostic(
+                    "LightRAG indexes are incompatible with the active embedding; "
+                    "rebuild affected collections."
                 )
-                incompatible_lightrag = [
-                    collection
-                    for collection in self.lightrag_registry.existing_collections()
-                    if not self.embedding_fingerprint
-                    or not self.index_compatibility.is_lightrag_compatible(
-                        collection, self.embedding_fingerprint
-                    )
-                ]
-                if incompatible_lightrag:
-                    self._config.add_diagnostic(
-                        "LightRAG indexes are incompatible with the active embedding; "
-                        "rebuild affected collections."
-                    )
         elif graph_cfg.enabled and self.embedding_provider is None:
             logger.warning(
                 "graph.enabled=true but the embedding provider is unavailable; skipped LightRAG "
                 "Core. Check the embedding settings (provider can be 'local' or 'external')."
             )
 
-        # 4.7) 构造统一检索编排器 (RetrievalOrchestrator)
+    def _init_retrieval_and_answer_orchestrators(self, research_llm_adapter: Any) -> None:
+        """阶段 4.7–4.8b：构造统一检索编排器、reranker 与多档问答编排器。"""
+        from engine.answers.agent_evidence import AgentEvidenceOrchestrator
+        from engine.answers.deep_thinking_orchestrator import DeepThinkingOrchestrator
+        from engine.answers.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
+        from engine.search.reranker import build_reranker
         from engine.search.retrieval_orchestrator import RetrievalOrchestrator
 
+        assert self.source_store is not None
         self.retrieval_orchestrator = RetrievalOrchestrator(
             source_store=self.source_store,
             config=self._config,
@@ -507,12 +550,6 @@ class AppInitializer:
             index_compatibility=self.index_compatibility,
             embedding_fingerprint=self.embedding_fingerprint,
         )
-
-        # 4.8) 构造 reranker 与 Deep Thinking 编排器（FAIR-RAG 迭代检索）。
-        # reranker 懒加载，构造不触发模型下载；缺依赖自动 noop，不影响普通 ask。
-        from engine.answers.deep_thinking_orchestrator import DeepThinkingOrchestrator
-        from engine.search.reranker import build_reranker
-
         rerank_cfg = self._config.get_rerank_config()
         self.reranker = build_reranker(
             provider=rerank_cfg.provider,
@@ -524,39 +561,51 @@ class AppInitializer:
             api_key=rerank_cfg.api_key,
         )
         dt_cfg = self._config.get_deep_thinking_config()
-        dt_llm_adapter = research_llm_adapter
+        er_cfg = self._config.get_enhanced_recall_config()
         self.deep_thinking_orchestrator = DeepThinkingOrchestrator(
             retrieval_orchestrator=self.retrieval_orchestrator,
             reranker=self.reranker,
-            llm_adapter=dt_llm_adapter,
+            llm_adapter=research_llm_adapter,
             dt_config=dt_cfg,
         )
-
-        # 4.8a) Codex/外部 agent 的无生成式 LLM 证据召回器。只复用检索、reranker
-        # 与各档证据预算；问题拆解、充分性判断和作答留给调用方 agent。
-        from engine.answers.agent_evidence import AgentEvidenceOrchestrator
-
         self.agent_evidence_orchestrator = AgentEvidenceOrchestrator(
             retrieval_orchestrator=self.retrieval_orchestrator,
             reranker=self.reranker,
-            enhanced_config=self._config.get_enhanced_recall_config(),
+            enhanced_config=er_cfg,
             deep_config=dt_cfg,
         )
-
-        # 4.8b) 增强召回编排器（A-RAG「2+1」中间档）。与 deep 共享 reranker 实例与
-        # 独立 LLM endpoint 决策（同为研究型内部 agent，不重复膨胀配置面）。
-        from engine.answers.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
-
         self.enhanced_recall_orchestrator = EnhancedRecallOrchestrator(
             retrieval_orchestrator=self.retrieval_orchestrator,
             reranker=self.reranker,
-            llm_adapter=dt_llm_adapter,
-            er_config=self._config.get_enhanced_recall_config(),
+            llm_adapter=research_llm_adapter,
+            er_config=er_cfg,
         )
 
-        # 4.9) R2 完整备份管理器：inventory/manifest 是 R2 v1 的唯一恢复真相源。
+    async def _init_api_and_vertical_pipelines(
+        self,
+        *,
+        db_path: Path,
+        sync_targets: dict[SyncTargetKind, Any],
+        r2_target: R2SyncTarget,
+        notion_target: Any,
+        r2_cfg: Any,
+        llm_adapter: Any,
+        research_llm_adapter: Any,
+    ) -> None:
+        """阶段 4.9–5.55：装配 R2 备份、业务门面与 Zotero / 联网工具 / 入库 / Notion 管线。"""
+        from engine.backup.kaarch import KaarchManager
         from engine.backup.r2_backup_manager import R2BackupManager
+        from engine.figures.figure_caption_pipeline import FigureCaptionPipeline
+        from engine.notion.notion_sync_pipeline import NotionSyncPipeline
+        from engine.papers.paper_importer import PaperImporter
+        from engine.papers.tool_distributor import ToolDistributor
+        from engine.papers.tools.base import ToolEnv
+        from engine.papers.tools.read_open_pdf import cache_dir_for
+        from engine.papers.tools.registry import ToolBox
+        from engine.zotero.zotero_pusher import ZoteroPusher
+        from engine.zotero.zotero_sync_pipeline import ZoteroSyncPipeline
 
+        assert self.source_store is not None
         self.r2_backup_manager = R2BackupManager(
             target=r2_target,
             source_store=self.source_store,
@@ -569,10 +618,6 @@ class AppInitializer:
             runtime_event_sink=self._log_handler,
             settings=self._settings,
         )
-
-        # 5) 业务门面（依赖已装配的仓储/managers）。
-        from engine.figures.figure_caption_pipeline import FigureCaptionPipeline
-
         self.api = KnowledgeRepositoryApi(
             source_store=self.source_store,
             sync_targets=sync_targets,
@@ -609,9 +654,6 @@ class AppInitializer:
         )
         await self.api.restore_paused_build_job()
 
-        # 5.5) Zotero 单向 Pull 管线（api 构造后注入，回调引用 api 的索引/LRAG 助手）。
-        from engine.zotero.zotero_sync_pipeline import ZoteroSyncPipeline
-
         self.zotero_sync_pipeline = ZoteroSyncPipeline(
             source_store=self.source_store,
             ingest_manager=self.ingest_manager,
@@ -624,13 +666,6 @@ class AppInitializer:
             lightrag_mark_pending=self.api._mark_lightrag_pending,
         )
         self.api.attach_zotero_pipeline(self.zotero_sync_pipeline)
-
-        # 5.52) 联网补充（3.0.0）：每个联网功能是一个工具，distributor 用 research 角色的模型
-        #       按问题挑着调用；只在对话栏开关打开时运行。设置与 key 每次现读（换设置不用重启）。
-        from engine.papers.tool_distributor import ToolDistributor
-        from engine.papers.tools.base import ToolEnv
-        from engine.papers.tools.read_open_pdf import cache_dir_for
-        from engine.papers.tools.registry import ToolBox
 
         self.toolbox = ToolBox(
             config_provider=self._config.get_tools_config,
@@ -646,29 +681,22 @@ class AppInitializer:
         )
         self.api.attach_tool_distributor(self.tool_distributor)
 
-        # 5.53) 外部论文入库与 Zotero 推送（3.0.0）：找 PDF 只试账本里的链接，入库走现有上传管线；
-        #       推送 = KA 按 ZotMoov 目录放文件 + Web API 建独立 linked_file 附件。
-        from engine.papers.paper_importer import PaperImporter
-        from engine.zotero.zotero_pusher import ZoteroPusher
-
         zotero_pusher = ZoteroPusher(
             store=self.source_store,
             config_provider=self._config.get_zotero_sync_config,
             api_key_provider=self.api._zotero_server_key,
         )
         self.api.attach_zotero_pusher(zotero_pusher)
-        self.api.attach_paper_importer(PaperImporter(
-            store=self.source_store,
-            toolbox=self.toolbox,
-            register=self.api.register_document,
-            staging_dir=self._data_dir / "uploads" / "paper_imports",
-            config_provider=self._config.get_paper_import_config,
-            pusher=zotero_pusher,
-        ))
-
-        # 5.54) 备份与迁移（3.0.0）：.kaarch 导出导入；库存布局与 R2 共用，
-        #       完全覆盖走 R2 的恢复流程。
-        from engine.backup.kaarch import KaarchManager
+        self.api.attach_paper_importer(
+            PaperImporter(
+                store=self.source_store,
+                toolbox=self.toolbox,
+                register=self.api.register_document,
+                staging_dir=self._data_dir / "uploads" / "paper_imports",
+                config_provider=self._config.get_paper_import_config,
+                pusher=zotero_pusher,
+            )
+        )
 
         kaarch = KaarchManager(
             data_dir=self._data_dir,
@@ -684,54 +712,43 @@ class AppInitializer:
         kaarch.attach_writer(self.api)
         self.api.attach_kaarch(kaarch)
 
-        # 5.55) Notion 单向推送管线（文章两表增量 + QA 暂存箱补推）。
-        from engine.notion.notion_sync_pipeline import NotionSyncPipeline
-
         self.notion_sync_pipeline = NotionSyncPipeline(
             source_store=self.source_store,
             notion_target=notion_target,
             config_provider=self._config.get_notion_sync_config,
         )
         self.api.attach_notion_sync_pipeline(self.notion_sync_pipeline)
-        _stage_done("business API facade and retrieval orchestration")
 
-        # 6) 周期任务（如 R2 周期备份，v0.3.0 起注册）。
+    async def _start_background_tasks(self, r2_cfg: Any, vdb_cfg: Any) -> None:
+        """阶段 6：注册周期同步、后台索引迁移与自动重建调度器。"""
+        assert self.api is not None
         if r2_cfg.enabled and r2_cfg.backup_interval_sec > 0:
             self._backup_task = asyncio.create_task(
                 self._periodic_backup(r2_cfg.backup_interval_sec)
             )
 
-        # 6.1) Zotero 自动同步：启用时重启即增量拉取一次 + 可选定时增量拉取。
         zotero_cfg = self._config.get_zotero_sync_config()
         if zotero_cfg.enabled and zotero_cfg.auto_sync_enabled:
             self._zotero_sync_task = asyncio.create_task(
                 self._periodic_zotero_sync(zotero_cfg.auto_sync_interval_sec)
             )
 
-        # 常驻轻量检测；开关每轮重读，禁用时不读库、不推送。
         if self.source_store is not None:
             self._notion_sync_task = asyncio.create_task(self._periodic_notion_sync())
 
-        # 6.2) 已有 Milvus 集合的索引与配置不符（如旧版 FLAT）：后台一次性更换，期间检索排队等待。
         if self.vector_store is not None and getattr(
             self.vector_store, "index_migration_pending", False
         ):
             self._vector_index_task = asyncio.create_task(self._migrate_vector_index())
 
-        # 6.2b) 向量缓存的旧 JSON 行转成二进制（读出值逐位相同，文件约缩到 1/5）；
-        # 没有旧行时立即结束。
         from engine.search.embedding.cached import CachedEmbeddingProvider
 
         if isinstance(self.embedding_provider, CachedEmbeddingProvider):
             self._embedding_cache_task = asyncio.create_task(self._convert_embedding_cache())
 
-        # 6.3) Milvus 索引自动重建：常驻调度器（开关每轮重读，故不在这里按配置决定是否创建）。
-        # 启动即打一次信号做「补跑」——此时 4.6 段的 _mark_all_documents_needs_reindex() 已跑完，
-        # 待重建队列是终态，调度器自己查队列决定跑不跑。
         if vdb_cfg.backend == "milvus":
             from engine.search.auto_reindex import AutoReindexScheduler
 
-            # 升级后旧分块逻辑处理的文档一次性入队（Zotero 拉取结束也会再扫一次，见 api）。
             await self.api.mark_stale_processing_documents_needs_reindex()
             self.auto_reindex_scheduler = AutoReindexScheduler(
                 pending_count=self.api.get_pending_reindex_count,
@@ -744,7 +761,10 @@ class AppInitializer:
             self._auto_reindex_task = asyncio.create_task(self.auto_reindex_scheduler.run())
             self.auto_reindex_scheduler.notify()
 
-        # 6.5) 启动摘要——记录各关键组件激活状态，方便终端页快速诊断。
+    async def _finalize_startup(
+        self, milvus_runtime: dict[str, Any], init_started: float
+    ) -> None:
+        """阶段 6.5：打印启动摘要、提交已完成的数据换入并执行幂等数据自愈。"""
         logger.info(
             "startup complete | embedding=%s dim=%s | vector_store=%s | lightrag=%s",
             self._config.get_embedding_config().provider if self._config else "N/A",
@@ -769,11 +789,11 @@ class AppInitializer:
         if self.api is not None:
             try:
                 await self.api.repair_renamed_collections()
-            except Exception as exc:  # 修复失败不阻止启动；下次启动再试
+            except Exception as exc:
                 logger.warning("Repairing renamed collections failed: %s", exc)
             try:
                 await self.api.merge_legacy_uncategorized()
-            except Exception as exc:  # 同上
+            except Exception as exc:
                 logger.warning("Merging the legacy uncategorized collection failed: %s", exc)
         logger.info(
             "AppInitializer.initialize() finished in %.1fs", time.monotonic() - init_started

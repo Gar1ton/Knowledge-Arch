@@ -1780,9 +1780,9 @@ async def test_zotero_account_change_requires_confirmation_and_preserves_old_key
             "/api/zotero/server-key", json={"api_key": "new-key"}
         )
         required_again = await changed_again.json()
-        api._preflight_zotero_snapshot = AsyncMock()  # type: ignore[method-assign]
-        api._reset_local_zotero_mirror = AsyncMock()  # type: ignore[method-assign]
-        api.sync_zotero_pull = AsyncMock(  # type: ignore[method-assign]
+        api.zotero._preflight_zotero_snapshot = AsyncMock()  # type: ignore[method-assign]
+        api.zotero._reset_local_zotero_mirror = AsyncMock()  # type: ignore[method-assign]
+        api.zotero.sync_zotero_pull = AsyncMock(  # type: ignore[method-assign]
             return_value={"status": "started"}
         )
         replaced = await client.post(
@@ -1800,9 +1800,9 @@ async def test_zotero_account_change_requires_confirmation_and_preserves_old_key
             "account_id": "456",
             "account_name": "bob",
         }
-        api._preflight_zotero_snapshot.assert_awaited_once()
-        api._reset_local_zotero_mirror.assert_awaited_once()
-        api.sync_zotero_pull.assert_awaited_once_with(
+        api.zotero._preflight_zotero_snapshot.assert_awaited_once()
+        api.zotero._reset_local_zotero_mirror.assert_awaited_once()
+        api.zotero.sync_zotero_pull.assert_awaited_once_with(
             incremental=False, _skip_account_guard=True
         )
     finally:

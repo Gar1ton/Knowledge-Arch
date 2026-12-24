@@ -1785,7 +1785,7 @@ async def test_ask_task_timeout_lets_background_task_finish_and_persist() -> Non
         deep_thinking_orchestrator=_SlowDeepThinking(),  # type: ignore[arg-type]
     )
     # 绕开 config 只接受整秒的限制，直接把总超时压到远小于 orchestrator 的 0.15s 耗时。
-    api._ask_task_timeout_seconds = lambda: 0.02  # type: ignore[method-assign]
+    api.chat._ask_task_timeout_seconds = lambda: 0.02  # type: ignore[method-assign]
 
     with pytest.raises(AskTaskTimeoutError) as exc_info:
         await api.ask(question="q", collection="papers", retrieval_mode="deep_thinking")
@@ -1885,7 +1885,7 @@ async def test_clear_chat_history_cancels_late_ask_after_timeout() -> None:
 
     orchestrator = _HangingDeepThinking(hang_seconds=0.2)
     api, store, _progress = await _hanging_ask_api(orchestrator)
-    api._ask_task_timeout_seconds = lambda: 0.02  # type: ignore[method-assign]
+    api.chat._ask_task_timeout_seconds = lambda: 0.02  # type: ignore[method-assign]
 
     with pytest.raises(AskTaskTimeoutError):
         await api.ask(
