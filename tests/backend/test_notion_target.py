@@ -13,19 +13,19 @@ from typing import Any
 import pytest
 from notion_tools import notion_client
 
-from engine.adapters.notion_rest import NotionMCPError
 from engine.domain.models import (
     Collection,
     DocumentChunk,
     NotionEntityRecord,
     SourceDocument,
 )
-from engine.repository.sync_targets import notion_schema as schema
-from engine.repository.sync_targets.notion import (
+from engine.notion import notion_schema as schema
+from engine.notion.notion import (
     ACTION_CREATED,
     ACTION_UPDATED,
     NotionSyncTarget,
 )
+from engine.notion.notion_rest import NotionMCPError
 from engine.settings.config import NotionSyncConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 
@@ -201,7 +201,7 @@ async def test_upsert_map_miss_but_remote_hit_updates_not_creates(
 async def test_upsert_stale_prior_page_falls_back_to_reverse_query(
     notion_config: NotionSyncConfig, store: InMemorySourceDocumentStore
 ) -> None:
-    from engine.adapters.notion_rest import NotionMCPError
+    from engine.notion.notion_rest import NotionMCPError
 
     doc = _doc("d1")
     prior = NotionEntityRecord(
@@ -236,7 +236,7 @@ async def test_upsert_stale_prior_page_falls_back_to_reverse_query(
 async def test_upsert_create_degrades_to_minimal_with_docid(
     notion_config: NotionSyncConfig, store: InMemorySourceDocumentStore
 ) -> None:
-    from engine.adapters.notion_rest import NotionMCPError
+    from engine.notion.notion_rest import NotionMCPError
 
     caller = RoutedToolCaller(
         handlers={
@@ -322,7 +322,7 @@ async def test_delete_archives_via_delete_block(
 async def test_delete_treats_not_found_as_idempotent_but_raises_real_errors(
     notion_config: NotionSyncConfig, store: InMemorySourceDocumentStore
 ) -> None:
-    from engine.adapters.notion_rest import NotionMCPError
+    from engine.notion.notion_rest import NotionMCPError
 
     caller = RoutedToolCaller(
         handlers={
@@ -444,7 +444,7 @@ async def test_qa_entry_retry_reuses_page_and_rewrites_body(
 async def test_qa_entry_body_append_failure_reports_not_synced(
     notion_config: NotionSyncConfig, store: InMemorySourceDocumentStore
 ) -> None:
-    from engine.adapters.notion_rest import NotionMCPError
+    from engine.notion.notion_rest import NotionMCPError
 
     # 建页成功但正文追加失败 → content_synced=False（上层据此保留 outbox 正文）。
     caller = RoutedToolCaller(
@@ -472,7 +472,7 @@ async def test_qa_entry_body_append_failure_reports_not_synced(
 async def test_qa_entry_relation_failure_degrades(
     notion_config: NotionSyncConfig, store: InMemorySourceDocumentStore
 ) -> None:
-    from engine.adapters.notion_rest import NotionMCPError
+    from engine.notion.notion_rest import NotionMCPError
 
     caller = RoutedToolCaller(
         handlers={

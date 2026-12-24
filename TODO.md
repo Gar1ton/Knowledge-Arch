@@ -1172,7 +1172,7 @@
   - [x] 批次 0a：P50 流程去重（`evidence_session` / `agent_evidence` / `deep_thinking_*` / `enhanced_recall_orchestrator`）。
   - [x] 批次 0b：就地解环准备（纯符号抽取，不挪目录；1876 passed）。
   - [x] 批次 1：顶层包规范化（`engine` / `server` / `frontend`）+ 底层 5 包归位 + `server/routes/` 拆分（204 路由一致，后端 1876 passed，前端 lint/tsc/build 全绿）。
-  - [ ] 批次 2：KA 独有垂直模块归位（`notion` / `backup` / `graph` / `zotero` / `figures` / `legacy_import` / `capabilities`）。
+  - [x] 批次 2：KA 独有垂直模块归位（`notion` / `backup` / `graph` / `zotero` / `figures` / `legacy_import` / `capabilities`；456 项垂直与 API 测试全绿）。
   - [ ] 批次 3：核心引擎归位（`documents` / `search` / `papers` / `answers`）+ 删除空旧目录。
   - [ ] 批次 4：独立服务类（3A）+ `app_initializer` 阶段拆分。
   - [ ] 批次 5：拆分 SQLite 仓储并独立 Notion / Graph 仓储（3C-2）。

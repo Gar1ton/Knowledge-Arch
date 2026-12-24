@@ -31,13 +31,6 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from engine.adapters.zotero.web_api import ZoteroWebApiClient, current_key_identity
-from engine.adapters.zotero.zotmoov import (
-    ATTACHMENTS_PREFIX,
-    LINK_MODE_LINKED_FILE,
-    ZotmoovResolver,
-    attachments_relative,
-)
 from engine.domain.models import DocumentOrigin
 from engine.domain.paper_import import (
     PUSH_CLAIMED,
@@ -49,6 +42,13 @@ from engine.domain.paper_import import (
     windows_safe,
 )
 from engine.settings.config import ZOTERO_STORAGE_ZOTMOOV
+from engine.zotero.web_api import ZoteroWebApiClient, current_key_identity
+from engine.zotero.zotmoov import (
+    ATTACHMENTS_PREFIX,
+    LINK_MODE_LINKED_FILE,
+    ZotmoovResolver,
+    attachments_relative,
+)
 
 if TYPE_CHECKING:
     from engine.domain.models import Collection, SourceDocument

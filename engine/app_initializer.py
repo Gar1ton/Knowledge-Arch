@@ -20,6 +20,9 @@ import aiosqlite
 
 from engine.api import KnowledgeRepositoryApi
 from engine.ask_progress import ProgressStore
+from engine.backup.quota_manager import QuotaManager
+from engine.backup.r2_target import R2SyncTarget
+from engine.backup.sync_pipeline import SyncPipeline
 
 # 依赖探测收口至 runtime_probe；保留模块内 _module_available 名以兼容既有测试的 monkeypatch。
 from engine.common.runtime_probe import milvus_runtime_status
@@ -28,9 +31,6 @@ from engine.domain.models import Collection, SyncTargetKind
 from engine.managers import extraction_pool
 from engine.managers.category_manager import CategoryManager
 from engine.managers.ingest_manager import IngestManager
-from engine.managers.quota_manager import QuotaManager
-from engine.pipelines.sync_pipeline import SyncPipeline
-from engine.repository.sync_targets.r2 import R2SyncTarget
 from engine.settings.config import Config
 from engine.storage.migration_runner import run_migrations
 from engine.storage.search_index import backfill_search_index
@@ -152,7 +152,7 @@ class AppInitializer:
 
         # 完整恢复必须发生在 SQLite/Milvus/LightRAG 建立连接之前。
         self._data_dir.mkdir(parents=True, exist_ok=True)
-        from engine.managers.r2_backup_manager import apply_pending_restore
+        from engine.backup.r2_backup_manager import apply_pending_restore
 
         if await asyncio.to_thread(apply_pending_restore, self._data_dir, self._config):
             self._settings.reload()
@@ -215,8 +215,8 @@ class AppInitializer:
         r2_target = R2SyncTarget(r2_cfg)
         sync_targets[SyncTargetKind.R2] = r2_target
 
-        from engine.adapters.notion_rest import NotionRestClient
-        from engine.repository.sync_targets.notion import NotionSyncTarget
+        from engine.notion.notion import NotionSyncTarget
+        from engine.notion.notion_rest import NotionRestClient
 
         # Notion 直连 REST API；token 每次请求从设置现取（节点里换 token 无需重启）。
         settings = self._settings
@@ -455,7 +455,7 @@ class AppInitializer:
                     "LightRAG Core."
                 )
             else:
-                from engine.lightrag_core import LightRAGCoreRegistry
+                from engine.graph.lightrag_core import LightRAGCoreRegistry
 
                 # 图谱构建慢且长：单次超时与重试由 graph 角色的客户端负责，外层不再限时。
                 lightrag_llm_adapter = LLMAdapter(
@@ -555,7 +555,7 @@ class AppInitializer:
         )
 
         # 4.9) R2 完整备份管理器：inventory/manifest 是 R2 v1 的唯一恢复真相源。
-        from engine.managers.r2_backup_manager import R2BackupManager
+        from engine.backup.r2_backup_manager import R2BackupManager
 
         self.r2_backup_manager = R2BackupManager(
             target=r2_target,
@@ -571,7 +571,7 @@ class AppInitializer:
         )
 
         # 5) 业务门面（依赖已装配的仓储/managers）。
-        from engine.pipelines.figure_caption_pipeline import FigureCaptionPipeline
+        from engine.figures.figure_caption_pipeline import FigureCaptionPipeline
 
         self.api = KnowledgeRepositoryApi(
             source_store=self.source_store,
@@ -610,7 +610,7 @@ class AppInitializer:
         await self.api.restore_paused_build_job()
 
         # 5.5) Zotero 单向 Pull 管线（api 构造后注入，回调引用 api 的索引/LRAG 助手）。
-        from engine.pipelines.zotero_sync_pipeline import ZoteroSyncPipeline
+        from engine.zotero.zotero_sync_pipeline import ZoteroSyncPipeline
 
         self.zotero_sync_pipeline = ZoteroSyncPipeline(
             source_store=self.source_store,
@@ -649,7 +649,7 @@ class AppInitializer:
         # 5.53) 外部论文入库与 Zotero 推送（3.0.0）：找 PDF 只试账本里的链接，入库走现有上传管线；
         #       推送 = KA 按 ZotMoov 目录放文件 + Web API 建独立 linked_file 附件。
         from engine.managers.paper_importer import PaperImporter
-        from engine.managers.zotero_pusher import ZoteroPusher
+        from engine.zotero.zotero_pusher import ZoteroPusher
 
         zotero_pusher = ZoteroPusher(
             store=self.source_store,
@@ -668,7 +668,7 @@ class AppInitializer:
 
         # 5.54) 备份与迁移（3.0.0）：.kaarch 导出导入；库存布局与 R2 共用，
         #       完全覆盖走 R2 的恢复流程。
-        from engine.managers.kaarch import KaarchManager
+        from engine.backup.kaarch import KaarchManager
 
         kaarch = KaarchManager(
             data_dir=self._data_dir,
@@ -685,7 +685,7 @@ class AppInitializer:
         self.api.attach_kaarch(kaarch)
 
         # 5.55) Notion 单向推送管线（文章两表增量 + QA 暂存箱补推）。
-        from engine.pipelines.notion_sync_pipeline import NotionSyncPipeline
+        from engine.notion.notion_sync_pipeline import NotionSyncPipeline
 
         self.notion_sync_pipeline = NotionSyncPipeline(
             source_store=self.source_store,
@@ -761,8 +761,8 @@ class AppInitializer:
                 else milvus_runtime["hint"],
             )
 
+        from engine.backup.r2_backup_manager import commit_applied_restore
         from engine.legacy_import.apply import commit_applied_legacy_import
-        from engine.managers.r2_backup_manager import commit_applied_restore
 
         await asyncio.to_thread(commit_applied_restore, self._data_dir)
         await asyncio.to_thread(commit_applied_legacy_import, self._data_dir)
@@ -896,7 +896,7 @@ class AppInitializer:
 
     async def _periodic_notion_sync(self) -> None:
         """10 秒合并本地变更 + 周期补偿，共用手动推送进度任务。"""
-        from engine.notion_auto_sync import NotionAutoSync
+        from engine.notion.notion_auto_sync import NotionAutoSync
 
         assert self.source_store is not None
         await NotionAutoSync(
@@ -1078,8 +1078,8 @@ class AppInitializer:
         try:
             await self.initialize()
         except Exception as exc:
+            from engine.backup.r2_backup_manager import rollback_applied_restore
             from engine.legacy_import.apply import rollback_applied_legacy_import
-            from engine.managers.r2_backup_manager import rollback_applied_restore
 
             rolled_back_restore = await asyncio.to_thread(
                 rollback_applied_restore, self._data_dir

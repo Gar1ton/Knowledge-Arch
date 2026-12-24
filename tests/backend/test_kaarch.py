@@ -13,16 +13,16 @@ from typing import Any
 import aiosqlite
 import pytest
 
+from engine.backup.kaarch import KaarchManager
+from engine.backup.passphrase_box import WrongPassphrase, open_box, seal
+from engine.backup.r2_restore import apply_pending_restore
 from engine.domain.models import Collection, DocumentOrigin, ScopedNote, SourceDocument
-from engine.managers.kaarch import KaarchManager
-from engine.managers.r2_restore import apply_pending_restore
 from engine.settings.config import Config
 from engine.settings.memory import MemorySecretStore
 from engine.settings.store import SettingsStore
 from engine.storage.memory import InMemorySourceDocumentStore
 from engine.storage.migration_runner import run_migrations
 from engine.storage.sqlite import SQLiteSourceDocumentStore
-from engine.utils.passphrase_box import WrongPassphrase, open_box, seal
 
 CONFIG = Config({"vector_db": {"db_filename": "vector_store.db"},
                  "graph": {"working_dir": "lightrag_workspaces"}})

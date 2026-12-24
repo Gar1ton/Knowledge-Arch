@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from engine.adapters.zotero.web_api import ZoteroWebApiReader, current_key_identity
 from engine.settings.secret_store import EncryptedSecretStore
+from engine.zotero.web_api import ZoteroWebApiReader, current_key_identity
 
 
 def test_secret_store_encrypts_at_rest(tmp_path: Path) -> None:

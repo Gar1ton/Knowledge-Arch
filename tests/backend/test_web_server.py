@@ -754,7 +754,7 @@ async def test_graph_endpoints_return_200(tmp_path: Path) -> None:
 
 async def test_graph_build_cancel_endpoint_returns_200(tmp_path: Path) -> None:
     """POST /api/graph/build/{job_id}/cancel 取消一个活跃任务并返回清理摘要。"""
-    from engine.lightrag_core import BuildJob
+    from engine.graph.lightrag_core import BuildJob
 
     api = await _make_api()
     job = BuildJob(job_id="job-1", collection="papers", status="running")
@@ -1370,7 +1370,7 @@ async def test_document_annotations_route_uses_zotero_readonly_client(
                 },
             ]
 
-    from engine.adapters.zotero import local_api
+    from engine.zotero import local_api
 
     monkeypatch.setattr(local_api, "ZoteroLocalApiClient", FakeZoteroClient)
 
@@ -1702,7 +1702,7 @@ async def test_zotero_server_key_routes_encrypt_and_mask(
                 "access": {"user": {"library": True, "files": True}},
             }
 
-    monkeypatch.setattr("engine.adapters.zotero.web_api.ZoteroWebApiClient", Client)
+    monkeypatch.setattr("engine.zotero.web_api.ZoteroWebApiClient", Client)
     api = await _make_api()
     api._secret_store = EncryptedSecretStore(tmp_path / "secrets")
     app = build_app(
@@ -1748,7 +1748,7 @@ async def test_zotero_account_change_requires_confirmation_and_preserves_old_key
                 "access": {"user": {"library": True, "files": True}},
             }
 
-    monkeypatch.setattr("engine.adapters.zotero.web_api.ZoteroWebApiClient", Client)
+    monkeypatch.setattr("engine.zotero.web_api.ZoteroWebApiClient", Client)
     api = await _make_api()
     api._secret_store = EncryptedSecretStore(tmp_path / "secrets")
     app = build_app(

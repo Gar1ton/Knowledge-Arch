@@ -12,7 +12,6 @@ from typing import Any
 import pytest
 from notion_tools import notion_client
 
-from engine.adapters.notion_rest import NotionMCPError
 from engine.domain.models import (
     NOTION_ENTITY_DOCUMENT,
     NOTION_OUTBOX_PUSHED,
@@ -26,9 +25,10 @@ from engine.domain.models import (
     SyncStatus,
     SyncTargetKind,
 )
-from engine.notion_sync_job import NOTION_STAGE_FINALIZING, NotionSyncJob
-from engine.pipelines.notion_sync_pipeline import NotionSyncPipeline
-from engine.repository.sync_targets.notion import NotionSyncTarget
+from engine.notion.notion import NotionSyncTarget
+from engine.notion.notion_rest import NotionMCPError
+from engine.notion.notion_sync_job import NOTION_STAGE_FINALIZING, NotionSyncJob
+from engine.notion.notion_sync_pipeline import NotionSyncPipeline
 from engine.settings.config import NotionSyncConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 

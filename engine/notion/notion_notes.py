@@ -9,11 +9,11 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
-from engine.adapters.notion_rest import NotionMCPError
-from engine.repository.sync_targets.notion_schema import PROP_DOC_ID, PROP_HAS_NOTES
+from engine.notion.notion_rest import NotionMCPError
+from engine.notion.notion_schema import PROP_DOC_ID, PROP_HAS_NOTES
 
 if TYPE_CHECKING:
-    from engine.adapters.notion_rest import NotionRestClient
+    from engine.notion.notion_rest import NotionRestClient
     from engine.storage.base import SourceDocumentStore
 
 _LEGACY_PREVIEW = "本地切片摘要 (Chunks Preview)"

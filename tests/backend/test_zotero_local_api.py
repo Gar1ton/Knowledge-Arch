@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from engine.adapters.zotero.local_api import (
+from engine.zotero.local_api import (
     ZoteroLocalApiClient,
     normalize_zotero_annotation,
 )

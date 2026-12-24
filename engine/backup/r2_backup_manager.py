@@ -18,15 +18,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from engine.managers.data_inventory import build_inventory
-from engine.managers.r2_backup_manifest import (
+from engine.backup.data_inventory import build_inventory
+from engine.backup.r2_backup_manifest import (
     check_sqlite_integrity,
     hash_inventory,
     parse_entries,
     safe_payload_path,
     sha256_file,
 )
-from engine.managers.r2_restore import (
+from engine.backup.r2_restore import (
     apply_pending_restore,
     commit_applied_restore,
     rollback_applied_restore,

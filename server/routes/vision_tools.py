@@ -8,7 +8,7 @@ from server.routes.common import _api, _json_body, _mw_logger
 
 
 async def handle_vision_status(request: web.Request) -> web.Response:
-    from engine.api_vision import VisionUnavailableError
+    from engine.figures.api_vision import VisionUnavailableError
 
     collection = request.query.get("collection") or None
     try:
@@ -19,7 +19,7 @@ async def handle_vision_status(request: web.Request) -> web.Response:
 
 
 async def handle_vision_build(request: web.Request) -> web.Response:
-    from engine.api_vision import VisionUnavailableError
+    from engine.figures.api_vision import VisionUnavailableError
 
     body = await request.json() if request.can_read_body else {}
     collection = body.get("collection") if isinstance(body, dict) else None

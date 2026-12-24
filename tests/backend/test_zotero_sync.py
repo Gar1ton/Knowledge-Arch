@@ -13,12 +13,12 @@ from pathlib import Path
 import fitz
 import pytest
 
-from engine.adapters.zotero.sqlite_reader import ZoteroSqliteReader
 from engine.domain.models import DocumentLifecycle, DocumentOrigin
 from engine.managers.ingest_manager import IngestManager, make_document_id
-from engine.pipelines.zotero_sync_pipeline import ZoteroSyncPipeline
 from engine.settings.config import Config, SourceStoreConfig
 from engine.storage.memory import InMemorySourceDocumentStore
+from engine.zotero.sqlite_reader import ZoteroSqliteReader
+from engine.zotero.zotero_sync_pipeline import ZoteroSyncPipeline
 from engine.zotero_sync_job import ZoteroSyncJob
 
 _pdf_available = importlib.util.find_spec("pymupdf") is not None
@@ -746,7 +746,7 @@ async def test_pull_linked_resolves_attachments_subpath(tmp_path: Path) -> None:
 
 
 def test_probe_zotmoov_root_branches(tmp_path: Path) -> None:
-    from engine.adapters.zotero import paths as zpaths
+    from engine.zotero import paths as zpaths
 
     unset = zpaths.probe_zotmoov_root("")
     assert unset["valid"] is False and "not configured" in str(unset["reason"])

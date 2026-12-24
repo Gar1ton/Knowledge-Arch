@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import pytest
 
+from engine.backup.quota_manager import QuotaManager
 from engine.domain.models import QuotaLevel, SyncTargetKind
-from engine.managers.quota_manager import QuotaManager
 from engine.settings.config import R2SyncConfig
 from engine.storage.sync_target_memory import InMemorySyncTarget
 

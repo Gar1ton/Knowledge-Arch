@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock
 import pytest
 from notion_tools import notion_client
 
-from engine.adapters.notion_rest import NotionMCPError, NotionRestClient
 from engine.api import KnowledgeRepositoryApi
 from engine.domain.models import (
     NOTION_ENTITY_DOCUMENT,
@@ -16,9 +15,10 @@ from engine.domain.models import (
     NotionOutboxItem,
     SourceDocument,
 )
-from engine.notion_sync_job import NOTION_STAGE_PREPARING, NotionSyncJob
-from engine.pipelines.notion_sync_pipeline import NotionSyncPipeline
-from engine.repository.sync_targets.notion import NotionSyncTarget
+from engine.notion.notion import NotionSyncTarget
+from engine.notion.notion_rest import NotionMCPError, NotionRestClient
+from engine.notion.notion_sync_job import NOTION_STAGE_PREPARING, NotionSyncJob
+from engine.notion.notion_sync_pipeline import NotionSyncPipeline
 from engine.settings.config import NotionSyncConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 

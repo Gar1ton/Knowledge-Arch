@@ -4,8 +4,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from engine.adapters.zotero.sqlite_reader import ZoteroSqliteReader
-from engine.adapters.zotero.web_api import ZoteroWebApiReader
+from engine.zotero.sqlite_reader import ZoteroSqliteReader
+from engine.zotero.web_api import ZoteroWebApiReader
 from tests.backend.test_zotero_sync import _build_zotero_db
 
 

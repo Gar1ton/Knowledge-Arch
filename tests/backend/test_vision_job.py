@@ -8,9 +8,10 @@ from typing import Any
 import pytest
 
 from engine.api import KnowledgeRepositoryApi
-from engine.api_vision import VisionUnavailableError
 from engine.domain.figures import CHUNK_KIND_FIGURE, FIGURE_DONE, FIGURE_FAILED, FIGURE_PENDING
 from engine.domain.llm_generation import STATUS_OK, GenerationResult
+from engine.figures.api_vision import VisionUnavailableError
+from engine.figures.figure_caption_pipeline import PROMPT_VERSION, FigureCaptionPipeline
 from engine.llm.base import (
     ERROR_NO_IMAGE_INPUT,
     ERROR_TIMEOUT,
@@ -21,7 +22,6 @@ from engine.llm.base import (
 from engine.llm.registry import ProviderRegistry
 from engine.llm.router import ModelRouter
 from engine.managers.ingest_manager import IngestManager
-from engine.pipelines.figure_caption_pipeline import PROMPT_VERSION, FigureCaptionPipeline
 from engine.settings.config import Config, SourceStoreConfig
 from engine.settings.store import SettingsStore
 from engine.storage.memory import InMemorySourceDocumentStore

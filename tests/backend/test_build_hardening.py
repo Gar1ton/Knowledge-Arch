@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from engine.lightrag_core import BuildJob
+from engine.graph.lightrag_core import BuildJob
 
 # ─── Concurrent build guard ────────────────────────────────────
 

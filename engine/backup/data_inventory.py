@@ -20,7 +20,7 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from engine.managers.r2_backup_manifest import create_sqlite_snapshot_file
+from engine.backup.r2_backup_manifest import create_sqlite_snapshot_file
 
 if TYPE_CHECKING:
     from engine.settings.config import Config

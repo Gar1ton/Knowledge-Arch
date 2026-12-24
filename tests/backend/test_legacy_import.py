@@ -322,7 +322,7 @@ async def test_api_import_end_to_end_through_soft_restart(
         assert status["pending"] is None
         assert settings.get("flow.graph.query_mode") == "local"
 
-        from engine.api_legacy_import import LegacyImportConflictError
+        from engine.legacy_import.api_legacy_import import LegacyImportConflictError
 
         with pytest.raises(LegacyImportConflictError, match="empty library"):
             await new_api.start_legacy_import(str(old_install))

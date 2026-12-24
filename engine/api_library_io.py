@@ -21,11 +21,11 @@ from engine.domain.paper_import import (
 from engine.managers.library_identity import LibraryIdentity
 
 if TYPE_CHECKING:
+    from engine.backup.kaarch import KaarchManager
     from engine.domain.paper_import import PushRecord
-    from engine.managers.kaarch import KaarchManager
     from engine.managers.paper_importer import PaperImporter
-    from engine.managers.zotero_pusher import ZoteroPusher
     from engine.storage.base import SourceDocumentStore
+    from engine.zotero.zotero_pusher import ZoteroPusher
 
 
 class LibraryIoApiMixin:
@@ -110,7 +110,7 @@ class LibraryIoApiMixin:
     async def push_preview(self, doc_id: str, collection_key: str = "") -> dict[str, Any]:
         """推送框：可选的 Zotero 集合、这篇的推送记录；选了集合时给出文件会移到哪、附件 path。
         前提不满足时 problem 写原因（不抛），界面据此提示。"""
-        from engine.managers.zotero_pusher import PushError
+        from engine.zotero.zotero_pusher import PushError
 
         out: dict[str, Any] = {"targets": await self._zotero_targets(),
                                "push": await self.document_push(doc_id), "plan": None,

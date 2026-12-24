@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from engine.capabilities import detect_pipeline
+from engine.capabilities.pipeline import detect_pipeline
 from engine.domain.models import DocumentChunk
 from engine.llm.base import ProviderProfile, api_key_ref_for
 from engine.repository.reranker import NoopReranker, build_reranker, remote

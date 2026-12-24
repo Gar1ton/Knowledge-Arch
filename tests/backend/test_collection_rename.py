@@ -67,7 +67,7 @@ async def test_rename_moves_only_this_collections_documents(store) -> None:
 
 
 async def test_rename_is_refused_while_a_graph_build_runs(store) -> None:
-    from engine.lightrag_core import BuildJob
+    from engine.graph.lightrag_core import BuildJob
 
     await _seed(store)
     api = KnowledgeRepositoryApi(source_store=store)
