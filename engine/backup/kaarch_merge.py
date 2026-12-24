@@ -27,7 +27,7 @@ from engine.domain.models import DocumentOrigin
 from engine.domain.paper_import import windows_safe
 
 if TYPE_CHECKING:
-    from engine.managers.kaarch import KaarchJob
+    from engine.backup.kaarch import KaarchJob
     from engine.settings.base import SecretStore
     from engine.settings.store import SettingsStore
     from engine.storage.base import SourceDocumentStore

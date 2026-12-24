@@ -407,7 +407,7 @@ def test_portable_document_excludes_secrets_local_paths_and_r2() -> None:
 
 
 def test_legacy_snapshot_portable_config_is_translated_on_restore(tmp_path: Path) -> None:
-    from engine.managers.r2_restore import _stage_merged_settings
+    from engine.backup.r2_restore import _stage_merged_settings
 
     data_dir = tmp_path / "data"
     config_dir = tmp_path / "payload" / "config"

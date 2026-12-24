@@ -6,16 +6,28 @@
 from __future__ import annotations
 
 import logging
+from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
 from engine.domain.models import QuotaLevel, QuotaWarning, SyncTargetKind
-from engine.managers.base import BaseQuotaManager
 
 if TYPE_CHECKING:
     from engine.settings.config import R2SyncConfig
     from engine.storage.sync_target_base import SyncTarget
 
 logger = logging.getLogger("QuotaManager")
+
+
+class BaseQuotaManager(ABC):
+    """配额预警与阻断管理契约。"""
+
+    def __init__(self) -> None:
+        self.logger = logging.getLogger(self.__class__.__name__)
+
+    @abstractmethod
+    async def check_quota(self, target_kind: str, pending_bytes: int = 0) -> QuotaWarning:
+        """针对指定的目标进行配额评估，返回配额预警状态（包含 OK / WARN / BLOCK 级别）。"""
+        ...
 
 
 class QuotaManager(BaseQuotaManager):

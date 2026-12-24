@@ -23,32 +23,32 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from engine.adapters.zotero import paths as zpaths
-from engine.adapters.zotero.sqlite_reader import ZoteroSnapshot, ZoteroSqliteReader
-from engine.adapters.zotero.web_api import (
-    ZoteroWebApiClient,
-    ZoteroWebApiError,
-    ZoteroWebApiReader,
-    current_key_identity,
-)
-from engine.adapters.zotero.zotmoov import (
-    LINK_MODE_LINKED_FILE,
-    ZotmoovResolver,
-    attachments_relative,
-)
 from engine.domain.models import (
     Collection,
     DocumentLifecycle,
     DocumentOrigin,
 )
 from engine.managers.ingest_manager import make_document_id, resolve_filename_biblio_hint
-from engine.pipelines.zotero_push_claims import claim_document, push_claims
 from engine.settings.config import (
     ZOTERO_ACCESS_SERVER,
     ZOTERO_STORAGE_LINKED,
     ZOTERO_STORAGE_ZOTMOOV,
     ZOTERO_SYNC_ARCHIVE,
     ZOTERO_SYNC_STRICT,
+)
+from engine.zotero import paths as zpaths
+from engine.zotero.sqlite_reader import ZoteroSnapshot, ZoteroSqliteReader
+from engine.zotero.web_api import (
+    ZoteroWebApiClient,
+    ZoteroWebApiError,
+    ZoteroWebApiReader,
+    current_key_identity,
+)
+from engine.zotero.zotero_push_claims import claim_document, push_claims
+from engine.zotero.zotmoov import (
+    LINK_MODE_LINKED_FILE,
+    ZotmoovResolver,
+    attachments_relative,
 )
 from engine.zotero_sync_job import (
     ZOTERO_STAGE_APPLYING_REMOVALS,

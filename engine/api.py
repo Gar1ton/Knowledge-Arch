@@ -32,12 +32,10 @@ from engine.answer_errors import (  # noqa: F401
 )
 from engine.api_answer import AnswerPromptMixin, AskApiMixin
 from engine.api_answer_modes import AnswerModesMixin
-from engine.api_capabilities import CapabilitiesApiMixin
 from engine.api_external import ExternalApiMixin
-from engine.api_legacy_import import LegacyImportApiMixin
 from engine.api_library_io import LibraryIoApiMixin
 from engine.api_runtime_models import RuntimeModelsApiMixin
-from engine.api_vision import VisionApiMixin
+from engine.capabilities.api_capabilities import CapabilitiesApiMixin
 from engine.common.processing_lock import ProcessingLock, serialized_processing
 from engine.domain.citation_rendering import (
     annotate_sources,
@@ -59,6 +57,7 @@ from engine.domain.models import (
     SyncTargetKind,
 )
 from engine.domain.prompt_language import prompt_lang
+from engine.figures.api_vision import VisionApiMixin
 from engine.ingest_job import (
     INGEST_ERROR,
     INGEST_STAGE_INDEXING,
@@ -66,6 +65,7 @@ from engine.ingest_job import (
     INGEST_SUCCESS,
     IngestJob,
 )
+from engine.legacy_import.api_legacy_import import LegacyImportApiMixin
 from engine.llm.base import ModelRef
 from engine.managers.document_biblio import document_biblio
 from engine.milvus_build import (
@@ -78,7 +78,7 @@ from engine.milvus_build import (
     MILVUS_BUILD_SUCCESS,
     MilvusBuildJob,
 )
-from engine.notion_sync_job import (
+from engine.notion.notion_sync_job import (
     NOTION_SYNC_ERROR,
     NOTION_SYNC_PARTIAL,
     NOTION_SYNC_RUNNING,
@@ -330,25 +330,25 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from engine.ask_progress import ProgressStore
+    from engine.backup.quota_manager import BaseQuotaManager
+    from engine.backup.sync_pipeline import SyncPipeline
     from engine.common.log_capture import RuntimeEventSink
     from engine.domain.models import DocumentChunk
     from engine.extras.manager import ExtrasManager
+    from engine.figures.figure_caption_pipeline import FigureCaptionPipeline
+    from engine.graph.lightrag_core import BuildJob, LightRAGCoreRegistry
     from engine.index_compatibility import IndexCompatibilityStore
-    from engine.lightrag_core import BuildJob, LightRAGCoreRegistry
     from engine.llm.adapter import LLMAdapter
     from engine.llm.registry import ProviderRegistry
     from engine.llm.router import ModelRouter
     from engine.managers.base import (
         BaseCategoryManager,
         BaseIngestManager,
-        BaseQuotaManager,
     )
     from engine.pipelines.agent_evidence import AgentEvidenceOrchestrator
     from engine.pipelines.deep_thinking_orchestrator import DeepThinkingOrchestrator
     from engine.pipelines.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
-    from engine.pipelines.figure_caption_pipeline import FigureCaptionPipeline
     from engine.pipelines.retrieval_orchestrator import RetrievalOrchestrator
-    from engine.pipelines.sync_pipeline import SyncPipeline
     from engine.repository.embedding.base import EmbeddingProvider
     from engine.repository.reranker.base import Reranker
     from engine.repository.vector_store.base import VectorStore
@@ -1118,7 +1118,7 @@ class KnowledgeRepositoryApi(
         if doc.origin is not DocumentOrigin.ZOTERO or not doc.attachment_key:
             return []
 
-        from engine.adapters.zotero import local_api
+        from engine.zotero import local_api
 
         port = local_api.DEFAULT_PORT
         if self._config is not None:
@@ -2841,7 +2841,7 @@ class KnowledgeRepositoryApi(
 
     async def get_notion_push_status(self) -> dict:
         """汇总 Notion 推送账本状态（供 /ka notion status 与前端展示）。"""
-        from engine.notion_status import failure_summary
+        from engine.notion.notion_status import failure_summary
 
         if self._config is None:
             return {"status": "error", "message": "Settings are not loaded."}
@@ -3075,7 +3075,7 @@ class KnowledgeRepositoryApi(
 
     async def get_sync_status(self) -> list[dict]:
         """按文档/目标列出真实状态；Notion 实体账本优先于冗余同步记录。"""
-        from engine.notion_status import sync_status
+        from engine.notion.notion_status import sync_status
 
         return await sync_status(self._source_store)
 
@@ -3139,7 +3139,7 @@ class KnowledgeRepositoryApi(
 
     async def estimate_graph_build(self, collection: str | None = None) -> dict:
         """Dry-run LightRAG build estimate. This never calls LLM or Embedding."""
-        from engine.lightrag_core import estimate_lightrag_build
+        from engine.graph.lightrag_core import estimate_lightrag_build
 
         col = await self._resolve_collection(collection)
         docs = await self._lightrag_docs_for_build(col)
@@ -3213,7 +3213,7 @@ class KnowledgeRepositoryApi(
                 "LightRAG build requires confirmed=true because it triggers LLM indexing"
             )
 
-        from engine.lightrag_core import BuildJob
+        from engine.graph.lightrag_core import BuildJob
 
         col = await self._resolve_collection(collection)
 
@@ -3254,7 +3254,7 @@ class KnowledgeRepositoryApi(
                 "Codex LightRAG build requires confirmed=true because embeddings are written"
             )
 
-        from engine.lightrag_core import BuildJob
+        from engine.graph.lightrag_core import BuildJob
 
         col = await self._resolve_collection(collection)
         for active in self._graph_build_jobs.values():
@@ -3714,7 +3714,7 @@ class KnowledgeRepositoryApi(
         }
 
     def _build_job_from_snapshot(self, row: dict, *, paused: bool = False) -> BuildJob:
-        from engine.lightrag_core import BuildJob
+        from engine.graph.lightrag_core import BuildJob
 
         now_mono = time.monotonic()
         paused_seconds = float(row.get("paused_seconds", 0) or 0)
@@ -4634,13 +4634,13 @@ class KnowledgeRepositoryApi(
 
     async def get_zotero_config(self) -> dict[str, Any]:
         """返回 Zotero 同步配置 + 连接/数据目录/linked/zotmoov 探针状态（供设置与 sync 页）。"""
-        from engine.adapters.zotero import local_api
-        from engine.adapters.zotero import paths as zpaths
         from engine.settings.config import (
             ZOTERO_ACCESS_SERVER,
             ZOTERO_STORAGE_LINKED,
             ZOTERO_STORAGE_ZOTMOOV,
         )
+        from engine.zotero import local_api
+        from engine.zotero import paths as zpaths
 
         if self._config is None:
             return {"enabled": False, "available": False}
@@ -4692,7 +4692,7 @@ class KnowledgeRepositoryApi(
 
     async def probe_zotero_local(self) -> dict[str, Any]:
         """本地离线探针：合并端口连通性 + zotero.sqlite 干读计数（供数据流面板调试）。"""
-        from engine.adapters.zotero import local_api
+        from engine.zotero import local_api
 
         if self._config is None:
             return {
@@ -4712,7 +4712,7 @@ class KnowledgeRepositoryApi(
 
     async def save_zotero_server_key(self, api_key: str) -> dict[str, Any]:
         """验证并保存 key；账号变化时先返回确认且不覆盖旧 token。"""
-        from engine.adapters.zotero.web_api import (
+        from engine.zotero.web_api import (
             ZoteroWebApiClient,
             current_key_identity,
         )
@@ -4822,7 +4822,7 @@ class KnowledgeRepositoryApi(
     async def _preflight_zotero_snapshot(
         self, api_key: str, identity: dict[str, Any]
     ) -> None:
-        from engine.adapters.zotero.web_api import ZoteroWebApiClient, ZoteroWebApiReader
+        from engine.zotero.web_api import ZoteroWebApiClient, ZoteroWebApiReader
 
         def _read() -> None:
             ZoteroWebApiReader(
@@ -5071,7 +5071,7 @@ class KnowledgeRepositoryApi(
             if cfg.access_mode == ZOTERO_ACCESS_SERVER:
                 key = self._zotero_server_key()
                 if key:
-                    from engine.adapters.zotero.web_api import (
+                    from engine.zotero.web_api import (
                         ZoteroWebApiClient,
                         current_key_identity,
                     )

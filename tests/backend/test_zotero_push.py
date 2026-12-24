@@ -10,7 +10,6 @@ from typing import Any
 
 import pytest
 
-from engine.adapters.zotero.web_api import ZoteroWebApiClient, ZoteroWebApiError
 from engine.domain.models import (
     Collection,
     DocumentOrigin,
@@ -23,9 +22,10 @@ from engine.domain.paper_import import (
     PUSH_PUSHED,
     ImportRecord,
 )
-from engine.managers.zotero_pusher import PushError, ZoteroPusher
 from engine.settings.config import ZoteroSyncConfig
 from engine.storage.memory import InMemorySourceDocumentStore
+from engine.zotero.web_api import ZoteroWebApiClient, ZoteroWebApiError
+from engine.zotero.zotero_pusher import PushError, ZoteroPusher
 
 PDF = b"%PDF-1.7\n%fake\n"
 TEMPLATE = {"itemType": "attachment", "linkMode": "linked_file", "title": "", "accessDate": "",

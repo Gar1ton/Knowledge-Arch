@@ -11,7 +11,7 @@ from settings_helpers import legacy_settings
 
 from engine.api import KnowledgeRepositoryApi
 from engine.app_initializer import AppInitializer
-from engine.capabilities import detect_pipeline
+from engine.capabilities.pipeline import detect_pipeline
 from engine.domain.models import DocumentChunk, SourceDocument
 from engine.index_compatibility import IndexCompatibilityStore, embedding_fingerprint
 from engine.repository.embedding.cached import CachedEmbeddingProvider

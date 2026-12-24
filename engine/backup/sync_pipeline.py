@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from engine.domain.models import QuotaLevel, SyncRecord, SyncStatus, SyncTargetKind
 
 if TYPE_CHECKING:
-    from engine.managers.quota_manager import QuotaManager
+    from engine.backup.quota_manager import QuotaManager
     from engine.storage.base import SourceDocumentStore
     from engine.storage.sync_target_base import SyncTarget
 

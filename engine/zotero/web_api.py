@@ -16,7 +16,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from engine.adapters.zotero.sqlite_reader import ZoteroSnapshot, excluded_collection_keys
 from engine.domain.models import (
     DocumentOrigin,
     ZoteroAttachment,
@@ -26,6 +25,7 @@ from engine.domain.models import (
     ZoteroRelation,
     ZoteroTag,
 )
+from engine.zotero.sqlite_reader import ZoteroSnapshot, excluded_collection_keys
 
 logger = logging.getLogger("ZoteroSync")
 

@@ -19,8 +19,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from engine.adapters.zotero import paths as zpaths
-from engine.adapters.zotero.zotmoov import attachments_relative
 from engine.domain.models import (
     DocumentOrigin,
     ZoteroAttachment,
@@ -30,6 +28,8 @@ from engine.domain.models import (
     ZoteroRelation,
     ZoteroTag,
 )
+from engine.zotero import paths as zpaths
+from engine.zotero.zotmoov import attachments_relative
 
 # linkMode 枚举（Zotero 内部数值）。
 LINK_IMPORTED_FILE = 0

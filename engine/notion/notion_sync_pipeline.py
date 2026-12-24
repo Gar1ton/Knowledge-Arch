@@ -17,7 +17,6 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
-from engine.adapters.notion_rest import NotionMCPError
 from engine.domain.models import (
     NOTION_ENTITY_DOCUMENT,
     NOTION_OUTBOX_PUSHED,
@@ -32,21 +31,22 @@ from engine.domain.models import (
     SyncStatus,
     SyncTargetKind,
 )
-from engine.notion_sync_job import (
+from engine.notion import notion_schema as schema
+from engine.notion.notion import ACTION_CREATED
+from engine.notion.notion_rest import NotionMCPError
+from engine.notion.notion_sync_job import (
     NOTION_STAGE_CHECKING_NOTES,
     NOTION_STAGE_FINALIZING,
     NOTION_STAGE_PRUNING_TAGS,
     NOTION_STAGE_PUSHING_DOCUMENTS,
     NOTION_STAGE_PUSHING_QA,
 )
-from engine.repository.sync_targets import notion_schema as schema
-from engine.repository.sync_targets.notion import ACTION_CREATED
 from engine.settings.config import NOTION_SYNC_STRICT
 
 if TYPE_CHECKING:
     from engine.domain.models import Collection, NotionOutboxItem, SourceDocument
-    from engine.notion_sync_job import NotionSyncJob
-    from engine.repository.sync_targets.notion import NotionSyncTarget
+    from engine.notion.notion import NotionSyncTarget
+    from engine.notion.notion_sync_job import NotionSyncJob
     from engine.settings.config import NotionSyncConfig
     from engine.storage.base import SourceDocumentStore
 

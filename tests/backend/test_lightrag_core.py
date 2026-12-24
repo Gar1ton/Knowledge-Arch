@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from engine.domain.models import DocumentChunk, SourceDocument
-from engine.lightrag_core import (
+from engine.graph.lightrag_core import (
     LightRAGCoreRegistry,
     LightRAGEmbeddingAdapter,
     LightRAGLLMAdapter,

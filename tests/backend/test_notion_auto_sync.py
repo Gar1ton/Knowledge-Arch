@@ -7,7 +7,7 @@ import asyncio
 import pytest
 
 from engine.domain.models import Collection, NotionEntityRecord
-from engine.notion_auto_sync import NotionAutoSync
+from engine.notion.notion_auto_sync import NotionAutoSync
 from engine.settings.config import NotionSyncConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 

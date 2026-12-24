@@ -13,8 +13,8 @@ from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
+from engine.backup.r2_target import R2SyncTarget
 from engine.domain.models import SourceDocument, SyncTargetKind
-from engine.repository.sync_targets.r2 import R2SyncTarget
 from engine.settings.config import R2SyncConfig
 
 

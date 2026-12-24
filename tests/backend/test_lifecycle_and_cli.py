@@ -159,7 +159,7 @@ async def test_initializer_passes_probed_dimension_to_milvus_and_lightrag(
             return_value=Provider(),
         ),
         patch("engine.repository.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
-        patch("engine.lightrag_core.LightRAGCoreRegistry", Registry),
+        patch("engine.graph.lightrag_core.LightRAGCoreRegistry", Registry),
         patch("engine.app_initializer._module_available", return_value=True),
     ):
         initializer = AppInitializer(legacy_settings(config), temp_dir)

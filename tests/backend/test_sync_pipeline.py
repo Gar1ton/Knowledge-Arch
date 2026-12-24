@@ -10,9 +10,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from engine.backup.quota_manager import QuotaManager
+from engine.backup.sync_pipeline import SyncPipeline
 from engine.domain.models import Collection, SyncStatus, SyncTargetKind
-from engine.managers.quota_manager import QuotaManager
-from engine.pipelines.sync_pipeline import SyncPipeline
 from engine.settings.config import R2SyncConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 from engine.storage.sync_target_memory import InMemorySyncTarget
@@ -212,7 +212,7 @@ async def test_restore_from_backup(pipeline: SyncPipeline) -> None:
         access_key_id="x",
         secret_access_key="y",
     )
-    from engine.repository.sync_targets.r2 import R2SyncTarget
+    from engine.backup.r2_target import R2SyncTarget
     real_target = R2SyncTarget(r2_config)
 
     # 替换 pipeline 中的 target

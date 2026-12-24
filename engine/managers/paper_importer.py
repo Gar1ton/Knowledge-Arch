@@ -48,9 +48,9 @@ if TYPE_CHECKING:
     from engine.adapters.tools.registry import ToolBox
     from engine.domain.models import Collection
     from engine.domain.tool_calls import Capture, Citation, ToolCall
-    from engine.managers.zotero_pusher import ZoteroPusher
     from engine.settings.config import PaperImportConfig
     from engine.storage.base import SourceDocumentStore
+    from engine.zotero.zotero_pusher import ZoteroPusher
 
 logger = logging.getLogger("PaperImporter")
 
@@ -176,7 +176,7 @@ class PaperImporter:
     async def _push(self, doc_id: str, coll_key: str, filename: str) -> None:
         """入库到 Zotero 集合 = 入库后立刻推送（文件只放一次）。
         推送失败记在推送账本里，入库照样算成功。"""
-        from engine.managers.zotero_pusher import PushError
+        from engine.zotero.zotero_pusher import PushError
 
         assert self._pusher is not None
         try:

@@ -671,8 +671,8 @@ async def test_graph_mixed_requires_ready_lightrag() -> None:
 
 
 async def test_lightrag_build_resets_incompatible_workspace(tmp_path: Path) -> None:
+    from engine.graph.lightrag_core import BuildJob
     from engine.index_compatibility import IndexCompatibilityStore
-    from engine.lightrag_core import BuildJob
 
     calls: list[str] = []
 
@@ -754,8 +754,8 @@ async def test_graph_stats_skip_pending_lightrag_workspace(tmp_path: Path) -> No
 async def test_lightrag_build_only_indexes_pending_docs_when_workspace_is_compatible(
     tmp_path: Path,
 ) -> None:
+    from engine.graph.lightrag_core import BuildJob
     from engine.index_compatibility import IndexCompatibilityStore
-    from engine.lightrag_core import BuildJob
 
     inserted: list[str] = []
 
@@ -1661,7 +1661,7 @@ async def test_build_graph_raises_when_not_confirmed() -> None:
 
 
 async def test_build_graph_partial_failure_when_insert_raises(tmp_path: Path) -> None:
-    from engine.lightrag_core import BuildJob
+    from engine.graph.lightrag_core import BuildJob
 
     class Registry:
         def has_workspace(self, collection: str) -> bool:
@@ -1695,7 +1695,7 @@ async def test_build_graph_partial_failure_when_insert_raises(tmp_path: Path) ->
 
 
 async def test_build_graph_reports_lrag_chunk_progress() -> None:
-    from engine.lightrag_core import BuildJob
+    from engine.graph.lightrag_core import BuildJob
 
     class Registry:
         def has_workspace(self, collection: str) -> bool:
@@ -3372,7 +3372,7 @@ async def test_zotero_pull_marks_stale_documents_after_sync() -> None:
     """增量同步整篇跳过未变更文档，因此拉取结束必须补一次旧数据扫描并唤醒调度器。"""
     from datetime import datetime, timezone
 
-    from engine.pipelines.zotero_sync_pipeline import ZoteroSyncResult
+    from engine.zotero.zotero_sync_pipeline import ZoteroSyncResult
     from engine.zotero_sync_job import ZOTERO_SYNC_SUCCESS, ZoteroSyncJob
 
     store = InMemorySourceDocumentStore()
@@ -3416,7 +3416,7 @@ async def test_zotero_strict_pull_with_new_documents_does_not_rebuild_milvus() -
     """strict 同步拉到新文献后不再清空并全量重灌 Milvus（新文献已在同步中逐篇索引）。"""
     from datetime import datetime, timezone
 
-    from engine.pipelines.zotero_sync_pipeline import ZoteroSyncResult
+    from engine.zotero.zotero_sync_pipeline import ZoteroSyncResult
     from engine.zotero_sync_job import ZOTERO_SYNC_SUCCESS, ZoteroSyncJob
 
     api = KnowledgeRepositoryApi(source_store=InMemorySourceDocumentStore(), sync_targets={})

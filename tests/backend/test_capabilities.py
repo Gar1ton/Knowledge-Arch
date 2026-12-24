@@ -1,13 +1,13 @@
 """能力注册表单测：环节状态机、依赖清单、安装白名单。
 
 只构造 Config 即可断言各环节状态——detect_pipeline 是纯函数，无 I/O。
-通过 monkeypatch `engine.capabilities.module_available` 模拟可选依赖的安装与缺失。
+通过 monkeypatch `engine.capabilities.pipeline.module_available` 模拟可选依赖的安装与缺失。
 """
 from __future__ import annotations
 
 import pytest
 
-from engine.capabilities import (
+from engine.capabilities.pipeline import (
     MILVUS_LITE_PIP_SPEC,
     MILVUS_PIP_SPEC,
     OPTIONAL_DEPENDENCIES,

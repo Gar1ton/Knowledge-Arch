@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
-from engine.api_legacy_import import LegacyImportConflictError
+from engine.legacy_import.api_legacy_import import LegacyImportConflictError
 from engine.legacy_import.layout import LegacyImportError
 
 if TYPE_CHECKING:

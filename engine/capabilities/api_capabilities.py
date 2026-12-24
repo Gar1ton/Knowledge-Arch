@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from engine.capabilities import (
+from engine.capabilities.pipeline import (
     STATUS_DEGRADED,
     STATUS_READY,
     dependency_statuses,
@@ -32,11 +32,11 @@ if TYPE_CHECKING:
     from engine.extras.manager import ExtrasManager
     from engine.index_compatibility import IndexCompatibilityStore
     from engine.milvus_build import MilvusBuildJob
-    from engine.pipelines.zotero_sync_pipeline import ZoteroSyncPipeline
     from engine.repository.embedding.base import EmbeddingProvider
     from engine.repository.vector_store.base import VectorStore
     from engine.settings.config import Config
     from engine.storage.base import SourceDocumentStore
+    from engine.zotero.zotero_sync_pipeline import ZoteroSyncPipeline
 
 logger = logging.getLogger("KnowledgeRepositoryApi")
 

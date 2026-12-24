@@ -21,9 +21,9 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
-from engine.adapters.notion_rest import NotionMCPError, NotionRestClient
 from engine.domain.models import QuotaUsage, SyncTargetKind
-from engine.repository.sync_targets import notion_schema as schema
+from engine.notion import notion_schema as schema
+from engine.notion.notion_rest import NotionMCPError, NotionRestClient
 from engine.storage.sync_target_base import SyncTarget
 
 if TYPE_CHECKING:
@@ -89,7 +89,7 @@ class NotionSyncTarget(SyncTarget):
 
     async def scan_notes(self) -> dict[str, int]:
         """刷新正文笔记 checkbox；不参与任何删除决策。"""
-        from engine.repository.sync_targets.notion_notes import NotionNotesScanner
+        from engine.notion.notion_notes import NotionNotesScanner
 
         return await NotionNotesScanner(self._source_store, self._adapter).scan(
             self._config.database_id

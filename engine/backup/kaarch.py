@@ -34,12 +34,12 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from engine.managers.data_inventory import build_inventory, portable_settings, write_json_atomic
-from engine.managers.r2_backup_manifest import check_sqlite_integrity, hash_inventory, sha256_file
-from engine.utils.passphrase_box import open_box, seal
+from engine.backup.data_inventory import build_inventory, portable_settings, write_json_atomic
+from engine.backup.passphrase_box import open_box, seal
+from engine.backup.r2_backup_manifest import check_sqlite_integrity, hash_inventory, sha256_file
 
 if TYPE_CHECKING:
-    from engine.managers.kaarch_merge import LibraryWriter
+    from engine.backup.kaarch_merge import LibraryWriter
     from engine.settings.base import SecretStore
     from engine.settings.config import Config
     from engine.settings.store import SettingsStore
@@ -246,7 +246,7 @@ class KaarchManager:
         if mode == MODE_MERGE:
             if self._writer is None:
                 raise RuntimeError("merge import is not available")
-            from engine.managers.kaarch_merge import merge_archive
+            from engine.backup.kaarch_merge import merge_archive
 
             writer = self._writer
             return self._start("import_merge", lambda job: merge_archive(

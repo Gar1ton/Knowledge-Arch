@@ -41,9 +41,9 @@ from engine.vision_job import (
 
 if TYPE_CHECKING:
     from engine.domain.models import SourceDocument
+    from engine.figures.figure_caption_pipeline import FigureCaptionPipeline
     from engine.llm.router import ModelRouter
     from engine.managers.base import BaseIngestManager
-    from engine.pipelines.figure_caption_pipeline import FigureCaptionPipeline
     from engine.settings.config import Config
     from engine.storage.base import SourceDocumentStore
 

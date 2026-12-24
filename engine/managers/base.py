@@ -7,10 +7,6 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from engine.domain.models import QuotaWarning
 
 
 class BaseManager(ABC):
@@ -61,13 +57,4 @@ class BaseCategoryManager(BaseManager, ABC):
         """手动调整文档的集合与标签。"""
         ...
 
-class BaseQuotaManager(BaseManager, ABC):
-    """配额预警与阻断管理契约。"""
-
-    @abstractmethod
-    async def check_quota(self, target_kind: str, pending_bytes: int = 0) -> QuotaWarning:
-        """针对指定的目标进行配额评估，返回配额预警状态（包含 OK / WARN / BLOCK 级别）。"""
-        ...
-
-
-__all__ = ["BaseManager", "BaseIngestManager", "BaseCategoryManager", "BaseQuotaManager"]
+__all__ = ["BaseManager", "BaseIngestManager", "BaseCategoryManager"]
