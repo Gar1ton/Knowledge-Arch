@@ -1119,8 +1119,7 @@
   - 不改：先算标题字号再抽正文会把每页 dict 读两遍——合并要把整篇 dict 留在内存里（318 页的书占用可观），不做；
     `MilvusIndexSpec` 与 `VectorDbConfig` 各有一份 ef 默认值——向量库层按分层不引用配置层，保留。
   - 验证：新增 1 项测试（旧代码下失败）；全量 pytest 1822 passed、ruff、mypy；138 份真实 PDF 与清理前逐字相同（文字、分块数、图数）。
-  - 待办（流程部分，等另一会话收尾）：文内检索命中记录已成死代码、`_gather_corpus` 与 `retrieve_many` 重复、
-    search_in_doc 说明在同一提示里重复、`verify_rounds` 记录三处重复、标签缓存与选择流程三处重复。
+  - [x] 流程部分去重（并入 P57 批次 0a）：删死代码 `doc_search_hits`/`mark_doc_search_hits`，`_gather_corpus` 复用 `retrieve_many`，去掉 `build_sea_prompt` 与 `SEA_SYSTEM` 重复的 `search_in_doc` 说明，`verify_rounds` 收口到 `_record_verify_round`，标签缓存与选择展开收口到 `cached_document_labels`/`EvidenceSession.select_and_expand`。
 - [x] P51 · `/api/ask` 返回多带 `answer_raw`。KA_Benchmark 接 ScholarQABench（QASA / Multi）要逐句核对 `[n]` 指向的证据块，
   Harvard 改写后同一篇同一页的多个块变成同一串文字，对不回具体块（KA_Benchmark 计划 `docs/plans/scholarqabench.md` D1，用户 12-15 批准）。
   - [x] ① `api_answer._finalize`：返回加 `answer_raw` = 合成模型写出的正文（改写前的 `draft.answer`，`[n]` 与 `sources[*].n` 同序），
@@ -1169,3 +1168,14 @@
     62 篇 ResearchQA 论文 96.4 → 98.9%（以前的 pymupdf4llm 为 85.3% / 95.3%）；图数不变。v3.1.0 建的库换新代码启动后自动重抽，无报错。
     新增 34 项测试（现画的 PDF），全量 pytest 1876 passed、ruff、mypy。
   - 已知限制（要特例才能修，没有做）：绕着照片排的作者简介、无框线且单元格折行的表格、两栏几乎贴着的扫描页、少于 10 个的行号；中文双栏论文没有真实样本核对过。
+- [ ] P57 · 整体架构重组（🚧，用户 12-24 批准）。顶层规范为 `desktop / frontend / server / engine / migrations`；`engine/` 按业务能力分目录并消除全部目录环；引入独立领域服务（3A）、按表拆分仓储并独立 Notion/Graph 仓储（3C-2）、移除 `SettingsStore → Config` 双层字典桥（3B）；前端定向拆 `ChatPanel.tsx` 与 `tokens.css`；精简文档并增加依赖方向守卫测试。
+  - [x] 批次 0a：P50 流程去重（`evidence_session` / `agent_evidence` / `deep_thinking_*` / `enhanced_recall_orchestrator`）。
+  - [ ] 批次 0b：就地解环准备（纯符号抽取，不挪目录）。
+  - [ ] 批次 1：顶层包规范化（`engine` / `server` / `frontend`）+ 底层 5 包归位。
+  - [ ] 批次 2：KA 独有垂直模块归位（`notion` / `backup` / `graph` / `zotero` / `figures` / `legacy_import` / `capabilities`）。
+  - [ ] 批次 3：核心引擎归位（`documents` / `search` / `papers` / `answers`）+ 删除空旧目录。
+  - [ ] 批次 4：独立服务类（3A）+ `app_initializer` 阶段拆分。
+  - [ ] 批次 5：拆分 SQLite 仓储并独立 Notion / Graph 仓储（3C-2）。
+  - [ ] 批次 6：移除 `SettingsStore → bridge → Config` 双层字典桥（3B）。
+  - [ ] 批次 7：前端定向拆分（`ChatPanel.tsx`、`styles/tokens.css`）。
+  - [ ] 批次 8：文档收口 + `TODO.md` 归档 + 架构 DAG 守卫测试 + 全量验收。

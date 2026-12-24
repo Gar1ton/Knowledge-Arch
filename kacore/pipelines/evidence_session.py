@@ -61,7 +61,6 @@ class EvidenceSession:
     requested_reads: dict[str, set[str]] = field(default_factory=dict)
     doc_search_requests: list[tuple[str, str, str]] = field(default_factory=list)
     executed_doc_searches: set[tuple[str, str]] = field(default_factory=set)
-    doc_search_hits: set[str] = field(default_factory=set)
     documents: dict[str, list[DocumentChunk]] = field(default_factory=dict)
     raw_scores: dict[tuple[str, str, int], float] = field(default_factory=dict)
     # 每个 query 首次参与选择时补进来的已见候选（固定下来，之后各轮沿用；见 select）。
@@ -328,9 +327,41 @@ class EvidenceSession:
             self.executed_doc_searches.add((doc_id, q.casefold()))
         return taken
 
-    def mark_doc_search_hits(self, chunk_ids: Iterable[str]) -> None:
-        """记录文内定向检索命中的高优块，供收尾择优保留。"""
-        self.doc_search_hits.update(cid for cid in chunk_ids if cid)
+    async def select_and_expand(
+        self,
+        retrieval: Any,
+        reranker: Reranker,
+        *,
+        limit: int,
+        weight: float,
+        eligible: set[str] | None = None,
+        pinned: set[str] | None = None,
+        preferred: set[str] | None = None,
+        queries: Iterable[str] | None = None,
+        prioritize_recent: bool = False,
+        labels_cache: dict[str, str] | None = None,
+    ) -> list[DocumentChunk]:
+        """缓存文档书目标签 → 按查询池重排选块 → 按需展开局部视图（deep / enhanced 共用）。"""
+        cache = labels_cache if labels_cache is not None else {}
+        doc_labels = await cached_document_labels(
+            retrieval, (c.doc_id for c in self.chunks.values()), cache
+        )
+        store = getattr(retrieval, "_source_store", None)
+        selected = await self.select(
+            reranker,
+            limit=limit,
+            weight=weight,
+            eligible=eligible,
+            pinned=pinned,
+            preferred=preferred,
+            queries=queries,
+            prioritize_recent=prioritize_recent,
+            doc_labels=doc_labels,
+            source_store=store,
+        )
+        if store is not None:
+            return await self.expand(selected, store, limit=limit)
+        return selected
 
     async def expand(
         self,
@@ -419,4 +450,19 @@ def evidence_request(
     return wrapped
 
 
-__all__ = ["EvidenceSession", "current_evidence_session", "evidence_request"]
+async def cached_document_labels(
+    retrieval: Any, doc_ids: Iterable[str], cache: dict[str, str]
+) -> dict[str, str]:
+    """跨轮缓存文档书目标签：只对缓存缺失的 doc_id 查库，返回整个缓存映射。"""
+    missing = [d for d in {x for x in doc_ids if x} if d not in cache]
+    if missing:
+        cache.update(await retrieval.document_labels(missing))
+    return cache
+
+
+__all__ = [
+    "EvidenceSession",
+    "cached_document_labels",
+    "current_evidence_session",
+    "evidence_request",
+]

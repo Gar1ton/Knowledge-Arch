@@ -47,12 +47,13 @@ async def retrieve_many(
     scope: RetrievalScope | None,
     *,
     top_k: int,
-    candidate_k: int,
+    candidate_k: int | None = None,
 ) -> list[tuple[str, RetrievalOutcome]]:
     """并行执行多查询召回；单查询失败跳过，全部失败才上抛。"""
     if not queries:
         return []
     await retrieval.prefetch_query_embeddings(queries)
+    kwargs: dict[str, int] = {} if candidate_k is None else {"candidate_k": candidate_k}
     outcomes = await asyncio.gather(
         *(
             retrieval.retrieve_with_outcome(
@@ -60,7 +61,7 @@ async def retrieve_many(
                 query,
                 top_k,
                 scope,
-                candidate_k=candidate_k,
+                **kwargs,
             )
             for query in queries
         ),
@@ -86,10 +87,10 @@ async def retrieve_doc_searches(
     requests: list[tuple[str, str, str]],
     *,
     top_k: int = 6,
-) -> tuple[list[tuple[str, RetrievalOutcome]], list[str]]:
+) -> list[tuple[str, RetrievalOutcome]]:
     """并行执行有界的单文档内定向检索（SCOPE_DOCUMENT）；单个失败跳过不中断主链。"""
     if not requests:
-        return [], []
+        return []
     await retrieval.prefetch_query_embeddings([q for _cid, _did, q in requests])
     raw = await asyncio.gather(
         *(
@@ -104,17 +105,13 @@ async def retrieve_doc_searches(
         return_exceptions=True,
     )
     outcomes: list[tuple[str, RetrievalOutcome]] = []
-    top_hits: list[str] = []
     for (_cid, _doc_id, doc_query), oc in zip(requests, raw):
         if isinstance(oc, asyncio.CancelledError):
             raise oc
         if isinstance(oc, BaseException):
             continue
         outcomes.append((doc_query, oc))
-        for chunk in oc.chunks[:2]:
-            if chunk.chunk_id not in top_hits:
-                top_hits.append(chunk.chunk_id)
-    return outcomes, top_hits
+    return outcomes
 
 
 async def rank_pool(
