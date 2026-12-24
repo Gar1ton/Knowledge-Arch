@@ -14,11 +14,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from settings_helpers import legacy_settings
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.app_initializer import AppInitializer
-from kacore.domain.models import DocumentChunk
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.repository.vector_store.milvus_lite import MilvusLiteVectorStore
+from engine.api import KnowledgeRepositoryApi
+from engine.app_initializer import AppInitializer
+from engine.domain.models import DocumentChunk
+from engine.repository.vector_store.milvus_lite import MilvusLiteVectorStore
+from engine.storage.memory import InMemorySourceDocumentStore
 
 _REAL_MILVUS = all(importlib.util.find_spec(name) is not None
                    for name in ("pymilvus", "milvus_lite"))
@@ -197,11 +197,11 @@ async def test_initializer_closes_store_after_generic_validation_failure(tmp_pat
     )
     provider = SimpleNamespace(embed_query=AsyncMock(return_value=[0.1] * 4))
     with (
-        patch("kacore.app_initializer.milvus_runtime_status", return_value={"ready": True}),
-        patch("kacore.app_initializer._module_available", return_value=True),
-        patch("kacore.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+        patch("engine.app_initializer.milvus_runtime_status", return_value={"ready": True}),
+        patch("engine.app_initializer._module_available", return_value=True),
+        patch("engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
               return_value=provider),
-        patch("kacore.repository.vector_store.milvus_lite.MilvusLiteVectorStore",
+        patch("engine.repository.vector_store.milvus_lite.MilvusLiteVectorStore",
               return_value=client),
     ):
         initializer = AppInitializer(legacy_settings({
@@ -273,8 +273,8 @@ async def test_real_initializer_reload_and_reinstallation_keep_vectors(tmp_path:
     second = AppInitializer(legacy_settings(config), tmp_path)
     vector = [1.0, 0.0, 0.0, 0.0]
     with (
-        patch("kacore.app_initializer._module_available", return_value=True),
-        patch("kacore.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+        patch("engine.app_initializer._module_available", return_value=True),
+        patch("engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
               return_value=provider),
     ):
         try:
@@ -341,7 +341,7 @@ async def test_real_store_close_allows_other_process_to_read_existing_vectors(
     script = """
 import asyncio
 import sys
-from kacore.repository.vector_store.milvus_lite import MilvusLiteVectorStore
+from engine.repository.vector_store.milvus_lite import MilvusLiteVectorStore
 
 async def main():
     store = MilvusLiteVectorStore(sys.argv[1], dim=4)

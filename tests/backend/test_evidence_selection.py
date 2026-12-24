@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-from kacore.pipelines.evidence_selection import (
+from engine.pipelines.evidence_selection import (
     AspectCandidates,
     EvidenceCandidate,
     select_evidence,

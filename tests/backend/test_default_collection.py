@@ -6,11 +6,11 @@ from __future__ import annotations
 import aiosqlite
 import pytest
 
-from kacore.api import SYSTEM_COLLECTION_UNCATEGORIZED, KnowledgeRepositoryApi
-from kacore.domain.models import Collection, SourceDocument
-from kacore.migration_runner import run_migrations
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.repository.source_store.sqlite import SQLiteSourceDocumentStore
+from engine.api import SYSTEM_COLLECTION_UNCATEGORIZED, KnowledgeRepositoryApi
+from engine.domain.models import Collection, SourceDocument
+from engine.storage.memory import InMemorySourceDocumentStore
+from engine.storage.migration_runner import run_migrations
+from engine.storage.sqlite import SQLiteSourceDocumentStore
 
 
 @pytest.fixture(params=["memory", "sqlite"])

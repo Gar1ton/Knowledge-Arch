@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.repository.embedding import external
-from kacore.repository.embedding.base import EmbeddingProvider
-from kacore.repository.embedding.cached import CachedEmbeddingProvider
-from kacore.repository.embedding.external import ExternalEmbeddingProvider
+from engine.api import KnowledgeRepositoryApi
+from engine.repository.embedding import external
+from engine.repository.embedding.base import EmbeddingProvider
+from engine.repository.embedding.cached import CachedEmbeddingProvider
+from engine.repository.embedding.external import ExternalEmbeddingProvider
 
 
 def response(vectors, indices=None):

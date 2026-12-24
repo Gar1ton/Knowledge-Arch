@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from kacore.domain.models import DocumentChunk
-from kacore.repository.vector_store.milvus_lite import MilvusIndexSpec, MilvusLiteVectorStore
+from engine.domain.models import DocumentChunk
+from engine.repository.vector_store.milvus_lite import MilvusIndexSpec, MilvusLiteVectorStore
 
 _REAL_MILVUS = all(importlib.util.find_spec(name) is not None
                    for name in ("pymilvus", "milvus_lite", "faiss"))

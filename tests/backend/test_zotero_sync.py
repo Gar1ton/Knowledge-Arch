@@ -13,13 +13,13 @@ from pathlib import Path
 import fitz
 import pytest
 
-from kacore.adapters.zotero.sqlite_reader import ZoteroSqliteReader
-from kacore.config import Config, SourceStoreConfig
-from kacore.domain.models import DocumentLifecycle, DocumentOrigin
-from kacore.managers.ingest_manager import IngestManager, make_document_id
-from kacore.pipelines.zotero_sync_pipeline import ZoteroSyncPipeline
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.zotero_sync_job import ZoteroSyncJob
+from engine.adapters.zotero.sqlite_reader import ZoteroSqliteReader
+from engine.domain.models import DocumentLifecycle, DocumentOrigin
+from engine.managers.ingest_manager import IngestManager, make_document_id
+from engine.pipelines.zotero_sync_pipeline import ZoteroSyncPipeline
+from engine.settings.config import Config, SourceStoreConfig
+from engine.storage.memory import InMemorySourceDocumentStore
+from engine.zotero_sync_job import ZoteroSyncJob
 
 _pdf_available = importlib.util.find_spec("pymupdf") is not None
 pytestmark = pytest.mark.skipif(not _pdf_available, reason="pymupdf not installed")
@@ -746,7 +746,7 @@ async def test_pull_linked_resolves_attachments_subpath(tmp_path: Path) -> None:
 
 
 def test_probe_zotmoov_root_branches(tmp_path: Path) -> None:
-    from kacore.adapters.zotero import paths as zpaths
+    from engine.adapters.zotero import paths as zpaths
 
     unset = zpaths.probe_zotmoov_root("")
     assert unset["valid"] is False and "not configured" in str(unset["reason"])
@@ -842,9 +842,9 @@ def test_probe_local_read_missing_data_dir(tmp_path: Path) -> None:
 
 
 def test_probe_local_read_server_mode_is_skipped(tmp_path: Path) -> None:
-    from kacore.config import Config, SourceStoreConfig
-    from kacore.managers.ingest_manager import IngestManager
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.managers.ingest_manager import IngestManager
+    from engine.settings.config import Config, SourceStoreConfig
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     store = InMemorySourceDocumentStore()
     ingest = IngestManager(
@@ -863,8 +863,8 @@ def test_probe_local_read_server_mode_is_skipped(tmp_path: Path) -> None:
 
 async def _pushed_local_doc(store, tmp_path: Path, att_key: str, status: str = "pushed"):
     """一篇已推送的本地文档：文件已在 ZotMoov 目录，账本记着 Zotero 附件 key。"""
-    from kacore.domain.models import DocumentChunk, SourceDocument
-    from kacore.domain.paper_import import PushRecord
+    from engine.domain.models import DocumentChunk, SourceDocument
+    from engine.domain.paper_import import PushRecord
 
     doc = SourceDocument(
         doc_id="LOCAL_PUSHED_DOC", title="Pushed", file_path=str(tmp_path / "zotmoov" / "p.pdf"),

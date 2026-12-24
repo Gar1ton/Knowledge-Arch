@@ -2,7 +2,7 @@
 
 场景：在 tmp 目录里搭一份「旧安装」（插件数据目录 + 旧配置文件），验证
 定位 → 预览 → staging（复制 / 改写路径 / 迁移 / 翻译）→ 换入 → 提交 / 回滚，以及经组合根
-软重启的端到端导入。旧宿主名只经 `kacore.legacy_import.layout` 的常量拼出，本文件不直接书写。
+软重启的端到端导入。旧宿主名只经 `engine.legacy_import.layout` 的常量拼出，本文件不直接书写。
 """
 
 from __future__ import annotations
@@ -17,29 +17,29 @@ from pathlib import Path
 import pytest
 from cryptography.fernet import Fernet
 
-from kacore.app_initializer import AppInitializer
-from kacore.legacy_import.apply import (
+from engine.app_initializer import AppInitializer
+from engine.legacy_import.apply import (
     apply_pending_legacy_import,
     commit_applied_legacy_import,
     discard_pending_legacy_import,
     legacy_import_state,
     rollback_applied_legacy_import,
 )
-from kacore.legacy_import.layout import (
+from engine.legacy_import.layout import (
     PLUGIN_CONFIG_PARTS,
     PLUGIN_DATA_PARTS,
     LegacyImportError,
     locate,
 )
-from kacore.legacy_import.staging import (
+from engine.legacy_import.staging import (
     inspect_legacy_install,
     rewrite_legacy_path,
     stage_legacy_import,
     state_dir,
 )
-from kacore.migration_runner import MIGRATIONS_DIR
-from kacore.settings.memory import MemorySecretStore
-from kacore.settings.store import SettingsStore
+from engine.settings.memory import MemorySecretStore
+from engine.settings.store import SettingsStore
+from engine.storage.migration_runner import MIGRATIONS_DIR
 
 OLD_ROOT_IN_DB = "/srv/old-host/" + "/".join(PLUGIN_DATA_PARTS)
 LAST_MIGRATION = sorted(MIGRATIONS_DIR.glob("[0-9][0-9][0-9]_*.sql"))[-1].name
@@ -117,7 +117,7 @@ def _digest(root: Path) -> str:
 
 
 def _settings(data_dir: Path) -> SettingsStore:
-    from kacore.settings.json_file import JsonFileSettingsBackend
+    from engine.settings.json_file import JsonFileSettingsBackend
 
     data_dir.mkdir(parents=True, exist_ok=True)
     return SettingsStore(JsonFileSettingsBackend(data_dir / "settings.json"), _SECRETS)
@@ -322,7 +322,7 @@ async def test_api_import_end_to_end_through_soft_restart(
         assert status["pending"] is None
         assert settings.get("flow.graph.query_mode") == "local"
 
-        from kacore.api_legacy_import import LegacyImportConflictError
+        from engine.api_legacy_import import LegacyImportConflictError
 
         with pytest.raises(LegacyImportConflictError, match="empty library"):
             await new_api.start_legacy_import(str(old_install))
@@ -346,10 +346,10 @@ async def test_api_rejects_bad_path_immediately(tmp_path: Path) -> None:
 async def test_http_routes(old_install: Path, tmp_path: Path) -> None:
     from aiohttp.test_utils import TestClient, TestServer
 
-    from kacore.api import KnowledgeRepositoryApi
-    from kacore.domain.models import SourceDocument
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-    from web.server import build_app
+    from engine.api import KnowledgeRepositoryApi
+    from engine.domain.models import SourceDocument
+    from engine.storage.memory import InMemorySourceDocumentStore
+    from server.app import build_app
 
     store = InMemorySourceDocumentStore()
     api = KnowledgeRepositoryApi(source_store=store, data_dir=tmp_path / "data")

@@ -8,10 +8,10 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING, Any
 
-from kacore.pipelines.retrieval_orchestrator import RetrievalOutcome
+from engine.pipelines.retrieval_orchestrator import RetrievalOutcome
 
 if TYPE_CHECKING:
-    from kacore.domain.models import DocumentChunk
+    from engine.domain.models import DocumentChunk
 
 
 class StaticRetriever:

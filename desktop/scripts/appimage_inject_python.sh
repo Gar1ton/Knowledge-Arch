@@ -32,7 +32,7 @@ if [[ ! -d "$resources/ka" || -e "$resources/python" ]]; then
   exit 1
 fi
 cp -a "$python_src" "$resources/python"
-"$resources/python/bin/python3" -I -B -c "import ka_server, pymilvus, milvus_lite; print('[appimage] backend import ok')"
+"$resources/python/bin/python3" -I -B -c "import server, pymilvus, milvus_lite; print('[appimage] backend import ok')"
 
 # appimagetool 自带不依赖 libfuse2 的 type 2 runtime；--appimage-extract-and-run 让 runner 不需要 FUSE。
 # 它的 mksquashfs 只有 zstd：19 级 + 1 MiB 块，本机实测比默认小约 10%，解包仍不到 1 秒。

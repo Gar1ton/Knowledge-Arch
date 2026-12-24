@@ -3,14 +3,14 @@ from __future__ import annotations
 
 import pytest
 
-from kacore.config import (
+from engine.settings.config import (
     ENV_EMBEDDING_API_KEY,
     ENV_R2_SECRET_ACCESS_KEY,
     NOTION_SYNC_PRESERVE,
     NOTION_SYNC_STRICT,
     Config,
 )
-from kacore.settings.schema import CONSEQUENCE_NONE, CONSEQUENCE_REBUILD, SPECS_BY_TARGET
+from engine.settings.schema import CONSEQUENCE_NONE, CONSEQUENCE_REBUILD, SPECS_BY_TARGET
 
 
 def test_defaults_when_empty() -> None:
@@ -63,7 +63,7 @@ def test_vector_db_auto_rebuild_defaults() -> None:
 
 def test_vector_db_auto_rebuild_delay_is_floored() -> None:
     """防抖窗口过短会让 Zotero 批量同步每来一篇就重跑一次重建，故夹到 ≥5 秒。"""
-    from kacore.config import MIN_AUTO_REBUILD_DELAY_SECONDS
+    from engine.settings.config import MIN_AUTO_REBUILD_DELAY_SECONDS
 
     assert (
         Config({"vector_db": {"auto_rebuild_delay_seconds": 0}})
@@ -233,9 +233,9 @@ def test_embedding_diagnostics_report_unsupported_or_unconfigured_provider(
 def test_diagnostics_report_missing_optional_feature_dependencies(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("kacore.config._module_available", lambda name: False)
+    monkeypatch.setattr("engine.settings.config._module_available", lambda name: False)
     # Milvus 就绪度收口在 capabilities（pymilvus ∧ milvus_lite），须一并置为「都没装」。
-    monkeypatch.setattr("kacore.runtime_probe.module_available", lambda name: False)
+    monkeypatch.setattr("engine.common.runtime_probe.module_available", lambda name: False)
     diagnostics = Config(
         {
             "r2_sync": {"enabled": True},
@@ -251,7 +251,7 @@ def test_diagnostics_report_missing_optional_feature_dependencies(
 
 # ── Deep Thinking / Rerank config ───────────────────────────
 def test_deep_thinking_and_rerank_defaults_without_st(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("kacore.config._module_available", lambda name: False)
+    monkeypatch.setattr("engine.settings.config._module_available", lambda name: False)
     cfg = Config({})
     r = cfg.get_rerank_config()
     assert r.provider == "noop"
@@ -275,7 +275,7 @@ def test_rerank_default_auto_enables_cross_encoder_with_st(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        "kacore.config._module_available",
+        "engine.settings.config._module_available",
         lambda name: name == "sentence_transformers",
     )
     r = Config({}).get_rerank_config()
@@ -285,7 +285,7 @@ def test_rerank_default_auto_enables_cross_encoder_with_st(
 
 def test_explicit_rerank_noop_stays_disabled_with_st(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "kacore.config._module_available",
+        "engine.settings.config._module_available",
         lambda name: name == "sentence_transformers",
     )
     assert Config({"rerank": {"provider": "noop"}}).get_rerank_config().provider == "noop"
@@ -299,11 +299,11 @@ def test_rerank_provider_falls_back_on_invalid() -> None:
 def test_rerank_explicit_auto_resolves_like_default(monkeypatch: pytest.MonkeyPatch) -> None:
     """显式写入的 provider:"auto" 与缺省同义：装了 ST → cross_encoder，否则 noop。"""
     monkeypatch.setattr(
-        "kacore.config._module_available",
+        "engine.settings.config._module_available",
         lambda name: name == "sentence_transformers",
     )
     assert Config({"rerank": {"provider": "auto"}}).get_rerank_config().provider == "cross_encoder"
-    monkeypatch.setattr("kacore.config._module_available", lambda name: False)
+    monkeypatch.setattr("engine.settings.config._module_available", lambda name: False)
     assert Config({"rerank": {"provider": "auto"}}).get_rerank_config().provider == "noop"
 
 

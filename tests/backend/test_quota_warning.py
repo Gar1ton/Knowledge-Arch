@@ -6,10 +6,10 @@ from __future__ import annotations
 
 import pytest
 
-from kacore.config import R2SyncConfig
-from kacore.domain.models import QuotaLevel, SyncTargetKind
-from kacore.managers.quota_manager import QuotaManager
-from kacore.repository.sync_targets.memory import InMemorySyncTarget
+from engine.domain.models import QuotaLevel, SyncTargetKind
+from engine.managers.quota_manager import QuotaManager
+from engine.settings.config import R2SyncConfig
+from engine.storage.sync_target_memory import InMemorySyncTarget
 
 
 @pytest.fixture

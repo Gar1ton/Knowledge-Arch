@@ -3,8 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from kacore.config import Config
-from kacore.domain.models import (
+from engine.domain.models import (
     Collection,
     DocumentChunk,
     DocumentLifecycle,
@@ -13,8 +12,8 @@ from kacore.domain.models import (
     ZoteroCollection,
     ZoteroTag,
 )
-from kacore.index_compatibility import IndexCompatibilityStore
-from kacore.pipelines.retrieval_orchestrator import (
+from engine.index_compatibility import IndexCompatibilityStore
+from engine.pipelines.retrieval_orchestrator import (
     SCOPE_COLLECTION,
     SCOPE_DOCUMENT,
     SCOPE_ITEM,
@@ -23,7 +22,8 @@ from kacore.pipelines.retrieval_orchestrator import (
     RetrievalOrchestrator,
     RetrievalScope,
 )
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.settings.config import Config
+from engine.storage.memory import InMemorySourceDocumentStore
 
 LIB = "1"
 

@@ -6,16 +6,16 @@ import asyncio
 
 import pytest
 
-from kacore.domain.deep_thinking import DeepThinkingOutcome
-from kacore.domain.models import DocumentChunk
-from kacore.pipelines.evidence_cache import SingleFlightCache
-from kacore.pipelines.evidence_session import (
+from engine.domain.deep_thinking import DeepThinkingOutcome
+from engine.domain.models import DocumentChunk
+from engine.pipelines.evidence_cache import SingleFlightCache
+from engine.pipelines.evidence_session import (
     EvidenceSession,
     current_evidence_session,
     evidence_request,
 )
-from kacore.pipelines.retrieval_orchestrator import ChunkSignal, RetrievalOutcome
-from kacore.repository.reranker.noop import NoopReranker
+from engine.pipelines.retrieval_orchestrator import ChunkSignal, RetrievalOutcome
+from engine.repository.reranker.noop import NoopReranker
 
 
 def chunk(cid, doc, ordinal=0, text=None):
@@ -120,7 +120,7 @@ class _CountingReranker:
         self.max_in_flight = 0
 
     async def rerank(self, query, candidates):
-        from kacore.repository.reranker.base import ScoredChunk
+        from engine.repository.reranker.base import ScoredChunk
 
         self.calls.append((query, [c.chunk_id for c in candidates]))
         self.in_flight += 1
@@ -171,7 +171,7 @@ async def test_padding_ignores_stopwords():
 
 @pytest.mark.asyncio
 async def test_fallback_rerank_does_not_poison_raw_scores_and_retries():
-    from kacore.repository.reranker.base import ScoredChunk
+    from engine.repository.reranker.base import ScoredChunk
 
     class _FlakyReranker:
         is_passthrough = False
@@ -208,7 +208,7 @@ async def test_fallback_rerank_does_not_poison_raw_scores_and_retries():
 
 @pytest.mark.asyncio
 async def test_global_rerank_normalization_prevents_noise_pool_from_stealing_slot():
-    from kacore.repository.reranker.base import ScoredChunk
+    from engine.repository.reranker.base import ScoredChunk
 
     class _MapReranker:
         is_passthrough = False
@@ -257,7 +257,7 @@ async def test_prioritize_recent_keeps_primary_and_newest_queries_first():
 
 @pytest.mark.asyncio
 async def test_rerank_receives_doc_label_and_section_path_without_mutating_chunk():
-    from kacore.repository.reranker.base import ScoredChunk
+    from engine.repository.reranker.base import ScoredChunk
 
     seen_texts: list[str] = []
 
@@ -298,12 +298,12 @@ class _FakeStore:
 @pytest.mark.asyncio
 async def test_table_header_completion_in_views_and_reranker():
     """P45 Phase 2：拆分表格块在阅读视图与重排窗口自动补全表头，不改原块，且不跨章节误拼。"""
-    from kacore.pipelines.evidence_views import (
+    from engine.pipelines.evidence_views import (
         build_evidence_views,
         evidence_text,
         find_table_header,
     )
-    from kacore.repository.reranker.base import ScoredChunk
+    from engine.repository.reranker.base import ScoredChunk
 
     hdr_chunk = DocumentChunk(
         "c0", "d1", 0,
@@ -366,7 +366,7 @@ async def test_table_header_completion_in_views_and_reranker():
 
 def test_parse_and_queue_search_in_doc_action():
     """P45 Phase 3：search_in_doc 解析、防越界（未见 source_id 忽略）与 (doc_id, query) 去重。"""
-    from kacore.pipelines.evidence_actions import parse_actions
+    from engine.pipelines.evidence_actions import parse_actions
 
     parsed = parse_actions([
         {"kind": "search_in_doc", "source_id": "c1", "query": "2020 roster", "reason": "gap"},

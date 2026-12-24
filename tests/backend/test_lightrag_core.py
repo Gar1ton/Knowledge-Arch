@@ -8,9 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from kacore.config import GraphConfig
-from kacore.domain.models import DocumentChunk, SourceDocument
-from kacore.lightrag_core import (
+from engine.domain.models import DocumentChunk, SourceDocument
+from engine.lightrag_core import (
     LightRAGCoreRegistry,
     LightRAGEmbeddingAdapter,
     LightRAGLLMAdapter,
@@ -18,6 +17,7 @@ from kacore.lightrag_core import (
     parse_lightrag_csv,
     sanitize_collection_name,
 )
+from engine.settings.config import GraphConfig
 
 
 def test_sanitize_collection_name_handles_unsafe_and_case_conflicts() -> None:

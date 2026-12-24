@@ -6,18 +6,18 @@ from __future__ import annotations
 
 import pytest
 
-from kacore.capabilities import detect_pipeline
-from kacore.config import Config
-from kacore.domain.models import DocumentChunk
-from kacore.providers.base import ProviderProfile, api_key_ref_for
-from kacore.repository.reranker import NoopReranker, build_reranker, remote
-from kacore.repository.reranker.remote import (
+from engine.capabilities import detect_pipeline
+from engine.domain.models import DocumentChunk
+from engine.llm.base import ProviderProfile, api_key_ref_for
+from engine.repository.reranker import NoopReranker, build_reranker, remote
+from engine.repository.reranker.remote import (
     RemoteReranker,
     RemoteRerankError,
     parse_rerank_scores,
     rerank_endpoint,
 )
-from kacore.settings.store import SettingsStore
+from engine.settings.config import Config
+from engine.settings.store import SettingsStore
 
 
 def _chunks(n: int) -> list[DocumentChunk]:
@@ -230,7 +230,7 @@ def test_bridge_turns_remote_without_connection_into_noop() -> None:
 
 
 def test_remote_rerank_is_ready_without_local_component(monkeypatch) -> None:
-    monkeypatch.setattr("kacore.runtime_probe.module_available", lambda name: False)
+    monkeypatch.setattr("engine.common.runtime_probe.module_available", lambda name: False)
     config = Config({"rerank": {"provider": "remote", "model": "rr",
                                 "base_url": "https://r.example/v1"}})
     ask = {stage["id"]: stage for stage in detect_pipeline(config)}["ask"]

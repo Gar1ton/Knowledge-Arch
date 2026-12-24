@@ -1,7 +1,7 @@
 """NotionSyncJob 进度模型单测：progress_percent / status / 计数 / to_dict 契约（纯内存）。"""
 from __future__ import annotations
 
-from kacore.notion_sync_job import (
+from engine.notion_sync_job import (
     NOTION_STAGE_PREPARING,
     NOTION_STAGE_PUSHING_DOCUMENTS,
     NOTION_SYNC_PARTIAL,
@@ -79,7 +79,7 @@ def test_partial_status_roundtrips_through_to_dict() -> None:
 
 
 def test_note_stage_and_cost_counters_are_exposed_without_progress_regression() -> None:
-    from kacore.notion_sync_job import NOTION_STAGE_CHECKING_NOTES, NOTION_STAGE_FINALIZING
+    from engine.notion_sync_job import NOTION_STAGE_CHECKING_NOTES, NOTION_STAGE_FINALIZING
 
     job = NotionSyncJob()
     job.set_stage(NOTION_STAGE_CHECKING_NOTES)

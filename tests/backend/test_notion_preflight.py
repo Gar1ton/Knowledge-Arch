@@ -7,20 +7,20 @@ from unittest.mock import AsyncMock
 import pytest
 from notion_tools import notion_client
 
-from kacore.adapters.notion_rest import NotionMCPError, NotionRestClient
-from kacore.api import KnowledgeRepositoryApi
-from kacore.config import NotionSyncConfig
-from kacore.domain.models import (
+from engine.adapters.notion_rest import NotionMCPError, NotionRestClient
+from engine.api import KnowledgeRepositoryApi
+from engine.domain.models import (
     NOTION_ENTITY_DOCUMENT,
     NOTION_PUSH_SYNCED,
     NotionEntityRecord,
     NotionOutboxItem,
     SourceDocument,
 )
-from kacore.notion_sync_job import NOTION_STAGE_PREPARING, NotionSyncJob
-from kacore.pipelines.notion_sync_pipeline import NotionSyncPipeline
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.repository.sync_targets.notion import NotionSyncTarget
+from engine.notion_sync_job import NOTION_STAGE_PREPARING, NotionSyncJob
+from engine.pipelines.notion_sync_pipeline import NotionSyncPipeline
+from engine.repository.sync_targets.notion import NotionSyncTarget
+from engine.settings.config import NotionSyncConfig
+from engine.storage.memory import InMemorySourceDocumentStore
 
 _UNAUTHORIZED = NotionMCPError("Notion token 无效", code="unauthorized", status=401)
 

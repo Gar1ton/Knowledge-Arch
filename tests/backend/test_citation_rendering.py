@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from kacore.pipelines.citation_rendering import (
+from engine.domain.citation_rendering import (
     build_citation_refs,
     build_reference_list,
     render_answer_with_references,

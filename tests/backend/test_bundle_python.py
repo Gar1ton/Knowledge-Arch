@@ -21,15 +21,16 @@ def test_every_bundled_source_exists() -> None:
 
 def test_copy_sources_keeps_runtime_files_only(tmp_path: Path) -> None:
     ka = bundle.copy_sources(tmp_path)
-    assert (ka / "ka_server" / "__main__.py").is_file()
-    assert (ka / "kacore" / "app_initializer.py").is_file()
-    assert (ka / "web" / "server.py").is_file() and (ka / "web" / "desktop_routes.py").is_file()
+    assert (ka / "server" / "__main__.py").is_file()
+    assert (ka / "engine" / "app_initializer.py").is_file()
+    assert (ka / "server" / "app.py").is_file()
+    assert (ka / "server" / "routes" / "desktop.py").is_file()
     assert sorted(p.name for p in (ka / "migrations").glob("*.sql"))[0].startswith("001_")
     assert not list(ka.rglob("__pycache__"))
-    assert not (ka / "web" / "frontend").exists()
+    assert not (ka / "frontend").exists()
     for rel in bundle._TEST_ONLY:
         assert (ROOT / rel).is_file() and not (ka / rel).exists(), rel
-    assert (ka / "kacore" / "settings" / "memory.py").is_file()
+    assert (ka / "engine" / "settings" / "memory.py").is_file()
 
 
 def test_pth_points_from_site_packages_to_ka(tmp_path: Path, monkeypatch) -> None:
@@ -45,7 +46,7 @@ def test_pth_points_from_site_packages_to_ka(tmp_path: Path, monkeypatch) -> Non
 
 
 def test_copy_sources_writes_bundle_marker(tmp_path: Path) -> None:
-    from ka_server.bytecode_cache import BUNDLE_MARKER
+    from server.bytecode_cache import BUNDLE_MARKER
 
     assert bundle.BUNDLE_MARKER == BUNDLE_MARKER
     assert (bundle.copy_sources(tmp_path) / BUNDLE_MARKER).is_file()
@@ -172,7 +173,7 @@ def test_slim_interpreter_windows_keeps_stdlib(tmp_path: Path, monkeypatch) -> N
 
 def test_copy_sources_bundles_agent_routes_and_skill(tmp_path: Path) -> None:
     ka = bundle.copy_sources(tmp_path)
-    assert (ka / "web" / "agent_routes.py").is_file()
+    assert (ka / "server" / "routes" / "agent.py").is_file()
     skill = ka / "agent_skill" / "operate-knowledge-arch"
     for rel in ("SKILL.md", "references/setup.md", "assets/setup-prompt.zh.md",
                 "scripts/knowledge_arch_client.py", "scripts/knowledge_arch_setup.py"):
@@ -180,10 +181,11 @@ def test_copy_sources_bundles_agent_routes_and_skill(tmp_path: Path) -> None:
     assert not list(skill.rglob("__pycache__"))
 
 
-def test_every_web_module_is_bundled() -> None:
-    """web/ 下的路由模块逐个列在 SOURCES 里：新增模块忘了登记，打包后的后端就起不来。"""
-    modules = {f"web/{p.name}" for p in (ROOT / "web").glob("*.py") if p.name != "__init__.py"}
-    assert modules <= set(bundle.SOURCES), modules - set(bundle.SOURCES)
+def test_every_server_route_module_is_bundled(tmp_path: Path) -> None:
+    """server/ 整包进 SOURCES，确保每个路由模块都随应用打包。"""
+    ka = bundle.copy_sources(tmp_path)
+    for mod in (ROOT / "server" / "routes").glob("*.py"):
+        assert (ka / "server" / "routes" / mod.name).is_file(), mod.name
 
 
 def test_install_requirements_refuses_source_builds(tmp_path: Path, monkeypatch) -> None:

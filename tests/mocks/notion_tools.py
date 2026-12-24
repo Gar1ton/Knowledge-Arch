@@ -11,7 +11,7 @@ import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from kacore.adapters.notion_rest import NotionRestClient
+from engine.adapters.notion_rest import NotionRestClient
 
 OperationCaller = Callable[[str, dict[str, Any]], Awaitable[Any]]
 

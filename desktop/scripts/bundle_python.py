@@ -31,25 +31,21 @@ PYTHON_VERSION = "3.12"
 IS_WINDOWS = os.name == "nt"
 
 # 只带运行所需的源码（相对仓库根）；目录按 _ignore 过滤缓存与测试残留。
-SOURCES = (
-    "kacore", "ka_server", "migrations",
-    "web/server.py", "web/desktop_routes.py", "web/agent_routes.py", "web/update_routes.py",
-    "web/library_io_routes.py",
-)
-# AI 助手 skill（kacore/agent_skill.py 在 ka/agent_skill/ 下查找）：仓库路径 → 包内路径。
+SOURCES = ("engine", "server", "migrations")
+# AI 助手 skill（engine/common/agent_skill.py 在 ka/agent_skill/ 下查找）：仓库路径 → 包内路径。
 SKILL_SOURCE = (".agents/skills/operate-knowledge-arch", "agent_skill/operate-knowledge-arch")
 _IGNORE_PATTERNS = shutil.ignore_patterns(
     "__pycache__", "*.pyc", "*.pyo", ".pytest_cache", "README.md"
 )
-# repository 的内存实现只给测试做接口对换，生产代码不 import；
-# kacore/settings/memory.py 是生产代码，不在此列。
+# storage / vector_store 的内存实现只给测试做接口对换，生产代码不 import；
+# engine/settings/memory.py 是生产代码，不在此列。
 _TEST_ONLY = frozenset({
-    "kacore/repository/source_store/memory.py",
-    "kacore/repository/sync_targets/memory.py",
-    "kacore/repository/vector_store/memory.py",
+    "engine/storage/memory.py",
+    "engine/storage/sync_target_memory.py",
+    "engine/repository/vector_store/memory.py",
 })
 PTH_NAME = "knowledge_arch.pth"
-BUNDLE_MARKER = ".ka_bundle"  # 与 ka_server/bytecode_cache.py 一致
+BUNDLE_MARKER = ".ka_bundle"  # 与 server/bytecode_cache.py 一致
 
 # 体积裁剪（对齐旧宿主桌面版：不带字节码）。字节码由运行时写到用户缓存目录，首启编译一次。
 _BYTECODE_SUFFIXES = (".pyc", ".pyo")
@@ -240,9 +236,9 @@ def copy_uv(uv: str, python_dir: Path) -> Path:
 
 
 def copy_frontend(out: Path) -> None:
-    src = ROOT / "web" / "frontend" / "out"
+    src = ROOT / "frontend" / "out"
     if not (src / "index.html").exists():
-        raise SystemExit("web/frontend/out is missing; run `npm run build` in web/frontend first")
+        raise SystemExit("frontend/out is missing; run `npm run build` in frontend first")
     target = out / "frontend"
     if target.exists():
         shutil.rmtree(target)
@@ -274,10 +270,10 @@ print("ok")
 def smoke_test(python: Path) -> None:
     """用 -I 启动打包后的解释器，确认后端可导入、核心依赖齐全、Milvus Lite 可用。"""
     code = (
-        "import ka_server, kacore.app_initializer, web.server, aiohttp, pymupdf, pymilvus,"
-        " milvus_lite, kacore.secret_store;"
-        " from kacore.agent_skill import skill_source_dir; skill_source_dir();"
-        " print(ka_server.APP_VERSION)"
+        "import server, engine.app_initializer, server.app, aiohttp, pymupdf, pymilvus,"
+        " milvus_lite, engine.settings.secret_store;"
+        " from engine.common.agent_skill import skill_source_dir; skill_source_dir();"
+        " print(server.APP_VERSION)"
     )
     log(f"smoke test ok, backend version {python_output(python, code)}")
     log(f"milvus lite round trip {python_output(python, _MILVUS_SMOKE)}")

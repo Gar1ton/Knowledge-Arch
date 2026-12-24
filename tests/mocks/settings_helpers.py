@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from kacore.settings.legacy_keys import apply_translation, translate
-from kacore.settings.store import SettingsStore
+from engine.settings.legacy_keys import apply_translation, translate
+from engine.settings.store import SettingsStore
 
 
 def legacy_settings(raw: dict[str, Any] | None = None) -> SettingsStore:

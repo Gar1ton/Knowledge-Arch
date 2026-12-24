@@ -5,9 +5,9 @@
 """
 from __future__ import annotations
 
-from kacore.domain.footnotes import FootnoteBlock, FootnoteLinkStatus
-from kacore.managers.artifact_cleaning import clean_page_structure
-from kacore.managers.footnote_linking import (
+from engine.domain.footnotes import FootnoteBlock, FootnoteLinkStatus
+from engine.managers.artifact_cleaning import clean_page_structure
+from engine.managers.footnote_linking import (
     extract_footnote_candidates,
     link_footnotes,
     separate_footnotes,

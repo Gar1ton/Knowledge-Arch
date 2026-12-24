@@ -251,7 +251,7 @@ impl Sidecar {
         crate::prefs::ensure_dir(&spec.log_dir);
 
         let mut cmd = Command::new(&spec.python);
-        cmd.args(["-I", "-m", "ka_server", "serve", "--port", "0"])
+        cmd.args(["-I", "-m", "server", "serve", "--port", "0"])
             .arg("--parent-pid")
             .arg(std::process::id().to_string())
             .env("KA_TOKEN", &inner.token)

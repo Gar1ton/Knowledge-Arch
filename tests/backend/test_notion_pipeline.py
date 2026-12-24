@@ -12,9 +12,8 @@ from typing import Any
 import pytest
 from notion_tools import notion_client
 
-from kacore.adapters.notion_rest import NotionMCPError
-from kacore.config import NotionSyncConfig
-from kacore.domain.models import (
+from engine.adapters.notion_rest import NotionMCPError
+from engine.domain.models import (
     NOTION_ENTITY_DOCUMENT,
     NOTION_OUTBOX_PUSHED,
     NOTION_PUSH_ARCHIVED,
@@ -27,10 +26,11 @@ from kacore.domain.models import (
     SyncStatus,
     SyncTargetKind,
 )
-from kacore.notion_sync_job import NOTION_STAGE_FINALIZING, NotionSyncJob
-from kacore.pipelines.notion_sync_pipeline import NotionSyncPipeline
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.repository.sync_targets.notion import NotionSyncTarget
+from engine.notion_sync_job import NOTION_STAGE_FINALIZING, NotionSyncJob
+from engine.pipelines.notion_sync_pipeline import NotionSyncPipeline
+from engine.repository.sync_targets.notion import NotionSyncTarget
+from engine.settings.config import NotionSyncConfig
+from engine.storage.memory import InMemorySourceDocumentStore
 
 
 @dataclass

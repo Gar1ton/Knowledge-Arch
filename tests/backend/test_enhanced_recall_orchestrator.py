@@ -9,17 +9,17 @@ from __future__ import annotations
 
 import pytest
 
-from kacore.config import EnhancedRecallConfig
-from kacore.domain.models import DocumentChunk
-from kacore.pipelines.deep_thinking_prompts import JsonContractError
-from kacore.pipelines.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
-from kacore.pipelines.enhanced_recall_prompts import (
+from engine.domain.models import DocumentChunk
+from engine.pipelines.deep_thinking_prompts import JsonContractError
+from engine.pipelines.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
+from engine.pipelines.enhanced_recall_prompts import (
     build_synth_check_system,
     parse_plan_lite,
     parse_synth_check,
 )
-from kacore.pipelines.retrieval_orchestrator import ChunkSignal, RetrievalOutcome
-from kacore.repository.reranker.noop import NoopReranker
+from engine.pipelines.retrieval_orchestrator import ChunkSignal, RetrievalOutcome
+from engine.repository.reranker.noop import NoopReranker
+from engine.settings.config import EnhancedRecallConfig
 
 # ── 脚本化响应 ──────────────────────────────────────────────
 PLAN_OK = '{"rewritten_query":"rewritten q","sub_queries":["sub a","sub b"]}'
@@ -89,7 +89,7 @@ class ScriptedLLM:
         return result.text
 
     async def generate_result(self, prompt, system_prompt="", *, allow_mock=True):
-        from kacore.domain.llm_generation import GenerationResult
+        from engine.domain.llm_generation import GenerationResult
 
         self.calls += 1
         self.prompts.append(prompt)
@@ -456,9 +456,9 @@ async def test_enhanced_corrective_executes_search_in_doc_action():
         '"actions":[{"kind":"search_in_doc","source_id":"c1","query":"Table 2 F1",'
         '"reason":"need F1 score"}]}'
     )
-    from kacore.config import EnhancedRecallConfig
-    from kacore.pipelines.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
-    from kacore.repository.reranker.noop import NoopReranker
+    from engine.pipelines.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
+    from engine.repository.reranker.noop import NoopReranker
+    from engine.settings.config import EnhancedRecallConfig
 
     llm = ScriptedLLM([PLAN_OK, synth_with_doc_action, SYNTH_SUFFICIENT])
     orch = EnhancedRecallOrchestrator(

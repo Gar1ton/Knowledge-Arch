@@ -14,9 +14,9 @@ from pathlib import Path
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.extras.base import ExtrasUnavailableError
-from kacore.extras.manager import (
+from engine.api import KnowledgeRepositoryApi
+from engine.extras.base import ExtrasUnavailableError
+from engine.extras.manager import (
     MARKER_FILE,
     STATE_INSTALLED,
     STATE_MISSING,
@@ -24,10 +24,10 @@ from kacore.extras.manager import (
     ExtrasManager,
     python_tag,
 )
-from kacore.extras.memory import FakeExtrasInstaller
-from kacore.extras.uv import UvInstaller, locate_uv
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from web.server import build_app
+from engine.extras.memory import FakeExtrasInstaller
+from engine.extras.uv import UvInstaller, locate_uv
+from engine.storage.memory import InMemorySourceDocumentStore
+from server.app import build_app
 
 R2_SPEC = "boto3"
 
@@ -258,8 +258,8 @@ async def test_component_routes(tmp_path: Path) -> None:
 def test_ka_server_activates_installed_packs_before_initialize(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from ka_server.__main__ import open_extras
-    from ka_server.paths import AppPaths
+    from server.__main__ import open_extras
+    from server.paths import AppPaths
 
     monkeypatch.setattr(sys, "path", list(sys.path))
     paths = AppPaths.resolve(tmp_path / "data")
@@ -270,8 +270,8 @@ def test_ka_server_activates_installed_packs_before_initialize(
 
 
 async def test_forget_master_key_route(tmp_path: Path) -> None:
-    from kacore.settings.memory import MemorySecretStore
-    from kacore.settings.store import SettingsStore
+    from engine.settings.memory import MemorySecretStore
+    from engine.settings.store import SettingsStore
 
     secrets = MemorySecretStore({"provider.x.api_key": "k"})
     api = KnowledgeRepositoryApi(

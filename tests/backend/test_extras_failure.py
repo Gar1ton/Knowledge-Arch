@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from kacore.extras.failure import (
+from engine.extras.failure import (
     REASON_BUILD,
     REASON_CONFLICT,
     REASON_DISK_FULL,
@@ -16,8 +16,8 @@ from kacore.extras.failure import (
     REASON_UNKNOWN,
     classify_install_failure,
 )
-from kacore.extras.manager import ExtrasManager
-from kacore.extras.memory import FakeExtrasInstaller
+from engine.extras.manager import ExtrasManager
+from engine.extras.memory import FakeExtrasInstaller
 
 # 摘自 uv 的真实报错形态（只保留判定所需的行）。
 UV_OUTPUTS = {

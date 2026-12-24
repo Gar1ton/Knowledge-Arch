@@ -6,12 +6,12 @@ import tempfile
 import aiosqlite
 import pytest
 
-from kacore.config import Config
-from kacore.domain.models import Collection, DocumentChunk, SourceDocument
-from kacore.migration_runner import run_migrations
-from kacore.pipelines.retrieval_orchestrator import RetrievalOrchestrator
-from kacore.repository.source_store.sqlite import SQLiteSourceDocumentStore
-from kacore.repository.vector_store.milvus_lite import MilvusLiteVectorStore
+from engine.domain.models import Collection, DocumentChunk, SourceDocument
+from engine.pipelines.retrieval_orchestrator import RetrievalOrchestrator
+from engine.repository.vector_store.milvus_lite import MilvusLiteVectorStore
+from engine.settings.config import Config
+from engine.storage.migration_runner import run_migrations
+from engine.storage.sqlite import SQLiteSourceDocumentStore
 
 _pymilvus_available = importlib.util.find_spec("pymilvus") is not None
 _milvus_lite_available = importlib.util.find_spec("milvus_lite") is not None
@@ -557,8 +557,8 @@ async def test_retrieval_orchestrator_matches_appendix_anchor(sqlite_store):
 @pytest.mark.asyncio
 async def test_lightrag_context_queries_workspace_regardless_of_doc_status(tmp_path):
     """构建完成（含部分失败）后查询不应因单文档状态而阻断。"""
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     class Registry:
         calls = 0
@@ -602,8 +602,8 @@ async def test_lightrag_context_queries_workspace_regardless_of_doc_status(tmp_p
 @pytest.mark.asyncio
 async def test_lightrag_context_rejects_missing_workspace(tmp_path):
     """workspace 不存在时应拒绝查询。"""
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     class Registry:
         def has_workspace(self, collection: str) -> bool:
@@ -634,7 +634,7 @@ async def test_lightrag_context_rejects_missing_workspace(tmp_path):
 @pytest.mark.asyncio
 async def test_retrieval_global_and_subtree_lexical(sqlite_store):
     """collection 为空=全局召回；指定父集合时词法通道覆盖子树（中性占位词，正文命中）。"""
-    from kacore.pipelines.retrieval_orchestrator import SCOPE_COLLECTION, RetrievalScope
+    from engine.pipelines.retrieval_orchestrator import SCOPE_COLLECTION, RetrievalScope
 
     root = Collection(name="ROOT_SCOPE_A")
     await sqlite_store.upsert_collection(root)
@@ -734,7 +734,7 @@ def _dense_orchestrator(store, vectors: RecordingVectorStore) -> RetrievalOrches
 @pytest.mark.asyncio
 async def test_dense_global_searches_all_collections_and_skips_detached(sqlite_store):
     """collection 为空 = 全局：向量检索不按集合过滤，命中里剔除 detached 文档。"""
-    from kacore.domain.models import DocumentLifecycle
+    from engine.domain.models import DocumentLifecycle
 
     for doc_id, col, state in [
         ("doc-a", "papers", DocumentLifecycle.ACTIVE),
@@ -762,7 +762,7 @@ async def test_dense_global_searches_all_collections_and_skips_detached(sqlite_s
 @pytest.mark.asyncio
 async def test_dense_subtree_scope_reaches_child_collection_documents(sqlite_store):
     """选父集合：向量检索按子树 doc 白名单约束、不按父集合 tag 过滤，子集合文档能召回。"""
-    from kacore.pipelines.retrieval_orchestrator import SCOPE_COLLECTION, RetrievalScope
+    from engine.pipelines.retrieval_orchestrator import SCOPE_COLLECTION, RetrievalScope
 
     root = Collection(name="ROOT_DENSE")
     await sqlite_store.upsert_collection(root)
@@ -854,7 +854,7 @@ class VectorRecordingStore(RecordingVectorStore):
 @pytest.mark.parametrize("fail_batch", [False, True])
 async def test_round_queries_are_embedded_in_one_request(sqlite_store, fail_batch):
     """同一轮的查询先一次请求算向量，各检索从会话缓存取；批量失败时各查询照旧自己算。"""
-    from kacore.pipelines.evidence_session import EvidenceSession, current_evidence_session
+    from engine.pipelines.evidence_session import EvidenceSession, current_evidence_session
 
     await _single_doc_per_collection(sqlite_store, ["papers"])
     embedder = CountingEmbeddingProvider(fail_batch=fail_batch)

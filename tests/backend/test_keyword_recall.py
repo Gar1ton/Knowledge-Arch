@@ -6,18 +6,18 @@ import os
 import aiosqlite
 import pytest
 
-from kacore.config import Config
-from kacore.domain.models import (
+from engine.domain.models import (
     Collection,
     DocumentChunk,
     DocumentLifecycle,
     PageChunk,
     SourceDocument,
 )
-from kacore.migration_runner import run_migrations
-from kacore.pipelines.retrieval_orchestrator import RetrievalOrchestrator
-from kacore.repository.source_store.search_index import backfill_search_index
-from kacore.repository.source_store.sqlite import SQLiteSourceDocumentStore
+from engine.pipelines.retrieval_orchestrator import RetrievalOrchestrator
+from engine.settings.config import Config
+from engine.storage.migration_runner import run_migrations
+from engine.storage.search_index import backfill_search_index
+from engine.storage.sqlite import SQLiteSourceDocumentStore
 
 
 @pytest.fixture

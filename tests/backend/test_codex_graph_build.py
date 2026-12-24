@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.domain.models import DocumentChunk, SourceDocument
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.api import KnowledgeRepositoryApi
+from engine.domain.models import DocumentChunk, SourceDocument
+from engine.storage.memory import InMemorySourceDocumentStore
 
 
 class FakeLightRAGRegistry:

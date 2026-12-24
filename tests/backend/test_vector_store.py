@@ -4,9 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from kacore.domain.models import DocumentChunk
-from kacore.repository.vector_store.memory import InMemoryVectorStore
-from kacore.repository.vector_store.milvus_lite import MilvusLiteVectorStore
+from engine.domain.models import DocumentChunk
+from engine.repository.vector_store.memory import InMemoryVectorStore
+from engine.repository.vector_store.milvus_lite import MilvusLiteVectorStore
 
 
 @pytest.fixture

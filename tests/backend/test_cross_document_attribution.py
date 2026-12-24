@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import pytest
 
-from kacore.config import Config
-from kacore.domain.deep_thinking import Checklist, ChecklistItem, EvidenceItem
-from kacore.domain.llm_generation import GenerationResult
-from kacore.domain.models import DocumentChunk, SourceDocument
-from kacore.pipelines.answer_synthesis import source_tag, synthesize_answer
-from kacore.pipelines.deep_thinking_prompts import build_sea_prompt, build_verify_prompt
-from kacore.pipelines.retrieval_orchestrator import RetrievalOrchestrator
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.domain.deep_thinking import Checklist, ChecklistItem, EvidenceItem
+from engine.domain.llm_generation import GenerationResult
+from engine.domain.models import DocumentChunk, SourceDocument
+from engine.pipelines.answer_synthesis import source_tag, synthesize_answer
+from engine.pipelines.deep_thinking_prompts import build_sea_prompt, build_verify_prompt
+from engine.pipelines.retrieval_orchestrator import RetrievalOrchestrator
+from engine.settings.config import Config
+from engine.storage.memory import InMemorySourceDocumentStore
 
 # 两篇相似论文的证据，doc_id 即来源标签的解析键。
 _CHUNK_A = DocumentChunk("a_c0", "Lean4Agent", 0, "LLMExec 局部正确性假设", "ha")
@@ -128,7 +128,7 @@ async def test_document_labels_carry_author_year_and_venue() -> None:
 
 
 def test_source_label_formats() -> None:
-    from kacore.domain.citation import source_label
+    from engine.domain.citation import source_label
 
     many = {"creators": ["A, a", "B, b", "C, c", "D, d"], "year": "2017"}
     assert source_label("Attention", many) == "Attention (A et al., 2017)"

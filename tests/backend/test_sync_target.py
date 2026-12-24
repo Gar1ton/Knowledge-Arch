@@ -1,8 +1,8 @@
 """SyncTarget 契约测试（接口对换：内存目标）+ QuotaUsage 派生量。"""
 from __future__ import annotations
 
-from kacore.domain.models import QuotaUsage, SourceDocument, SyncTargetKind
-from kacore.repository.sync_targets.memory import InMemorySyncTarget
+from engine.domain.models import QuotaUsage, SourceDocument, SyncTargetKind
+from engine.storage.sync_target_memory import InMemorySyncTarget
 
 
 def _doc(doc_id: str, collection: str = "c") -> SourceDocument:

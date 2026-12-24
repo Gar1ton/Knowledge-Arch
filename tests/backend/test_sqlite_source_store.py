@@ -12,7 +12,7 @@ from pathlib import Path
 import aiosqlite
 import pytest
 
-from kacore.domain.models import (
+from engine.domain.models import (
     Collection,
     ConsoleScopeState,
     DocumentChunk,
@@ -24,8 +24,8 @@ from kacore.domain.models import (
     SyncStatus,
     SyncTargetKind,
 )
-from kacore.migration_runner import run_migrations
-from kacore.repository.source_store.sqlite import SQLiteSourceDocumentStore
+from engine.storage.migration_runner import run_migrations
+from engine.storage.sqlite import SQLiteSourceDocumentStore
 
 
 def _doc(doc_id: str, collection: str = "default", tags: list[str] | None = None) -> SourceDocument:
@@ -595,7 +595,7 @@ async def test_exact_mentions_sqlite_ascii_terms_require_boundaries(
 
 
 async def test_notion_entity_map_crud(sqlite_store: SQLiteSourceDocumentStore) -> None:
-    from kacore.domain.models import (
+    from engine.domain.models import (
         NOTION_ENTITY_DOCUMENT,
         NOTION_ENTITY_NOTE,
         NOTION_PUSH_DEGRADED,
@@ -640,7 +640,7 @@ async def test_notion_entity_map_crud(sqlite_store: SQLiteSourceDocumentStore) -
 
 
 async def test_notion_outbox_lifecycle(sqlite_store: SQLiteSourceDocumentStore) -> None:
-    from kacore.domain.models import (
+    from engine.domain.models import (
         NOTION_OUTBOX_PUSHED,
         NOTION_PUSH_FAILED,
         NOTION_PUSH_PENDING,
@@ -730,7 +730,7 @@ async def test_corpus_stats_excludes_detached_documents(
 async def test_notion_revision_tracks_local_changes_but_not_scan_or_ledger(
     sqlite_store: SQLiteSourceDocumentStore,
 ) -> None:
-    from kacore.domain.models import NotionEntityRecord
+    from engine.domain.models import NotionEntityRecord
 
     baseline = await sqlite_store.get_notion_local_revision()
     await sqlite_store.add_document(_doc("notion-revision"))

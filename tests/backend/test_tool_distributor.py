@@ -7,11 +7,10 @@ from typing import Any
 
 import pytest
 
-from kacore.adapters.tools.base import Tool, ToolEnv
-from kacore.adapters.tools.registry import ToolBox
-from kacore.config import ToolsConfig
-from kacore.domain.llm_generation import GenerationResult
-from kacore.domain.tool_calls import (
+from engine.adapters.tools.base import Tool, ToolEnv
+from engine.adapters.tools.registry import ToolBox
+from engine.domain.llm_generation import GenerationResult
+from engine.domain.tool_calls import (
     Block,
     ToolCallRequest,
     ToolResult,
@@ -19,15 +18,16 @@ from kacore.domain.tool_calls import (
     ToolTurn,
     UserTurn,
 )
-from kacore.managers.tool_distributor import (
+from engine.llm.base import ERROR_NO_TOOLS, ProviderError
+from engine.managers.tool_distributor import (
     REASON_NO_TOOLS,
     REASON_UNSUPPORTED,
     ExternalUnavailable,
     ToolDistributor,
 )
-from kacore.pipelines.external_prompts import FINAL_ROUND_NOTE
-from kacore.providers.base import ERROR_NO_TOOLS, ProviderError
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.pipelines.external_prompts import FINAL_ROUND_NOTE
+from engine.settings.config import ToolsConfig
+from engine.storage.memory import InMemorySourceDocumentStore
 
 RESULT = "Title: Persona Drift\nYear: 2025\nAbstract: Drift grows over long dialogue."
 

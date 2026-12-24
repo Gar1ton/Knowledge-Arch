@@ -13,17 +13,17 @@ from pathlib import Path
 import fitz  # PyMuPDF（仅用于动态生成测试 PDF）
 import pytest
 
-from kacore.config import SourceStoreConfig
-from kacore.domain.models import DocumentChunk, SourceDocument
-from kacore.managers.chunking import CHUNK_SCHEMA, parse_markdown_blocks
-from kacore.managers.ingest_manager import LOCAL_LIBRARY_ID, IngestManager
-from kacore.managers.markdown_extractor import (
+from engine.domain.models import DocumentChunk, SourceDocument
+from engine.managers.chunking import CHUNK_SCHEMA, parse_markdown_blocks
+from engine.managers.ingest_manager import LOCAL_LIBRARY_ID, IngestManager
+from engine.managers.markdown_extractor import (
     MarkdownArtifact,
     PageSpan,
     join_cleaned_markdown_pages,
     post_clean_markdown_pages,
 )
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.settings.config import SourceStoreConfig
+from engine.storage.memory import InMemorySourceDocumentStore
 
 _pdf_extract_available = importlib.util.find_spec("pymupdf") is not None
 pytestmark = pytest.mark.skipif(
@@ -532,7 +532,7 @@ async def test_ingest_rolls_back_bundle_when_chunk_write_fails(
 
 def test_chunk_needs_rebuild_flags_stale_processing_version_without_reading_chunks() -> None:
     """分块逻辑升级但 CHUNK_SCHEMA 未升版本时，靠 local_meta.processing_version 识别旧数据。"""
-    from kacore.managers.artifact_provenance import PROCESSING_VERSION
+    from engine.managers.artifact_provenance import PROCESSING_VERSION
 
     current_chunk = DocumentChunk(
         "doc1_c0000_rabc", "doc1", 0, "text", "papers",
@@ -553,7 +553,7 @@ def test_chunk_needs_rebuild_flags_stale_processing_version_without_reading_chun
 
 async def test_rebuild_from_artifact_writes_back_processing_version(tmp_path: Path) -> None:
     """重切后必须写回 processing_version，否则每次启动都会再次判旧（破坏一次性语义）。"""
-    from kacore.managers.artifact_provenance import PROCESSING_VERSION
+    from engine.managers.artifact_provenance import PROCESSING_VERSION
 
     store = InMemorySourceDocumentStore()
     manager = _manager(store, tmp_path)
@@ -619,7 +619,7 @@ async def test_markdown_upload_keeps_english_hyphenation(tmp_path: Path) -> None
 
 
 async def test_pdf_detection_reads_content_not_suffix(temp_pdf: Path, tmp_path: Path) -> None:
-    from kacore.managers.ingest_manager import _is_pdf_file
+    from engine.managers.ingest_manager import _is_pdf_file
 
     text_named_pdf = tmp_path / "original.pdf"
     text_named_pdf.write_text("# Notes\n\nplain text", encoding="utf-8")

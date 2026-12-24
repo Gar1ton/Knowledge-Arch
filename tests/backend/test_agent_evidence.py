@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.config import DeepThinkingConfig, EnhancedRecallConfig
-from kacore.domain.models import DocumentChunk, SourceDocument
-from kacore.pipelines.agent_evidence import AgentEvidenceOrchestrator
-from kacore.pipelines.retrieval_orchestrator import ChunkSignal, RetrievalOutcome
-from kacore.repository.reranker.noop import NoopReranker
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.api import KnowledgeRepositoryApi
+from engine.domain.models import DocumentChunk, SourceDocument
+from engine.pipelines.agent_evidence import AgentEvidenceOrchestrator
+from engine.pipelines.retrieval_orchestrator import ChunkSignal, RetrievalOutcome
+from engine.repository.reranker.noop import NoopReranker
+from engine.settings.config import DeepThinkingConfig, EnhancedRecallConfig
+from engine.storage.memory import InMemorySourceDocumentStore
 
 
 class RecordingRetrieval:
