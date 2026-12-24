@@ -1170,7 +1170,7 @@
   - 已知限制（要特例才能修，没有做）：绕着照片排的作者简介、无框线且单元格折行的表格、两栏几乎贴着的扫描页、少于 10 个的行号；中文双栏论文没有真实样本核对过。
 - [ ] P57 · 整体架构重组（🚧，用户 12-24 批准）。顶层规范为 `desktop / frontend / server / engine / migrations`；`engine/` 按业务能力分目录并消除全部目录环；引入独立领域服务（3A）、按表拆分仓储并独立 Notion/Graph 仓储（3C-2）、移除 `SettingsStore → Config` 双层字典桥（3B）；前端定向拆 `ChatPanel.tsx` 与 `tokens.css`；精简文档并增加依赖方向守卫测试。
   - [x] 批次 0a：P50 流程去重（`evidence_session` / `agent_evidence` / `deep_thinking_*` / `enhanced_recall_orchestrator`）。
-  - [ ] 批次 0b：就地解环准备（纯符号抽取，不挪目录）。
+  - [x] 批次 0b：就地解环准备（纯符号抽取，不挪目录；1876 passed）。
   - [ ] 批次 1：顶层包规范化（`engine` / `server` / `frontend`）+ 底层 5 包归位。
   - [ ] 批次 2：KA 独有垂直模块归位（`notion` / `backup` / `graph` / `zotero` / `figures` / `legacy_import` / `capabilities`）。
   - [ ] 批次 3：核心引擎归位（`documents` / `search` / `papers` / `answers`）+ 删除空旧目录。

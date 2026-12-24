@@ -16,10 +16,10 @@ from kacore.adapters.tools.base import (
     no_results,
     query_args,
     record_block,
-    search_schema,
     year_of,
 )
-from kacore.domain.tool_calls import SETTING_SECRET, Block, ToolResult, ToolSetting, ToolSpec
+from kacore.domain.tool_calls import Block, ToolResult
+from kacore.domain.tool_specs import SEMANTIC_SCHOLAR_SPEC
 
 API = "https://api.semanticscholar.org/graph/v1/paper/search"
 FIELDS = ",".join([
@@ -29,16 +29,7 @@ FIELDS = ",".join([
 
 
 class SemanticScholarSearch(Tool):
-    spec = ToolSpec(
-        name="semantic_scholar_search",
-        description=(
-            "Search Semantic Scholar across disciplines. Returns title, authors, year, venue, "
-            "DOI / arXiv / PubMed ids, abstract and an open-access PDF link when one exists."
-        ),
-        input_schema=search_schema("Keywords: topic words, author names, title."),
-        settings=(ToolSetting("api_key", SETTING_SECRET, required=True),),
-        default_enabled=False,
-    )
+    spec = SEMANTIC_SCHOLAR_SPEC
 
     def __init__(self, *, api_key: str, opener: Opener | None = None) -> None:
         self._http = HttpClient("semantic_scholar", opener=opener, min_interval=1.0,

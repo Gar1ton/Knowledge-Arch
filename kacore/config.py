@@ -16,9 +16,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 # 依赖探测收口至能力注册表；保留模块内 _module_available 名以兼容既有测试的 monkeypatch。
-from kacore.capabilities import milvus_runtime_status
-from kacore.capabilities import module_available as _module_available
 from kacore.domain.paper_import import DEFAULT_TEMPLATE as _DEFAULT_FILENAME_TEMPLATE
+from kacore.runtime_probe import milvus_runtime_status
+from kacore.runtime_probe import module_available as _module_available
 
 # ── 环境变量名（机密来源）────────────────────────────────────────
 

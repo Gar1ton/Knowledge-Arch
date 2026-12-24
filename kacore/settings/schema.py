@@ -14,8 +14,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from kacore.adapters.tools.registry import SETTINGS_HOME as TOOLS_HOME
-from kacore.adapters.tools.registry import builtin_specs, secret_ref, setting_key
 from kacore.config import (
     NOTION_SYNC_PRESERVE,
     NOTION_SYNC_STRICT,
@@ -47,6 +45,8 @@ from kacore.config import (
     ZoteroSyncConfig,
 )
 from kacore.domain.tool_calls import SETTING_INT, SETTING_SECRET
+from kacore.domain.tool_specs import SETTINGS_HOME as TOOLS_HOME
+from kacore.domain.tool_specs import builtin_specs, secret_ref, setting_key
 
 Kind = Literal["bool", "int", "float", "str", "text", "enum", "path", "secret", "model_ref"]
 Consequence = Literal["none", "restart", "rebuild"]

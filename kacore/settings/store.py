@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from kacore.providers.base import ModelRef
+from kacore.domain.providers import ModelRef
 from kacore.settings.base import SecretStore, SettingsBackend, SettingsValidationError
 from kacore.settings.json_file import JsonFileSettingsBackend
 from kacore.settings.memory import MemorySecretStore, MemorySettingsBackend

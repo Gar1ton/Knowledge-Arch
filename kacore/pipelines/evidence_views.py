@@ -93,6 +93,41 @@ def evidence_text(chunk: DocumentChunk) -> str:
     return str(chunk.metadata.get("evidence_view", {}).get("text", chunk.text))
 
 
+def chunk_section_label(chunk: DocumentChunk, doc_label: str = "") -> str:
+    """提取 chunk 的非冗余章节路径（跳过 front_matter 与与文档标题重复的首节）。"""
+    raw_path = chunk.metadata.get("section_path")
+    if not isinstance(raw_path, (list, tuple)):
+        return ""
+    doc_title = doc_label.split(" (", 1)[0].strip().casefold() if doc_label else ""
+    parts: list[str] = []
+    for entry in raw_path:
+        text = str(entry).strip()
+        if not text:
+            continue
+        low = text.casefold()
+        if low == "front_matter" or (doc_title and low == doc_title):
+            continue
+        if text not in parts:
+            parts.append(text)
+    return " > ".join(parts)
+
+
+def rerank_passage_text(chunk: DocumentChunk, doc_label: str = "") -> str:
+    """为重排器构造带文档标题与章节路径的临时文本视图（不修改 canonical chunk.text）。"""
+    section = chunk_section_label(chunk, doc_label)
+    parts: list[str] = []
+    if doc_label:
+        doc_title = doc_label.split(" (", 1)[0].strip()
+        head = chunk.text[:120].casefold()
+        if not doc_title or doc_title.casefold() not in head:
+            parts.append(doc_label)
+    if section:
+        parts.append(section)
+    if not parts:
+        return chunk.text
+    return f"[{' | '.join(parts)}]\n{chunk.text}"
+
+
 def prefix_within_budget(text: str, budget: int) -> str:
     """返回预算内前缀，不改写字符；未知 tokenizer 时仅是显式估算。"""
     counter = default_tokenizer()

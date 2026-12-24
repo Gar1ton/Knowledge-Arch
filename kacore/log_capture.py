@@ -18,7 +18,7 @@ import time
 from collections import deque
 from typing import Any, Protocol
 
-from kacore.capabilities import milvus_lock_error_hint
+from kacore.runtime_probe import milvus_lock_error_hint
 
 LOG_BUFFER_MAXLEN = 2000
 

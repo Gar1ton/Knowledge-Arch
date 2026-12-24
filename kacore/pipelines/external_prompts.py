@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from kacore.domain.tool_calls import CITE_TOOL, TraceCheck
-from kacore.pipelines.deep_thinking_prompts import JsonContractError, extract_json_object
+from kacore.pipelines.llm_json import JsonContractError, extract_json_object
 
 _EXCERPT_CHARS = 300
 _ABSTRACT_CHARS = 700

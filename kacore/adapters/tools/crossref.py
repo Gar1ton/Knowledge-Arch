@@ -16,10 +16,10 @@ from kacore.adapters.tools.base import (
     no_results,
     query_args,
     record_block,
-    search_schema,
     year_of,
 )
-from kacore.domain.tool_calls import Block, ToolResult, ToolSetting, ToolSpec
+from kacore.domain.tool_calls import Block, ToolResult
+from kacore.domain.tool_specs import CROSSREF_SPEC
 
 API = "https://api.crossref.org/works"
 SELECT = ",".join([
@@ -29,16 +29,7 @@ SELECT = ",".join([
 
 
 class CrossrefSearch(Tool):
-    spec = ToolSpec(
-        name="crossref_search",
-        description=(
-            "Search Crossref for journal articles, conference papers and books. Returns title, "
-            "authors, year, venue, DOI, retraction notices and the abstract when the publisher "
-            "deposited one."
-        ),
-        input_schema=search_schema("Bibliographic keywords: topic words, author names, title."),
-        settings=(ToolSetting("contact_email"),),
-    )
+    spec = CROSSREF_SPEC
 
     def __init__(self, *, contact_email: str = "", opener: Opener | None = None) -> None:
         self._mailto = contact_email.strip()

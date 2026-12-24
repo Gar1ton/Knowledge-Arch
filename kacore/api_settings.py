@@ -12,8 +12,14 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from kacore.providers.base import KIND_OPENAI_COMPATIBLE, PROVIDER_KINDS, ModelRef, ProviderError
-from kacore.providers.presets import preset_dicts
+from kacore.domain.provider_presets import preset_dicts
+from kacore.domain.providers import (
+    KIND_OPENAI_COMPATIBLE,
+    PROVIDER_KINDS,
+    ModelRef,
+    ProviderProfile,
+)
+from kacore.providers.base import ProviderError
 from kacore.settings.schema import (
     CONSEQUENCE_REBUILD,
     CONSEQUENCE_RESTART,
@@ -71,8 +77,16 @@ class SettingsApiMixin:
         ref = ModelRef.parse(value)
         if ref is None:
             return
-        registry = self._require_registry()
-        profile = registry.get(ref.provider_id)
+        settings = self._require_settings()
+        profile: ProviderProfile | None = None
+        for raw in settings.providers():
+            try:
+                candidate = ProviderProfile.from_dict(raw)
+            except (KeyError, TypeError, ValueError):
+                continue
+            if candidate.id == ref.provider_id:
+                profile = candidate
+                break
         if profile is None:
             raise ValueError(f"Connection {ref.provider_id} does not exist")
         if key == "flow.embedding.source" and profile.kind != KIND_OPENAI_COMPATIBLE:

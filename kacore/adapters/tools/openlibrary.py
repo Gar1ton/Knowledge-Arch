@@ -15,10 +15,10 @@ from kacore.adapters.tools.base import (
     no_results,
     query_args,
     record_block,
-    search_schema,
     year_of,
 )
-from kacore.domain.tool_calls import Block, ToolResult, ToolSpec
+from kacore.domain.tool_calls import Block, ToolResult
+from kacore.domain.tool_specs import OPENLIBRARY_SPEC
 
 API = "https://openlibrary.org/search.json"
 FIELDS = "key,title,subtitle,author_name,first_publish_year,isbn,publisher"
@@ -27,14 +27,7 @@ _ISBNS_SHOWN = 5
 
 
 class OpenLibrarySearch(Tool):
-    spec = ToolSpec(
-        name="openlibrary_search",
-        description=(
-            "Search Open Library for books. Returns title, authors, first publication year, "
-            "publishers and ISBNs. Books rarely have abstracts here."
-        ),
-        input_schema=search_schema("Book title, author name or subject words."),
-    )
+    spec = OPENLIBRARY_SPEC
 
     def __init__(self, *, opener: Opener | None = None) -> None:
         self._http = HttpClient("openlibrary", opener=opener, min_interval=0.5)

@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from kacore.config import EmbeddingConfig
-from kacore.providers.base import ROLES, ModelRef, ProviderProfile
+from kacore.domain.providers import ROLES, ModelRef, ProviderProfile
 from kacore.settings.schema import EMBEDDING_SOURCE_LOCAL, SPECS
 
 if TYPE_CHECKING:

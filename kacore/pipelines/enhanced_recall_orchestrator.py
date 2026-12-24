@@ -36,7 +36,6 @@ from kacore.pipelines.agent_evidence import (
 from kacore.pipelines.agent_evidence import (
     retrieve_many as retrieve_agent_many,
 )
-from kacore.pipelines.deep_thinking_prompts import JsonContractError
 from kacore.pipelines.deep_thinking_view import live_detail
 from kacore.pipelines.enhanced_recall_prompts import (
     PLAN_LITE_SYSTEM,
@@ -53,7 +52,12 @@ from kacore.pipelines.evidence_session import (
     current_evidence_session,
     evidence_request,
 )
-from kacore.pipelines.llm_json import JSON_RETRY_SUFFIX, est_tokens, llm_json_call
+from kacore.pipelines.llm_json import (
+    JSON_RETRY_SUFFIX,
+    JsonContractError,
+    est_tokens,
+    llm_json_call,
+)
 from kacore.pipelines.prompt_language import prompt_lang
 
 if TYPE_CHECKING:

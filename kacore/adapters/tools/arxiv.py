@@ -17,24 +17,17 @@ from kacore.adapters.tools.base import (
     no_results,
     query_args,
     record_block,
-    search_schema,
     year_of,
 )
-from kacore.domain.tool_calls import Block, ToolResult, ToolSpec
+from kacore.domain.tool_calls import Block, ToolResult
+from kacore.domain.tool_specs import ARXIV_SPEC
 
 API = "https://export.arxiv.org/api/query"
 _NS = {"a": "http://www.w3.org/2005/Atom", "x": "http://arxiv.org/schemas/atom"}
 
 
 class ArxivSearch(Tool):
-    spec = ToolSpec(
-        name="arxiv_search",
-        description=(
-            "Search arXiv preprints. Returns title, authors, year, abstract, the arXiv id, the "
-            "open-access PDF link and the DOI of the published version when the authors added one."
-        ),
-        input_schema=search_schema("Keywords in English; arXiv matches title and abstract."),
-    )
+    spec = ARXIV_SPEC
 
     def __init__(self, *, opener: Opener | None = None) -> None:
         self._http = HttpClient("arxiv", opener=opener, min_interval=3.0)
