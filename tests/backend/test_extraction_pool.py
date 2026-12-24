@@ -13,10 +13,10 @@ from pathlib import Path
 import fitz
 import pytest
 
-from kacore.config import SourceStoreConfig
-from kacore.managers import extraction_pool
-from kacore.managers.ingest_manager import IngestManager, extract_artifact
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.managers import extraction_pool
+from engine.managers.ingest_manager import IngestManager, extract_artifact
+from engine.settings.config import SourceStoreConfig
+from engine.storage.memory import InMemorySourceDocumentStore
 
 
 def _pdf(path: Path) -> Path:
@@ -97,7 +97,7 @@ def test_workers_exit_when_the_backend_is_killed(tmp_path: Path) -> None:
         textwrap.dedent(
             """
             import asyncio, os, sys, time
-            from kacore.managers import extraction_pool
+            from engine.managers import extraction_pool
 
             async def main():
                 asyncio.ensure_future(extraction_pool.run_in_subprocess(time.sleep, 60))
@@ -181,8 +181,8 @@ async def test_upload_embeds_outside_processing_lock(tmp_path: Path) -> None:
     """上传算向量时不持全局处理锁，写向量库与状态更新才取锁（P38 I3）。"""
     from types import SimpleNamespace
 
-    from kacore.api import KnowledgeRepositoryApi
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.api import KnowledgeRepositoryApi
+    from engine.repository.vector_store.memory import InMemoryVectorStore
 
     store = InMemorySourceDocumentStore()
     manager = IngestManager(
@@ -240,8 +240,8 @@ async def test_upload_skips_stale_vectors_if_document_deleted_during_embedding(
     """锁外算向量期间文档若已被删除，拿锁后不写入孤儿向量与状态。"""
     from types import SimpleNamespace
 
-    from kacore.api import KnowledgeRepositoryApi
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.api import KnowledgeRepositoryApi
+    from engine.repository.vector_store.memory import InMemoryVectorStore
 
     store = InMemorySourceDocumentStore()
     manager = IngestManager(
@@ -290,7 +290,7 @@ async def test_upload_skips_stale_vectors_if_document_deleted_during_embedding(
 
 async def test_sharded_long_pdf_matches_single_process_extraction(tmp_path: Path) -> None:
     """达到分片页数阈值的长 PDF 经子进程池按页并行抽取，结果与单进程一致（P38 I4）。"""
-    from kacore.managers.ingest_manager import SHARD_MIN_PAGES
+    from engine.managers.ingest_manager import SHARD_MIN_PAGES
 
     pdf = tmp_path / "long_paper.pdf"
     doc = fitz.open()
@@ -318,12 +318,12 @@ async def test_sharded_long_pdf_matches_single_process_extraction(tmp_path: Path
 
 def test_short_pdf_skips_sharding(tmp_path: Path) -> None:
     """低于页数阈值的短 PDF 一步返回完整制品，不拆成 _PdfShardPlan（P38 I4）。"""
-    from kacore.managers.ingest_manager import (
+    from engine.managers.ingest_manager import (
         SHARD_MIN_PAGES,
         _extract_or_plan_artifact,
         _PdfShardPlan,
     )
-    from kacore.managers.markdown_extractor import MarkdownArtifact
+    from engine.managers.markdown_extractor import MarkdownArtifact
 
     short_pdf = _pdf(tmp_path / "short.pdf")
     short_result = _extract_or_plan_artifact(short_pdf, "doc-short", SHARD_MIN_PAGES)
@@ -354,10 +354,10 @@ async def test_subprocess_pool_rebuilds_when_max_workers_changes() -> None:
 
 async def test_import_concurrency_setting_updates_manager_live(tmp_path: Path) -> None:
     """修改 flow.import.max_concurrency 无需重启，热更新 IngestManager（P38 I5）。"""
-    from kacore.api import KnowledgeRepositoryApi
-    from kacore.config import Config
-    from kacore.providers.registry import ProviderRegistry
-    from kacore.settings.store import SettingsStore
+    from engine.api import KnowledgeRepositoryApi
+    from engine.llm.registry import ProviderRegistry
+    from engine.settings.config import Config
+    from engine.settings.store import SettingsStore
 
     settings = SettingsStore.in_memory()
     config = Config(settings.to_config_raw())

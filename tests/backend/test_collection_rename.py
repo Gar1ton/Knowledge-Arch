@@ -6,11 +6,11 @@ from datetime import datetime, timezone
 import aiosqlite
 import pytest
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.domain.models import Collection, ScopedNote, SourceDocument
-from kacore.migration_runner import run_migrations
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.repository.source_store.sqlite import SQLiteSourceDocumentStore
+from engine.api import KnowledgeRepositoryApi
+from engine.domain.models import Collection, ScopedNote, SourceDocument
+from engine.storage.memory import InMemorySourceDocumentStore
+from engine.storage.migration_runner import run_migrations
+from engine.storage.sqlite import SQLiteSourceDocumentStore
 
 
 @pytest.fixture(params=["memory", "sqlite"])
@@ -67,7 +67,7 @@ async def test_rename_moves_only_this_collections_documents(store) -> None:
 
 
 async def test_rename_is_refused_while_a_graph_build_runs(store) -> None:
-    from kacore.lightrag_core import BuildJob
+    from engine.lightrag_core import BuildJob
 
     await _seed(store)
     api = KnowledgeRepositoryApi(source_store=store)

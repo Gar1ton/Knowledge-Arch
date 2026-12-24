@@ -7,15 +7,15 @@ from typing import Any
 
 from static_retriever import StaticRetriever
 
-from kacore.adapters.tools.base import Tool, ToolEnv
-from kacore.adapters.tools.registry import ToolBox
-from kacore.api import KnowledgeRepositoryApi
-from kacore.config import ToolsConfig
-from kacore.domain.llm_generation import GenerationResult
-from kacore.domain.models import DocumentChunk, SourceDocument
-from kacore.domain.tool_calls import Block, ToolCallRequest, ToolResult, ToolSpec, ToolTurn
-from kacore.managers.tool_distributor import ToolDistributor
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.adapters.tools.base import Tool, ToolEnv
+from engine.adapters.tools.registry import ToolBox
+from engine.api import KnowledgeRepositoryApi
+from engine.domain.llm_generation import GenerationResult
+from engine.domain.models import DocumentChunk, SourceDocument
+from engine.domain.tool_calls import Block, ToolCallRequest, ToolResult, ToolSpec, ToolTurn
+from engine.managers.tool_distributor import ToolDistributor
+from engine.settings.config import ToolsConfig
+from engine.storage.memory import InMemorySourceDocumentStore
 
 RESULT = ("Title: Persona Drift\nAuthors: Gao, Li\nYear: 2025\nDOI: 10.1234/drift\n"
           "Abstract: Drift grows over long dialogue.")
@@ -159,7 +159,7 @@ class _BookModel(_Model):
 
 async def test_a_book_without_doi_already_in_zotero_is_matched_by_isbn() -> None:
     """用户 11-24：没有 DOI 的书按 ISBN 认出库里已有（Zotero 写 10 位，引用写 13 位）。"""
-    from kacore.domain.models import ZoteroItem
+    from engine.domain.models import ZoteroItem
 
     store = InMemorySourceDocumentStore()
     api = await _api(store, _SynthLLM())
@@ -202,7 +202,7 @@ class _PlainLLM(_SynthLLM):
 
 
 async def _skipped_mode_api(mode: str, tmp_path: Path) -> tuple[KnowledgeRepositoryApi, Any]:
-    from kacore.index_compatibility import IndexCompatibilityStore
+    from engine.index_compatibility import IndexCompatibilityStore
 
     store = InMemorySourceDocumentStore()
     bundle = tmp_path / "d1"
@@ -244,8 +244,8 @@ async def test_fulltext_and_graph_only_say_external_sources_did_not_run(tmp_path
 
 
 async def test_capture_detail_placement_and_export(tmp_path: Path) -> None:
-    from kacore.domain.models import Collection
-    from kacore.pipelines.external_prompts import Placement
+    from engine.domain.models import Collection
+    from engine.pipelines.external_prompts import Placement
 
     store = InMemorySourceDocumentStore()
     api = await _api(store, _SynthLLM())
@@ -286,7 +286,7 @@ async def test_capture_detail_placement_and_export(tmp_path: Path) -> None:
 async def test_agent_calls_tools_and_cites_without_ka_model(tmp_path: Path) -> None:
     from aiohttp.test_utils import TestClient, TestServer
 
-    from web.server import build_app
+    from server.app import build_app
 
     store = InMemorySourceDocumentStore()
     llm = _SynthLLM()

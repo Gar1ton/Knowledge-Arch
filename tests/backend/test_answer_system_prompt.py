@@ -7,13 +7,13 @@ from typing import Any
 
 from static_retriever import StaticRetriever
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.config import Config
-from kacore.domain.deep_thinking import DeepThinkingOutcome
-from kacore.domain.llm_generation import GenerationResult
-from kacore.domain.models import DocumentChunk, SourceDocument
-from kacore.pipelines.answer_synthesis import with_user_system_prompt
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.api import KnowledgeRepositoryApi
+from engine.domain.deep_thinking import DeepThinkingOutcome
+from engine.domain.llm_generation import GenerationResult
+from engine.domain.models import DocumentChunk, SourceDocument
+from engine.pipelines.answer_synthesis import with_user_system_prompt
+from engine.settings.config import Config
+from engine.storage.memory import InMemorySourceDocumentStore
 
 USER_PROMPT = "你是一位严谨的科研助理，回答时先给结论。"
 RAG_PREFIX = "You are a helpful academic assistant."

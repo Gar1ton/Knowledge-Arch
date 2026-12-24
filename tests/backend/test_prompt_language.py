@@ -6,17 +6,17 @@ import re
 import pytest
 from static_retriever import StaticRetriever
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.domain.deep_thinking import Checklist, ChecklistItem, EvidenceItem
-from kacore.domain.models import DocumentChunk, SourceDocument
-from kacore.pipelines import answer_synthesis as an
-from kacore.pipelines import deep_thinking_prompts as dp
-from kacore.pipelines import enhanced_recall_prompts as ep
-from kacore.pipelines.conversation_context import build_condense_prompt
-from kacore.pipelines.evidence_actions import ACTION_GUIDANCE
-from kacore.pipelines.llm_json import JSON_RETRY_SUFFIX
-from kacore.pipelines.prompt_language import prompt_lang, uses_chinese
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.api import KnowledgeRepositoryApi
+from engine.domain.deep_thinking import Checklist, ChecklistItem, EvidenceItem
+from engine.domain.models import DocumentChunk, SourceDocument
+from engine.domain.prompt_language import prompt_lang, uses_chinese
+from engine.llm.llm_json import JSON_RETRY_SUFFIX
+from engine.pipelines import answer_synthesis as an
+from engine.pipelines import deep_thinking_prompts as dp
+from engine.pipelines import enhanced_recall_prompts as ep
+from engine.pipelines.conversation_context import build_condense_prompt
+from engine.pipelines.evidence_actions import ACTION_GUIDANCE
+from engine.storage.memory import InMemorySourceDocumentStore
 
 CHUNK = DocumentChunk("c1", "d1", 0, "evidence text", "h")
 LABELS = {"d1": "Smith 2020"}
@@ -95,7 +95,7 @@ class _CapturingLLM:
         self.systems: list[str] = []
 
     async def generate_result(self, prompt, system_prompt="", *, allow_mock=True):
-        from kacore.domain.llm_generation import GenerationResult
+        from engine.domain.llm_generation import GenerationResult
 
         self.systems.append(system_prompt)
         return GenerationResult(text="answer [1]")

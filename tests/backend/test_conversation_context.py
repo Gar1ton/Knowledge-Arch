@@ -4,16 +4,16 @@ from __future__ import annotations
 import pytest
 from static_retriever import StaticRetriever
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.domain.deep_thinking import DeepThinkingOutcome
-from kacore.domain.models import DocumentChunk, SourceDocument
-from kacore.pipelines.conversation_context import (
+from engine.api import KnowledgeRepositoryApi
+from engine.domain.deep_thinking import DeepThinkingOutcome
+from engine.domain.models import DocumentChunk, SourceDocument
+from engine.pipelines.conversation_context import (
     MAX_ANSWER_CHARS,
     build_condense_prompt,
     clean_rewrite,
     recent_turns,
 )
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.storage.memory import InMemorySourceDocumentStore
 
 REWRITTEN = "What are the limitations of the Transformer?"
 
@@ -202,7 +202,7 @@ async def test_doc_id_limits_non_fulltext_modes_to_that_document() -> None:
 
 async def test_model_thinking_switch_reaches_every_call_of_that_question_only() -> None:
     """关掉「模型思考」：改写与深度思考各步都看到开关；问完后外面的上下文不受影响。"""
-    from kacore.providers.thinking import model_thinking
+    from engine.llm.thinking import model_thinking
 
     seen: list[bool] = []
 

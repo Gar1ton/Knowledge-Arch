@@ -6,7 +6,7 @@ from typing import Any
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from web.update_routes import DOWNLOAD_PAGE, is_newer, register_update_routes
+from server.routes.update import DOWNLOAD_PAGE, is_newer, register_update_routes
 
 
 def test_versions_compare_like_semver() -> None:

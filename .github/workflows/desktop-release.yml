@@ -108,7 +108,7 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: |
-            web/frontend/package-lock.json
+            frontend/package-lock.json
             desktop/package-lock.json
 
       - uses: dtolnay/rust-toolchain@stable
@@ -127,7 +127,7 @@ jobs:
             librsvg2-dev libxdo-dev patchelf file desktop-file-utils
 
       - name: Build frontend
-        working-directory: web/frontend
+        working-directory: frontend
         run: |
           npm ci
           npm run build

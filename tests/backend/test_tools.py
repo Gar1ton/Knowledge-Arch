@@ -8,13 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from kacore.adapters.tools.base import HttpClient, Tool, ToolEnv
-from kacore.adapters.tools.crossref import CrossrefSearch
-from kacore.adapters.tools.openalex import OpenAlexSearch
-from kacore.adapters.tools.read_open_pdf import ReadOpenPdf
-from kacore.adapters.tools.registry import BUILTIN, ToolBox, builtin_specs, secret_ref
-from kacore.config import ToolsConfig
-from kacore.domain.tool_calls import (
+from engine.adapters.tools.base import HttpClient, Tool, ToolEnv
+from engine.adapters.tools.crossref import CrossrefSearch
+from engine.adapters.tools.openalex import OpenAlexSearch
+from engine.adapters.tools.read_open_pdf import ReadOpenPdf
+from engine.adapters.tools.registry import BUILTIN, ToolBox, builtin_specs, secret_ref
+from engine.domain.tool_calls import (
     Block,
     CiteRequest,
     ToolCall,
@@ -22,8 +21,9 @@ from kacore.domain.tool_calls import (
     ToolSpec,
     trace_check,
 )
-from kacore.repository.reranker.base import Reranker, ScoredChunk
-from kacore.settings.schema import tool_setting_specs
+from engine.repository.reranker.base import Reranker, ScoredChunk
+from engine.settings.config import ToolsConfig
+from engine.settings.schema import tool_setting_specs
 
 
 class _Resp(io.BytesIO):
@@ -95,7 +95,7 @@ _CROSSREF_ITEM = {
 
 
 async def test_crossref_through_the_toolbox_quotes_plain_text_and_passes_the_trace_check() -> None:
-    from kacore.adapters.tools.crossref import to_block
+    from engine.adapters.tools.crossref import to_block
 
     result = await _box_of(to_block(_CROSSREF_ITEM)).call("fixed", {})
     [block] = result.blocks
@@ -113,7 +113,7 @@ async def test_no_builtin_tool_leaves_markup_or_escapes_in_what_the_model_and_le
     """约束测试：每个内置检索工具喂一条带标记的记录，经工具箱出口后不许残留 `<i>` / `&amp;`。
     新增内置工具时这里会因为没覆盖而失败，必须补一条样例。read_open_pdf 返回的是 PDF 正文段落，
     不经 record_block，只受出口的转义还原约束（`test_toolbox_decodes_entities_for_every_tool`）。"""
-    from kacore.adapters.tools import arxiv, crossref, openalex, openlibrary, semantic_scholar
+    from engine.adapters.tools import arxiv, crossref, openalex, openlibrary, semantic_scholar
 
     marked, venue = "<i>Persona</i> Drift &amp; Steering", "Mind &amp; Society"
     person = "O&#39;Neil"

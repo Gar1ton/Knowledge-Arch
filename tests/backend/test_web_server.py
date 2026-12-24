@@ -16,22 +16,22 @@ from aiohttp.test_utils import TestClient, TestServer
 from settings_helpers import legacy_settings
 from static_retriever import StaticRetriever
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.app_initializer import AppInitializer
-from kacore.config import Config
-from kacore.domain.models import (
+from engine.api import KnowledgeRepositoryApi
+from engine.app_initializer import AppInitializer
+from engine.common.log_capture import MemoryLogHandler
+from engine.domain.models import (
     Collection,
     DocumentChunk,
     DocumentOrigin,
     SourceDocument,
     SyncTargetKind,
 )
-from kacore.index_compatibility import IndexCompatibilityStore
-from kacore.log_capture import MemoryLogHandler
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.repository.sync_targets.memory import InMemorySyncTarget
-from kacore.secret_store import EncryptedSecretStore
-from web.server import build_app
+from engine.index_compatibility import IndexCompatibilityStore
+from engine.settings.config import Config
+from engine.settings.secret_store import EncryptedSecretStore
+from engine.storage.memory import InMemorySourceDocumentStore
+from engine.storage.sync_target_memory import InMemorySyncTarget
+from server.app import build_app
 
 TOKEN = "test-token"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -609,7 +609,7 @@ async def test_sync_status_endpoint_returns_200(tmp_path: Path) -> None:
 
 
 async def test_sync_status_routes_show_notion_ledger_failures(tmp_path: Path) -> None:
-    from kacore.domain.models import NotionEntityRecord
+    from engine.domain.models import NotionEntityRecord
 
     api = await _make_api()
     await api._source_store.upsert_notion_entity(NotionEntityRecord(
@@ -754,7 +754,7 @@ async def test_graph_endpoints_return_200(tmp_path: Path) -> None:
 
 async def test_graph_build_cancel_endpoint_returns_200(tmp_path: Path) -> None:
     """POST /api/graph/build/{job_id}/cancel 取消一个活跃任务并返回清理摘要。"""
-    from kacore.lightrag_core import BuildJob
+    from engine.lightrag_core import BuildJob
 
     api = await _make_api()
     job = BuildJob(job_id="job-1", collection="papers", status="running")
@@ -962,7 +962,7 @@ async def test_document_page_route_returns_409_when_confirmation_required(
     tmp_path: Path,
 ) -> None:
     """超阈值单次读取返回 409 询问体，且**不含任何正文**。"""
-    from kacore.api import FullTextConfirmationRequiredError
+    from engine.api import FullTextConfirmationRequiredError
 
     api = await _make_api()
     api.get_document_markdown_page = AsyncMock(  # type: ignore[method-assign]
@@ -1131,7 +1131,7 @@ async def test_ask_route_forwards_doc_id_and_confirmed(tmp_path: Path) -> None:
 
 async def test_ask_route_maps_fulltext_errors_to_status_codes(tmp_path: Path) -> None:
     """全文检索三类领域异常各自映射到 409 / 404 / 502，且都带 status 判别串。"""
-    from kacore.api import (
+    from engine.api import (
         FullTextConfirmationRequiredError,
         FullTextDocumentUnavailableError,
         FullTextGenerationFailedError,
@@ -1370,7 +1370,7 @@ async def test_document_annotations_route_uses_zotero_readonly_client(
                 },
             ]
 
-    from kacore.adapters.zotero import local_api
+    from engine.adapters.zotero import local_api
 
     monkeypatch.setattr(local_api, "ZoteroLocalApiClient", FakeZoteroClient)
 
@@ -1466,7 +1466,7 @@ async def test_clear_chat_history_interrupts_running_ask(tmp_path: Path) -> None
     """进行中的提问被清空中断：/api/ask 返回 409 ask_cancelled，DELETE 报告 cancelled。"""
     import asyncio
 
-    from kacore.domain.deep_thinking import DeepThinkingOutcome
+    from engine.domain.deep_thinking import DeepThinkingOutcome
 
     started = asyncio.Event()
 
@@ -1702,7 +1702,7 @@ async def test_zotero_server_key_routes_encrypt_and_mask(
                 "access": {"user": {"library": True, "files": True}},
             }
 
-    monkeypatch.setattr("kacore.adapters.zotero.web_api.ZoteroWebApiClient", Client)
+    monkeypatch.setattr("engine.adapters.zotero.web_api.ZoteroWebApiClient", Client)
     api = await _make_api()
     api._secret_store = EncryptedSecretStore(tmp_path / "secrets")
     app = build_app(
@@ -1748,7 +1748,7 @@ async def test_zotero_account_change_requires_confirmation_and_preserves_old_key
                 "access": {"user": {"library": True, "files": True}},
             }
 
-    monkeypatch.setattr("kacore.adapters.zotero.web_api.ZoteroWebApiClient", Client)
+    monkeypatch.setattr("engine.adapters.zotero.web_api.ZoteroWebApiClient", Client)
     api = await _make_api()
     api._secret_store = EncryptedSecretStore(tmp_path / "secrets")
     app = build_app(
@@ -2003,8 +2003,8 @@ async def test_graph_mixed_ask_returns_structured_not_ready(tmp_path: Path) -> N
 
 async def test_graph_mixed_ask_returns_renamed_failure_status(tmp_path: Path) -> None:
     """图谱 workspace 已就绪但查询失败时，HTTP 契约使用 graph_mixed_failed。"""
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.pipelines.retrieval_orchestrator import RetrievalOutcome
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.pipelines.retrieval_orchestrator import RetrievalOutcome
 
     class Registry:
         def has_workspace(self, collection: str) -> bool:
@@ -2061,7 +2061,7 @@ async def test_graph_mixed_ask_returns_renamed_failure_status(tmp_path: Path) ->
 
 async def test_ask_progress_route_not_found(tmp_path: Path) -> None:
     """GET /api/ask/progress/{cid} — 不存在的 cid 应返回 404。"""
-    from kacore.ask_progress import ProgressStore
+    from engine.ask_progress import ProgressStore
 
     api = KnowledgeRepositoryApi(
         source_store=InMemorySourceDocumentStore(),
@@ -2083,7 +2083,7 @@ async def test_ask_progress_route_not_found(tmp_path: Path) -> None:
 
 async def test_ask_progress_route_found(tmp_path: Path) -> None:
     """GET /api/ask/progress/{cid} — 已设置进度时应返回 stage + pct。"""
-    from kacore.ask_progress import ProgressStore
+    from engine.ask_progress import ProgressStore
 
     progress_store = ProgressStore()
     progress_store.set("test-cid-123", "vector_search", 20)
@@ -2227,7 +2227,7 @@ async def test_kb_search_top_k_clamped(tmp_path: Path) -> None:
 async def test_upload_over_size_limit_returns_413(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import web.server as server_mod
+    import server.app as server_mod
 
     monkeypatch.setattr(server_mod, "_MAX_UPLOAD_BYTES", 16)
     client = await _client(tmp_path)
@@ -2461,7 +2461,7 @@ def test_document_ext_reports_the_real_type_of_original_pdf(tmp_path: Path) -> N
     """本地上传的文本原件也存成 original.pdf：按文件头与标题后缀给出真实类型。"""
     from types import SimpleNamespace
 
-    from web.server import _document_ext
+    from server.app import _document_ext
 
     real = tmp_path / "a" / "original.pdf"
     real.parent.mkdir()

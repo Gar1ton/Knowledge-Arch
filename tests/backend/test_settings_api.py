@@ -8,23 +8,23 @@ from typing import Any
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from ka_server.__main__ import migrate_legacy_runtime_config, open_settings
-from ka_server.paths import AppPaths
-from kacore.api import KnowledgeRepositoryApi
-from kacore.config import Config
-from kacore.domain.models import DocumentChunk, SourceDocument
-from kacore.index_compatibility import IndexCompatibilityStore
-from kacore.providers.registry import ProviderRegistry
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.settings.store import SettingsStore
-from web.server import build_app
+from engine.api import KnowledgeRepositoryApi
+from engine.domain.models import DocumentChunk, SourceDocument
+from engine.index_compatibility import IndexCompatibilityStore
+from engine.llm.registry import ProviderRegistry
+from engine.settings.config import Config
+from engine.settings.store import SettingsStore
+from engine.storage.memory import InMemorySourceDocumentStore
+from server.__main__ import migrate_legacy_runtime_config, open_settings
+from server.app import build_app
+from server.paths import AppPaths
 
 TOKEN = "settings-token"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 
 async def _api(tmp_path: Path) -> tuple[KnowledgeRepositoryApi, SettingsStore, Any]:
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.repository.vector_store.memory import InMemoryVectorStore
     from tests.backend.test_embedding import MockEmbeddingProvider
 
     settings = SettingsStore.in_memory({"flow.vector_store.backend": "milvus"})

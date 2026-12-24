@@ -49,18 +49,18 @@ def test_updater_and_windows_signing_from_env() -> None:
 
 
 def test_versions_are_in_sync() -> None:
-    from ka_server import APP_VERSION
+    from server import APP_VERSION
 
     cargo = (ROOT / "desktop" / "src-tauri" / "Cargo.toml").read_text()
     versions = {
-        "ka_server": APP_VERSION,
+        "server": APP_VERSION,
         "tauri.conf.json": _conf()["version"],
         "Cargo.toml": re.search(r'^version = "([^"]+)"', cargo, re.M).group(1),  # type: ignore[union-attr]
         "desktop/package.json": json.loads((ROOT / "desktop" / "package.json").read_text())[
             "version"
         ],
-        "web/frontend/package.json": json.loads(
-            (ROOT / "web" / "frontend" / "package.json").read_text()
+        "frontend/package.json": json.loads(
+            (ROOT / "frontend" / "package.json").read_text()
         )["version"],
     }
     assert len(set(versions.values())) == 1, versions

@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from ka_server import __main__ as entry
-from ka_server.lifecycle import (
+from server import __main__ as entry
+from server.lifecycle import (
     DataDirLock,
     DataDirLockedError,
     announce_ready,
@@ -25,7 +25,7 @@ from ka_server.lifecycle import (
     pid_alive,
     wait_for_shutdown,
 )
-from ka_server.paths import AppPaths
+from server.paths import AppPaths
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -51,9 +51,9 @@ def test_default_dirs_come_from_platformdirs(
         seen.append((name, appauthor))
         return str(tmp_path / "data")
 
-    monkeypatch.setattr("ka_server.paths.platformdirs.user_data_dir", fake_data)
+    monkeypatch.setattr("server.paths.platformdirs.user_data_dir", fake_data)
     monkeypatch.setattr(
-        "ka_server.paths.platformdirs.user_log_dir", lambda *a, **k: str(tmp_path / "log")
+        "server.paths.platformdirs.user_log_dir", lambda *a, **k: str(tmp_path / "log")
     )
     paths = AppPaths.resolve(None)
     assert paths.data == tmp_path / "data" and paths.logs == tmp_path / "log"
@@ -96,7 +96,7 @@ async def test_wait_for_shutdown_returns_on_request() -> None:
 
 
 async def test_wait_for_shutdown_returns_when_parent_exits(monkeypatch) -> None:
-    monkeypatch.setattr("ka_server.lifecycle._PARENT_POLL_SECONDS", 0.05)
+    monkeypatch.setattr("server.lifecycle._PARENT_POLL_SECONDS", 0.05)
     proc = subprocess.Popen([sys.executable, "-c", "pass"])
     proc.wait()
     assert await wait_for_shutdown(asyncio.Event(), parent_pid=proc.pid) == "parent_exited"
@@ -106,7 +106,7 @@ async def test_listener_closed_by_event_loop_is_restored_on_same_port(monkeypatc
     """模拟 Windows Proactor 在 accept 出错后关掉监听 socket：守护任务在原端口重新监听。"""
     from aiohttp import ClientSession, web
 
-    monkeypatch.setattr("ka_server.lifecycle._LISTENER_POLL_SECONDS", 0.05)
+    monkeypatch.setattr("server.lifecycle._LISTENER_POLL_SECONDS", 0.05)
     app = web.Application()
     app.router.add_get("/ping", lambda _request: web.Response(text="pong"))
     runner = web.AppRunner(app)
@@ -147,7 +147,7 @@ async def test_listener_closed_by_event_loop_is_restored_on_same_port(monkeypatc
 
 
 async def test_keep_listening_leaves_an_open_listener_alone(monkeypatch) -> None:
-    monkeypatch.setattr("ka_server.lifecycle._LISTENER_POLL_SECONDS", 0.01)
+    monkeypatch.setattr("server.lifecycle._LISTENER_POLL_SECONDS", 0.01)
     from aiohttp import web
 
     runner = web.AppRunner(web.Application())
@@ -200,7 +200,7 @@ def _spawn(data_dir: Path, token: str, *extra: str) -> subprocess.Popen[str]:
     # stderr 落到文件：只读 stdout 时若 stderr 用管道，缓冲写满会让后端阻塞。
     stderr = open(data_dir.parent / f"stderr-{token}.log", "w", encoding="utf-8")  # noqa: SIM115
     return subprocess.Popen(
-        [sys.executable, "-m", "ka_server", "serve", "--port", "0", "--data-dir", str(data_dir),
+        [sys.executable, "-m", "server", "serve", "--port", "0", "--data-dir", str(data_dir),
          *extra],
         cwd=ROOT,
         env=env,

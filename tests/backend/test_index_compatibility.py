@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from kacore.config import EmbeddingConfig
-from kacore.index_compatibility import IndexCompatibilityStore, embedding_fingerprint
+from engine.index_compatibility import IndexCompatibilityStore, embedding_fingerprint
+from engine.settings.config import EmbeddingConfig
 
 
 def test_embedding_fingerprint_changes_with_runtime_dimension() -> None:

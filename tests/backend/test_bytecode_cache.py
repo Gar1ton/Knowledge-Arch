@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from ka_server import bytecode_cache
+from server import bytecode_cache
 
 
 @pytest.fixture

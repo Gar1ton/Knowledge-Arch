@@ -6,9 +6,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.domain.models import DocumentChunk, DocumentOrigin, SourceDocument
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.api import KnowledgeRepositoryApi
+from engine.domain.models import DocumentChunk, DocumentOrigin, SourceDocument
+from engine.storage.memory import InMemorySourceDocumentStore
 
 
 def _zotero_doc(
@@ -196,7 +196,7 @@ async def test_access_mode_switch_blocked_when_unresolved_duplicates_exist() -> 
     ValueError → HTTP 400 → toast 报错路径，配置也确实不会被持久化。
     """
     api, store = await _make_api()
-    from kacore.config import Config
+    from engine.settings.config import Config
 
     api._config = Config({})
     await store.add_document(
@@ -222,7 +222,7 @@ async def test_access_mode_switch_noop_is_not_blocked_by_stale_duplicates() -> N
     前置判断；对已存在历史遗留跨源重复的老实例，重新点击当前已选中的模式不该报错。
     """
     api, store = await _make_api()
-    from kacore.config import Config
+    from engine.settings.config import Config
 
     api._config = Config({"zotero_sync": {"access_mode": "local"}})
     await store.add_document(
@@ -245,7 +245,7 @@ async def test_access_mode_switch_noop_is_not_blocked_by_stale_duplicates() -> N
 async def test_access_mode_switch_allowed_when_no_duplicates() -> None:
     """没有已知重复时，access_mode 切换正常放行、不受本次改动影响。"""
     api, store = await _make_api()
-    from kacore.config import Config
+    from engine.settings.config import Config
 
     api._config = Config({})
     await store.add_document(

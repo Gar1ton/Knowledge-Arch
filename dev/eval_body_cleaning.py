@@ -19,10 +19,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from kacore.managers import markdown_extractor  # noqa: E402
-from kacore.managers.figure_detection import detect_figures_in_file  # noqa: E402
-from kacore.managers.figure_noise import is_mojibake, strip_figure_noise  # noqa: E402
-from kacore.managers.markdown_extractor import extract_pdf_markdown  # noqa: E402
+from engine.managers import markdown_extractor  # noqa: E402
+from engine.managers.figure_detection import detect_figures_in_file  # noqa: E402
+from engine.managers.figure_noise import is_mojibake, strip_figure_noise  # noqa: E402
+from engine.managers.markdown_extractor import extract_pdf_markdown  # noqa: E402
 
 _WORD = re.compile(r"[A-Za-z]{4,}")
 _TABLE = re.compile(r"(?:^\|.*\|\n)+", re.M)

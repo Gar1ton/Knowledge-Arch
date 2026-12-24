@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 from static_retriever import StaticRetriever
 
-from kacore.api import KnowledgeRepositoryApi, LightRAGNotReadyError
-from kacore.domain.models import (
+from engine.api import KnowledgeRepositoryApi, LightRAGNotReadyError
+from engine.domain.models import (
     Collection,
     DocumentChunk,
     DocumentLifecycle,
@@ -22,8 +22,8 @@ from kacore.domain.models import (
     SyncStatus,
     SyncTargetKind,
 )
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.repository.sync_targets.memory import InMemorySyncTarget
+from engine.storage.memory import InMemorySourceDocumentStore
+from engine.storage.sync_target_memory import InMemorySyncTarget
 
 
 def _doc(doc_id: str, collection: str = "c", tags: list[str] | None = None) -> SourceDocument:
@@ -296,8 +296,8 @@ async def test_zotero_reset_removes_linked_artifacts_but_not_external_original(
 
 
 async def test_notion_failed_ledger_is_visible_without_sync_records_and_takes_precedence() -> None:
-    from kacore.config import Config
-    from kacore.domain.models import NotionEntityRecord
+    from engine.domain.models import NotionEntityRecord
+    from engine.settings.config import Config
 
     store = InMemorySourceDocumentStore()
     for i in range(106):
@@ -369,7 +369,7 @@ class _StubNotionPipeline:
 
 
 def _notion_api(store: InMemorySourceDocumentStore, notion_pipeline) -> KnowledgeRepositoryApi:
-    from kacore.config import Config
+    from engine.settings.config import Config
 
     api = KnowledgeRepositoryApi(
         source_store=store,
@@ -426,7 +426,7 @@ async def test_push_note_to_notion_keep_local_creates_note() -> None:
 
 
 async def test_push_note_to_notion_disabled_returns_hint() -> None:
-    from kacore.config import Config
+    from engine.settings.config import Config
 
     store = InMemorySourceDocumentStore()
     api = KnowledgeRepositoryApi(
@@ -516,7 +516,7 @@ async def test_ask_with_mock_llm_calls_generate() -> None:
         called: bool = False
 
         async def generate_result(self, prompt: str, system_prompt: str = "", **_kw):
-            from kacore.domain.llm_generation import GenerationResult
+            from engine.domain.llm_generation import GenerationResult
 
             MockLLM.called = True
             return GenerationResult(text="Mock answer [1]")
@@ -544,7 +544,7 @@ async def test_ask_uses_plain_rag_system_prompt_without_persona() -> None:
         captured_system_prompt: str = ""
 
         async def generate_result(self, prompt: str, system_prompt: str = "", **_kw):
-            from kacore.domain.llm_generation import GenerationResult
+            from engine.domain.llm_generation import GenerationResult
 
             self.captured_system_prompt = system_prompt
             return GenerationResult(text="Mock answer [1]")
@@ -596,8 +596,8 @@ async def test_default_ask_never_calls_lightrag() -> None:
 async def test_graph_mixed_uses_context_and_one_outer_llm_call(
     tmp_path: Path, requested_mode: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.pipelines.retrieval_orchestrator import RetrievalOutcome
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.pipelines.retrieval_orchestrator import RetrievalOutcome
 
     class Registry:
         def has_workspace(self, collection: str) -> bool:
@@ -619,7 +619,7 @@ async def test_graph_mixed_uses_context_and_one_outer_llm_call(
         calls = 0
 
         async def generate_result(self, prompt: str, system_prompt: str = "", **_kw):
-            from kacore.domain.llm_generation import GenerationResult
+            from engine.domain.llm_generation import GenerationResult
 
             self.calls += 1
             assert "graph context" in prompt
@@ -671,8 +671,8 @@ async def test_graph_mixed_requires_ready_lightrag() -> None:
 
 
 async def test_lightrag_build_resets_incompatible_workspace(tmp_path: Path) -> None:
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.lightrag_core import BuildJob
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.lightrag_core import BuildJob
 
     calls: list[str] = []
 
@@ -715,7 +715,7 @@ async def test_lightrag_build_resets_incompatible_workspace(tmp_path: Path) -> N
 
 
 async def test_graph_stats_skip_pending_lightrag_workspace(tmp_path: Path) -> None:
-    from kacore.index_compatibility import IndexCompatibilityStore
+    from engine.index_compatibility import IndexCompatibilityStore
 
     class Registry:
         exports = 0
@@ -754,8 +754,8 @@ async def test_graph_stats_skip_pending_lightrag_workspace(tmp_path: Path) -> No
 async def test_lightrag_build_only_indexes_pending_docs_when_workspace_is_compatible(
     tmp_path: Path,
 ) -> None:
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.lightrag_core import BuildJob
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.lightrag_core import BuildJob
 
     inserted: list[str] = []
 
@@ -799,8 +799,8 @@ async def test_lightrag_build_only_indexes_pending_docs_when_workspace_is_compat
 
 
 async def test_graph_mixed_can_answer_with_only_lightrag_context(tmp_path: Path) -> None:
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.pipelines.retrieval_orchestrator import RetrievalOutcome
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.pipelines.retrieval_orchestrator import RetrievalOutcome
 
     class Registry:
         def has_workspace(self, collection: str) -> bool:
@@ -819,7 +819,7 @@ async def test_graph_mixed_can_answer_with_only_lightrag_context(tmp_path: Path)
         calls = 0
 
         async def generate_result(self, prompt: str, system_prompt: str = "", **_kw):
-            from kacore.domain.llm_generation import GenerationResult
+            from engine.domain.llm_generation import GenerationResult
 
             self.calls += 1
             assert "only graph context" in prompt
@@ -851,9 +851,9 @@ async def test_graph_mixed_can_answer_with_only_lightrag_context(tmp_path: Path)
 async def test_embedding_change_marks_docs_pending_and_rebuilds_incompatible_milvus(
     tmp_path: Path,
 ) -> None:
-    from kacore.config import Config
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
     class CountingVectorStore(InMemoryVectorStore):
@@ -900,8 +900,8 @@ async def test_embedding_change_marks_docs_pending_and_rebuilds_incompatible_mil
 async def test_rerank_config_update_hot_swaps_deep_thinking(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from kacore.config import Config
-    from kacore.repository.reranker.noop import NoopReranker
+    from engine.repository.reranker.noop import NoopReranker
+    from engine.settings.config import Config
 
     class HotSwapProbe:
         def __init__(self) -> None:
@@ -917,7 +917,7 @@ async def test_rerank_config_update_hot_swaps_deep_thinking(
             return self.calls[-1].status
 
     monkeypatch.setattr(
-        "kacore.repository.reranker._has_sentence_transformers", lambda: False
+        "engine.repository.reranker._has_sentence_transformers", lambda: False
     )
     probe = HotSwapProbe()
     api = KnowledgeRepositoryApi(
@@ -937,7 +937,7 @@ async def test_rerank_config_update_hot_swaps_deep_thinking(
 async def test_zotero_config_same_value_save_reports_no_consequence() -> None:
     """回归：_current_config_value 的 getters 缺 zotero_sync 曾让 changed 恒判 True——
     同值重存误报 restart/rebuild，REBUILD 键（storage_mode 等）还会误触发嵌入索引失效。"""
-    from kacore.config import Config
+    from engine.settings.config import Config
 
     store = InMemorySourceDocumentStore()
     await store.add_document(_doc("d1", "papers"))
@@ -960,9 +960,9 @@ async def test_vector_db_sync_and_rebuild(tmp_path: Path) -> None:
     """测试在 milvus 模式下
     rebuild_vector_store、delete_document 和 delete_collection 的联动一致性。
     """
-    from kacore.config import Config
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
     store = InMemorySourceDocumentStore()
@@ -1020,9 +1020,9 @@ async def test_vector_db_sync_and_rebuild(tmp_path: Path) -> None:
 
 
 async def test_capabilities_reports_milvus_rebuild_required(tmp_path: Path) -> None:
-    from kacore.config import Config
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
     store = InMemorySourceDocumentStore()
@@ -1053,9 +1053,9 @@ async def test_capabilities_reports_milvus_rebuild_required(tmp_path: Path) -> N
 
 
 async def test_capabilities_uses_aggregate_chunk_count(tmp_path: Path) -> None:
-    from kacore.config import Config
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
     class NoChunkScanStore(InMemorySourceDocumentStore):
@@ -1085,7 +1085,7 @@ async def test_capabilities_uses_aggregate_chunk_count(tmp_path: Path) -> None:
 
 
 async def test_zotero_active_keeps_success_briefly() -> None:
-    from kacore.zotero_sync_job import ZOTERO_SYNC_SUCCESS, ZoteroSyncJob
+    from engine.zotero_sync_job import ZOTERO_SYNC_SUCCESS, ZoteroSyncJob
 
     api = await _make_api()
     job = ZoteroSyncJob()
@@ -1103,9 +1103,9 @@ async def test_zotero_active_keeps_success_briefly() -> None:
 
 
 async def test_rebuild_index_pending_retries_transient_embedding_failure(tmp_path: Path) -> None:
-    from kacore.config import Config
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.settings.config import Config
 
     class FlakyEmbedding:
         dimension = 4
@@ -1149,7 +1149,7 @@ async def test_rebuild_index_pending_retries_transient_embedding_failure(tmp_pat
 # ── Milvus 后台重建进度条 ────────────────────────────────────────────
 
 def test_milvus_build_job_progress_counts_cleaning_and_indexing() -> None:
-    from kacore.milvus_build import MilvusBuildJob
+    from engine.milvus_build import MilvusBuildJob
 
     job = MilvusBuildJob(
         total_docs=2,
@@ -1168,9 +1168,9 @@ def test_milvus_build_job_progress_counts_cleaning_and_indexing() -> None:
 
 
 async def test_start_milvus_rebuild_progresses_to_success(tmp_path: Path) -> None:
-    from kacore.config import Config
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
     store = InMemorySourceDocumentStore()
@@ -1207,9 +1207,9 @@ async def test_start_milvus_rebuild_progresses_to_success(tmp_path: Path) -> Non
 async def test_start_milvus_rebuild_cleans_legacy_chunks_before_indexing(
     tmp_path: Path,
 ) -> None:
-    from kacore.config import Config
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
     store = InMemorySourceDocumentStore()
@@ -1286,10 +1286,10 @@ async def test_start_milvus_rebuild_cleans_legacy_chunks_before_indexing(
 
 
 async def test_start_milvus_rebuild_is_single_flight(tmp_path: Path) -> None:
-    from kacore.config import Config
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.milvus_build import MilvusBuildJob
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.milvus_build import MilvusBuildJob
+    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
     store = InMemorySourceDocumentStore()
@@ -1356,7 +1356,7 @@ async def test_notify_auto_reindex_survives_scheduler_error() -> None:
 
 async def test_enabling_auto_rebuild_wakes_the_scheduler(tmp_path: Path) -> None:
     """刚把开关打开就该唤醒调度器——否则积压队列要等下一份新文档才被排空。"""
-    from kacore.config import Config
+    from engine.settings.config import Config
 
     class RecordingScheduler:
         def __init__(self) -> None:
@@ -1382,9 +1382,9 @@ async def test_enabling_auto_rebuild_wakes_the_scheduler(tmp_path: Path) -> None
 
 async def test_run_milvus_rebuild_to_completion_reuses_running_job(tmp_path: Path) -> None:
     """自动重建借单飞语义搭上手动重建的同一个 job，不并发起第二次。"""
-    from kacore.config import Config
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
     store = InMemorySourceDocumentStore()
@@ -1417,9 +1417,9 @@ async def test_run_milvus_rebuild_to_completion_returns_terminal_snapshot(
     tmp_path: Path,
 ) -> None:
     """调度器靠这个终态快照判成败，因此它必须是**跑完之后**的快照。"""
-    from kacore.config import Config
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
     store = InMemorySourceDocumentStore()
@@ -1445,10 +1445,10 @@ async def test_run_milvus_rebuild_to_completion_returns_terminal_snapshot(
 
 
 async def test_capabilities_degraded_while_milvus_building(tmp_path: Path) -> None:
-    from kacore.config import Config
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.milvus_build import MilvusBuildJob
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.milvus_build import MilvusBuildJob
+    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
     store = InMemorySourceDocumentStore()
@@ -1486,10 +1486,10 @@ async def test_start_milvus_rebuild_partial_failure(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import kacore.api as api_module
-    from kacore.config import Config
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    import engine.api as api_module
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.settings.config import Config
 
     monkeypatch.setattr(api_module, "MILVUS_INDEX_RETRY_DELAYS", (0.0, 0.0))
 
@@ -1532,9 +1532,9 @@ async def test_start_milvus_rebuild_partial_failure(
 async def test_start_milvus_rebuild_cleaning_failure_skips_index(
     tmp_path: Path,
 ) -> None:
-    from kacore.config import Config
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
     store = InMemorySourceDocumentStore()
@@ -1591,7 +1591,7 @@ async def test_start_milvus_rebuild_cleaning_failure_skips_index(
 # ── LightRAG API 层覆盖补充 ──────────────────────────────────────────
 
 async def test_lightrag_readiness_fully_ready(tmp_path: Path) -> None:
-    from kacore.index_compatibility import IndexCompatibilityStore
+    from engine.index_compatibility import IndexCompatibilityStore
 
     class Registry:
         def has_workspace(self, collection: str) -> bool:
@@ -1616,7 +1616,7 @@ async def test_lightrag_readiness_fully_ready(tmp_path: Path) -> None:
 
 
 async def test_lightrag_readiness_partially_indexed(tmp_path: Path) -> None:
-    from kacore.index_compatibility import IndexCompatibilityStore
+    from engine.index_compatibility import IndexCompatibilityStore
 
     class Registry:
         def has_workspace(self, collection: str) -> bool:
@@ -1661,7 +1661,7 @@ async def test_build_graph_raises_when_not_confirmed() -> None:
 
 
 async def test_build_graph_partial_failure_when_insert_raises(tmp_path: Path) -> None:
-    from kacore.lightrag_core import BuildJob
+    from engine.lightrag_core import BuildJob
 
     class Registry:
         def has_workspace(self, collection: str) -> bool:
@@ -1695,7 +1695,7 @@ async def test_build_graph_partial_failure_when_insert_raises(tmp_path: Path) ->
 
 
 async def test_build_graph_reports_lrag_chunk_progress() -> None:
-    from kacore.lightrag_core import BuildJob
+    from engine.lightrag_core import BuildJob
 
     class Registry:
         def has_workspace(self, collection: str) -> bool:
@@ -1743,7 +1743,7 @@ class _MockSynthLLM:
     async def generate_result(
         self, prompt: str, system_prompt: str = "", *, allow_mock: bool = True
     ):
-        from kacore.domain.llm_generation import GenerationResult
+        from engine.domain.llm_generation import GenerationResult
 
         return GenerationResult(text="deep answer [1]")
 
@@ -1755,8 +1755,8 @@ async def test_ask_task_timeout_lets_background_task_finish_and_persist() -> Non
     """
     import asyncio
 
-    from kacore.api import AskTaskTimeoutError
-    from kacore.domain.deep_thinking import DeepThinkingOutcome
+    from engine.api import AskTaskTimeoutError
+    from engine.domain.deep_thinking import DeepThinkingOutcome
 
     class _SlowDeepThinking:
         async def run(
@@ -1819,7 +1819,7 @@ class _HangingDeepThinking:
         answer_language="auto",
         answer_question=None,
     ):
-        from kacore.domain.deep_thinking import DeepThinkingOutcome
+        from engine.domain.deep_thinking import DeepThinkingOutcome
 
         if progress is not None:
             progress("deep_round", 40)
@@ -1838,7 +1838,7 @@ class _HangingDeepThinking:
 
 
 async def _hanging_ask_api(orchestrator: _HangingDeepThinking):
-    from kacore.ask_progress import ProgressStore
+    from engine.ask_progress import ProgressStore
 
     store = InMemorySourceDocumentStore()
     await store.add_document(_doc("d1", "papers"))
@@ -1854,7 +1854,7 @@ async def _hanging_ask_api(orchestrator: _HangingDeepThinking):
 
 async def test_clear_chat_history_cancels_running_ask() -> None:
     """清空聊天时中断卡住的回答：ask() 抛 AskCancelledError，不写库，进度条目即删。"""
-    from kacore.api import AskCancelledError
+    from engine.api import AskCancelledError
 
     orchestrator = _HangingDeepThinking()
     api, store, progress = await _hanging_ask_api(orchestrator)
@@ -1881,7 +1881,7 @@ async def test_clear_chat_history_cancels_running_ask() -> None:
 
 async def test_clear_chat_history_cancels_late_ask_after_timeout() -> None:
     """超时后仍在后台跑的回答也能被清空中断，不会在清空之后把问答写回会话。"""
-    from kacore.api import AskTaskTimeoutError
+    from engine.api import AskTaskTimeoutError
 
     orchestrator = _HangingDeepThinking(hang_seconds=0.2)
     api, store, _progress = await _hanging_ask_api(orchestrator)
@@ -1990,7 +1990,7 @@ async def test_deep_thinking_requires_orchestrator() -> None:
 
 
 async def test_deep_thinking_returns_trace_and_synthesizes() -> None:
-    from kacore.domain.deep_thinking import (
+    from engine.domain.deep_thinking import (
         Checklist,
         ChecklistItem,
         DeepThinkingOutcome,
@@ -2039,7 +2039,7 @@ async def test_deep_thinking_returns_trace_and_synthesizes() -> None:
 
 async def test_deep_thinking_trace_serializes_discovered_and_origin() -> None:
     """v0.25.9：开放式发现写入 trace.rounds[].discovered，checklist 暴露 origin。"""
-    from kacore.domain.deep_thinking import (
+    from engine.domain.deep_thinking import (
         Checklist,
         ChecklistItem,
         DeepThinkingOutcome,
@@ -2082,14 +2082,14 @@ async def test_deep_thinking_trace_serializes_discovered_and_origin() -> None:
 
 async def test_deep_thinking_verify_disabled_uses_deep_synth_fallback() -> None:
     """v0.25.9 (P2-b)：deep 模式即便无 deep_outcome.answer 也走 deep 合成，不退回普通 prompt。"""
-    from kacore.domain.deep_thinking import DeepThinkingOutcome
+    from engine.domain.deep_thinking import DeepThinkingOutcome
 
     class _RecordingLLM:
         def __init__(self) -> None:
             self.system_prompts: list[str] = []
 
         async def generate_result(self, prompt, system_prompt="", *, allow_mock=True):
-            from kacore.domain.llm_generation import GenerationResult
+            from engine.domain.llm_generation import GenerationResult
 
             self.system_prompts.append(system_prompt)
             return GenerationResult(text="deep fallback answer [1]")
@@ -2116,7 +2116,7 @@ async def test_deep_thinking_verify_disabled_uses_deep_synth_fallback() -> None:
 
 
 async def test_deep_thinking_degraded_reports_mode() -> None:
-    from kacore.domain.deep_thinking import DeepThinkingOutcome
+    from engine.domain.deep_thinking import DeepThinkingOutcome
 
     outcome = DeepThinkingOutcome(
         evidence=[DocumentChunk("c0", "d1", 0, "baseline text", "h0")],
@@ -2158,7 +2158,7 @@ async def test_invalid_mode_error_mentions_enhanced() -> None:
 
 async def test_enhanced_mode_returns_trace_and_verified_answer() -> None:
     """enhanced 复用 DeepThinkingOutcome：answer/sources/thinking_trace 与 deep 下游同构。"""
-    from kacore.domain.deep_thinking import DeepThinkingOutcome, RoundTrace
+    from engine.domain.deep_thinking import DeepThinkingOutcome, RoundTrace
 
     outcome = DeepThinkingOutcome(
         evidence=[DocumentChunk("c0", "d1", 0, "ev", "h0")],
@@ -2187,7 +2187,7 @@ async def test_enhanced_mode_returns_trace_and_verified_answer() -> None:
 
 async def test_enhanced_mode_allows_global_scope_without_collection() -> None:
     """enhanced 与 deep 一致：collection 为空走全局证据链，不报 requires a collection。"""
-    from kacore.domain.deep_thinking import DeepThinkingOutcome
+    from engine.domain.deep_thinking import DeepThinkingOutcome
 
     outcome = DeepThinkingOutcome(
         evidence=[], answer=None, actual_mode="enhanced_recall"
@@ -2203,7 +2203,7 @@ async def test_enhanced_mode_allows_global_scope_without_collection() -> None:
 
 async def test_deep_thinking_english_retrieval_keeps_original_answer_question() -> None:
     """英语召回只影响检索 query，最终回答问题仍传用户原文。"""
-    from kacore.domain.deep_thinking import DeepThinkingOutcome
+    from engine.domain.deep_thinking import DeepThinkingOutcome
 
     class _TranslateOnlyLLM:
         async def generate(self, prompt, system_prompt="", *, allow_mock=True):
@@ -2240,7 +2240,7 @@ async def test_deep_thinking_english_retrieval_keeps_original_answer_question() 
 
 async def test_english_retrieval_skips_translation_for_non_cjk_question() -> None:
     """v0.30.0：非中文问题即使开启英语召回也不再白耗一次翻译 LLM 调用（与聊天路径一致）。"""
-    from kacore.domain.deep_thinking import DeepThinkingOutcome
+    from engine.domain.deep_thinking import DeepThinkingOutcome
 
     class _NoTranslateLLM:
         def __init__(self) -> None:
@@ -2282,7 +2282,7 @@ async def test_english_retrieval_skips_translation_for_non_cjk_question() -> Non
 
 async def test_deep_thinking_uses_verified_answer_when_present() -> None:
     """orchestrator 产出 answer（verification 闭环）时，api.ask 直接用之，不重复合成。"""
-    from kacore.domain.deep_thinking import DeepThinkingOutcome
+    from engine.domain.deep_thinking import DeepThinkingOutcome
 
     class _ShouldNotSynth:
         async def generate(self, prompt, system_prompt="", *, allow_mock=True):
@@ -2309,11 +2309,11 @@ async def test_deep_thinking_uses_verified_answer_when_present() -> None:
 
 
 async def test_deep_thinking_degraded_answer_gets_notice_field() -> None:
-    from kacore.domain.deep_thinking import DeepThinkingOutcome
+    from engine.domain.deep_thinking import DeepThinkingOutcome
 
     class _SynthLLM:
         async def generate_result(self, prompt, system_prompt="", *, allow_mock=True):
-            from kacore.domain.llm_generation import GenerationResult
+            from engine.domain.llm_generation import GenerationResult
 
             return GenerationResult(text="有限回答 [1]")
 
@@ -2346,7 +2346,7 @@ async def test_deep_thinking_degraded_answer_gets_notice_field() -> None:
 
 
 async def test_deep_thinking_unverified_missing_gets_notice_field() -> None:
-    from kacore.domain.deep_thinking import DeepThinkingOutcome
+    from engine.domain.deep_thinking import DeepThinkingOutcome
 
     outcome = DeepThinkingOutcome(
         evidence=[DocumentChunk("c0", "d1", 0, "ev", "h0")],
@@ -2378,7 +2378,7 @@ async def test_deep_thinking_unverified_missing_gets_notice_field() -> None:
 
 
 async def test_verified_answer_has_empty_notice() -> None:
-    from kacore.domain.deep_thinking import DeepThinkingOutcome
+    from engine.domain.deep_thinking import DeepThinkingOutcome
 
     outcome = DeepThinkingOutcome(
         evidence=[DocumentChunk("c0", "d1", 0, "ev", "h0")],
@@ -2431,7 +2431,7 @@ async def test_failed_synthesis_with_assigned_model_returns_excerpts_not_placeho
 
 
 async def test_unassigned_model_still_allows_offline_placeholder() -> None:
-    from kacore.domain.llm_generation import GenerationResult
+    from engine.domain.llm_generation import GenerationResult
 
     class UnassignedLLM:
         configured = False
@@ -2477,9 +2477,9 @@ async def test_restart_service_schedules_reload() -> None:
 
 
 async def test_capabilities_excludes_detached_documents_from_vector_stats(tmp_path: Path) -> None:
-    from kacore.config import Config
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.settings.config import Config
     from tests.backend.test_embedding import MockEmbeddingProvider
 
     store = InMemorySourceDocumentStore()
@@ -2529,10 +2529,10 @@ async def test_rebuild_reports_missing_milvus_lite_instead_of_generic_hint(
     旧文案对所有情况都说「请安装 Milvus 并重启插件，或配置 embedding provider」，
     用户照着再装一次 `pymilvus[milvus_lite]` 在 Windows 上仍然什么都不会发生。
     """
-    from kacore.config import Config
+    from engine.settings.config import Config
 
     monkeypatch.setattr(
-        "kacore.runtime_probe.module_available", lambda name: name == "pymilvus"
+        "engine.common.runtime_probe.module_available", lambda name: name == "pymilvus"
     )
     api = KnowledgeRepositoryApi(
         source_store=InMemorySourceDocumentStore(),
@@ -2552,9 +2552,9 @@ async def test_rebuild_reports_embedding_not_ready_when_deps_are_installed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """依赖齐全但 embedding 探针失败/超时时，原因指向 embedding 而不是「去装 Milvus」。"""
-    from kacore.config import Config
+    from engine.settings.config import Config
 
-    monkeypatch.setattr("kacore.runtime_probe.module_available", lambda name: True)
+    monkeypatch.setattr("engine.common.runtime_probe.module_available", lambda name: True)
     api = KnowledgeRepositoryApi(
         source_store=InMemorySourceDocumentStore(),
         config=Config({"vector_db": {"backend": "milvus"}}),
@@ -2569,9 +2569,9 @@ async def test_rebuild_reports_lexical_backend_without_telling_user_to_install_m
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """后端选的是 lexical 时，没有 Milvus 索引可重建——不该把用户送去装依赖。"""
-    from kacore.config import Config
+    from engine.settings.config import Config
 
-    monkeypatch.setattr("kacore.runtime_probe.module_available", lambda name: False)
+    monkeypatch.setattr("engine.common.runtime_probe.module_available", lambda name: False)
     api = KnowledgeRepositoryApi(
         source_store=InMemorySourceDocumentStore(),
         config=Config({"vector_db": {"backend": "lexical"}}),
@@ -2604,7 +2604,7 @@ async def test_install_dependency_installs_milvus_lite_explicitly(
                 "restart_required": True, "message": "ok"}
 
     monkeypatch.setattr(api, "_run_extras_install", _capture)
-    monkeypatch.setattr("kacore.runtime_probe.module_available", lambda name: True)
+    monkeypatch.setattr("engine.common.runtime_probe.module_available", lambda name: True)
 
     result = await api.install_dependency("milvus")
     assert result["status"] == "ok"
@@ -2617,7 +2617,7 @@ async def test_install_dependency_flags_pip_success_that_left_milvus_unusable(
 ) -> None:
     """pip 退出码 0 ≠ 功能可用：装完仍缺 milvus-lite 时必须报错而不是「重启即可生效」。"""
     monkeypatch.setattr(
-        "kacore.runtime_probe.module_available", lambda name: name == "pymilvus"
+        "engine.common.runtime_probe.module_available", lambda name: name == "pymilvus"
     )
     api = KnowledgeRepositoryApi(
         source_store=InMemorySourceDocumentStore(),
@@ -2645,7 +2645,7 @@ async def test_install_dependency_flags_pip_success_that_left_milvus_unusable(
 
 class _HarvardLLM:
     async def generate_result(self, prompt: str, system_prompt: str = "", **_kw):
-        from kacore.domain.llm_generation import GenerationResult
+        from engine.domain.llm_generation import GenerationResult
 
         return GenerationResult(text="核心结论见 [1]。")
 
@@ -2715,7 +2715,7 @@ async def test_ask_normalizes_filename_style_title_in_reference_list() -> None:
 
 
 async def test_ask_enriches_zotero_document_with_full_bibliography() -> None:
-    from kacore.domain.models import ZoteroItem
+    from engine.domain.models import ZoteroItem
 
     store = InMemorySourceDocumentStore()
     doc = _doc("z1", "kb1")
@@ -2787,7 +2787,7 @@ async def test_ask_falls_back_to_filename_hint_when_zotero_item_missing() -> Non
 
 async def test_ask_prefers_real_zotero_creators_over_filename_hint() -> None:
     """有真实 Zotero 书目数据时，文件名解析出的 hint 绝不能覆盖它——权威数据永远优先。"""
-    from kacore.domain.models import ZoteroItem
+    from engine.domain.models import ZoteroItem
 
     store = InMemorySourceDocumentStore()
     doc = _doc("z1", "kb1")
@@ -2862,7 +2862,7 @@ async def test_ask_without_llm_keeps_excerpt_headers_unrewritten() -> None:
 
 class _TwoCitationLLM:
     async def generate_result(self, prompt: str, system_prompt: str = "", **_kw):
-        from kacore.domain.llm_generation import GenerationResult
+        from engine.domain.llm_generation import GenerationResult
 
         return GenerationResult(text="甲成立 [1]。乙也成立 [2]。")
 
@@ -2998,7 +2998,7 @@ class _RecordingFullTextLLM:
         self._status = status
 
     async def generate_result(self, prompt, system_prompt="", *, allow_mock=True):
-        from kacore.domain.llm_generation import GenerationResult
+        from engine.domain.llm_generation import GenerationResult
 
         assert allow_mock is False, "全文合成必须禁用 mock 兜底，否则超窗会返回假答案"
         self.prompts.append(prompt)
@@ -3064,8 +3064,8 @@ async def test_ask_fulltext_scope_is_the_document(tmp_path: Path) -> None:
 
 async def test_ask_fulltext_over_threshold_requires_confirmation(tmp_path: Path) -> None:
     """超阈值时抛确认门，且**未调用 LLM、未写入任何 chat_history**。"""
-    from kacore.api import FullTextConfirmationRequiredError
-    from kacore.retrieval_modes import FULLTEXT_CONFIRM_THRESHOLD_CHARS
+    from engine.api import FullTextConfirmationRequiredError
+    from engine.retrieval_modes import FULLTEXT_CONFIRM_THRESHOLD_CHARS
 
     llm = _RecordingFullTextLLM()
     body = "x" * (FULLTEXT_CONFIRM_THRESHOLD_CHARS + 1)
@@ -3085,7 +3085,7 @@ async def test_ask_fulltext_over_threshold_requires_confirmation(tmp_path: Path)
 
 async def test_ask_fulltext_confirmed_sends_whole_document_to_llm(tmp_path: Path) -> None:
     """确认后整篇送入：prompt 必须含文档**末尾**哨兵串，证明没有被截断。"""
-    from kacore.retrieval_modes import FULLTEXT_CONFIRM_THRESHOLD_CHARS
+    from engine.retrieval_modes import FULLTEXT_CONFIRM_THRESHOLD_CHARS
 
     llm = _RecordingFullTextLLM()
     body = "x" * (FULLTEXT_CONFIRM_THRESHOLD_CHARS + 5000)
@@ -3134,7 +3134,7 @@ async def test_ask_fulltext_source_text_is_clipped_not_whole_document(
 
 
 async def test_ask_fulltext_missing_document_and_missing_artifact(tmp_path: Path) -> None:
-    from kacore.api import FullTextDocumentUnavailableError
+    from engine.api import FullTextDocumentUnavailableError
 
     api = await _make_fulltext_api(tmp_path, "body")
 
@@ -3150,7 +3150,7 @@ async def test_ask_fulltext_missing_document_and_missing_artifact(tmp_path: Path
 
 async def test_ask_fulltext_llm_failure_does_not_return_mock_answer(tmp_path: Path) -> None:
     """LLM 报错/空返回一律转成明确错误，绝不返回离线占位文本或半篇答案。"""
-    from kacore.api import FullTextGenerationFailedError
+    from engine.api import FullTextGenerationFailedError
 
     class _BoomLLM:
         async def generate_result(self, prompt, system_prompt="", *, allow_mock=True):
@@ -3188,8 +3188,8 @@ async def test_document_markdown_page_zero_max_chars_reads_to_end(tmp_path: Path
 
 async def test_document_markdown_page_gate_and_confirmed_bypass(tmp_path: Path) -> None:
     """门禁按**本次返回量**判定：小分页零摩擦，整篇读需确认。"""
-    from kacore.api import FullTextConfirmationRequiredError
-    from kacore.retrieval_modes import FULLTEXT_CONFIRM_THRESHOLD_CHARS
+    from engine.api import FullTextConfirmationRequiredError
+    from engine.retrieval_modes import FULLTEXT_CONFIRM_THRESHOLD_CHARS
 
     api = await _make_fulltext_api(tmp_path, "w" * (FULLTEXT_CONFIRM_THRESHOLD_CHARS + 100))
 
@@ -3251,7 +3251,7 @@ async def test_reprocess_documents_with_stale_cleaning() -> None:
     """一次性重新清洗脚本：按 chunk_kind 标记跳过已是新版本的文档，跳过非 PDF
     文档（无需重新提取），重新提取成功后立刻重新索引，失败单独记录不影响其它文档。
     """
-    from kacore.managers.artifact_provenance import PROCESSING_VERSION
+    from engine.managers.artifact_provenance import PROCESSING_VERSION
 
     store = InMemorySourceDocumentStore()
     await store.add_document(_doc("d1_old", "c"))  # 旧版 chunk，无 chunk_kind
@@ -3335,7 +3335,7 @@ async def test_reprocess_documents_with_stale_cleaning_requires_ingest_manager()
 async def test_mark_stale_processing_documents_needs_reindex_is_one_shot() -> None:
     """升级后首次扫描：旧 processing_version 文档进 needs_reindex 队列并唤醒调度器；
     当前版本不动；第二次扫描为 0（一次性语义）。"""
-    from kacore.managers.artifact_provenance import PROCESSING_VERSION
+    from engine.managers.artifact_provenance import PROCESSING_VERSION
 
     store = InMemorySourceDocumentStore()
     legacy_no_version = _doc("legacy-no-version")
@@ -3372,8 +3372,8 @@ async def test_zotero_pull_marks_stale_documents_after_sync() -> None:
     """增量同步整篇跳过未变更文档，因此拉取结束必须补一次旧数据扫描并唤醒调度器。"""
     from datetime import datetime, timezone
 
-    from kacore.pipelines.zotero_sync_pipeline import ZoteroSyncResult
-    from kacore.zotero_sync_job import ZOTERO_SYNC_SUCCESS, ZoteroSyncJob
+    from engine.pipelines.zotero_sync_pipeline import ZoteroSyncResult
+    from engine.zotero_sync_job import ZOTERO_SYNC_SUCCESS, ZoteroSyncJob
 
     store = InMemorySourceDocumentStore()
     await store.add_document(_doc("legacy"))  # 无 processing_version = 旧分块逻辑处理过
@@ -3416,8 +3416,8 @@ async def test_zotero_strict_pull_with_new_documents_does_not_rebuild_milvus() -
     """strict 同步拉到新文献后不再清空并全量重灌 Milvus（新文献已在同步中逐篇索引）。"""
     from datetime import datetime, timezone
 
-    from kacore.pipelines.zotero_sync_pipeline import ZoteroSyncResult
-    from kacore.zotero_sync_job import ZOTERO_SYNC_SUCCESS, ZoteroSyncJob
+    from engine.pipelines.zotero_sync_pipeline import ZoteroSyncResult
+    from engine.zotero_sync_job import ZOTERO_SYNC_SUCCESS, ZoteroSyncJob
 
     api = KnowledgeRepositoryApi(source_store=InMemorySourceDocumentStore(), sync_targets={})
 
@@ -3452,7 +3452,7 @@ async def test_zotero_strict_pull_with_new_documents_does_not_rebuild_milvus() -
 
 async def test_zotero_remove_index_failure_marks_milvus_incompatible(tmp_path: Path) -> None:
     """strict 删除时 Milvus 删不掉：文档随后会从 SQLite 删除，只能靠全量重建清掉残留向量。"""
-    from kacore.index_compatibility import IndexCompatibilityStore
+    from engine.index_compatibility import IndexCompatibilityStore
 
     store = InMemorySourceDocumentStore()
     await store.add_document(_doc("gone"))
@@ -3505,8 +3505,8 @@ def _zotero_stage_after_overlay(api: KnowledgeRepositoryApi) -> dict:
 
 def test_capabilities_marks_zotero_server_mode_without_key_not_ready() -> None:
     """在线模式没填 key：同步按钮应变灰（stage 非 ready），填了 key 恢复；本地模式不看 key。"""
-    from kacore.config import Config
-    from kacore.settings.memory import MemorySecretStore
+    from engine.settings.config import Config
+    from engine.settings.memory import MemorySecretStore
 
     secrets = MemorySecretStore()
     api = KnowledgeRepositoryApi(
@@ -3532,7 +3532,7 @@ def test_capabilities_marks_zotero_server_mode_without_key_not_ready() -> None:
 
 def test_milvus_build_progress_does_not_drop_when_indexing_starts() -> None:
     """清洗段做完不应显示 100%、进入索引段后再掉回一半（回归）。"""
-    from kacore.milvus_build import MILVUS_BUILD_STAGE_INDEXING, MilvusBuildJob
+    from engine.milvus_build import MILVUS_BUILD_STAGE_INDEXING, MilvusBuildJob
 
     job = MilvusBuildJob(total_docs=4, total_clean_docs=4, processed_clean_docs=4)
     cleaned = job.to_dict()["progress_percent"]
@@ -3545,7 +3545,7 @@ def test_milvus_build_progress_does_not_drop_when_indexing_starts() -> None:
 
 
 def test_ingest_job_reports_step_x_of_y() -> None:
-    from kacore.ingest_job import INGEST_STAGE_INDEXING, IngestJob
+    from engine.ingest_job import INGEST_STAGE_INDEXING, IngestJob
 
     job = IngestJob(title="a.pdf")
     assert (job.to_dict()["step"], job.to_dict()["step_total"]) == (1, 2)

@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
-import kacore.runtime_events as runtime_events
-from kacore.runtime_events import RuntimeEventRecorder
+import engine.common.runtime_events as runtime_events
+from engine.common.runtime_events import RuntimeEventRecorder
 
 
 class Sink:

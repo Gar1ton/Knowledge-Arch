@@ -4,7 +4,7 @@
 """
 from __future__ import annotations
 
-from kacore.managers.token_budget import (
+from engine.common.token_budget import (
     ConservativeCharTokenizer,
     TokenBudgetConfig,
     default_tokenizer,

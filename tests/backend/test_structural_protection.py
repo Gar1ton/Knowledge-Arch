@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-from kacore.managers.structural_protection import (
+from engine.managers.structural_protection import (
     protected_line_mask,
     repair_wrapped_text_preserving_blocks,
 )

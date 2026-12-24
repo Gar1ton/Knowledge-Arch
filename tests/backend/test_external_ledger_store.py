@@ -4,10 +4,10 @@ from __future__ import annotations
 import aiosqlite
 import pytest
 
-from kacore.domain.tool_calls import Block, Capture, Citation, ToolCall
-from kacore.migration_runner import run_migrations
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.repository.source_store.sqlite import SQLiteSourceDocumentStore
+from engine.domain.tool_calls import Block, Capture, Citation, ToolCall
+from engine.storage.memory import InMemorySourceDocumentStore
+from engine.storage.migration_runner import run_migrations
+from engine.storage.sqlite import SQLiteSourceDocumentStore
 
 
 @pytest.fixture(params=["memory", "sqlite"])

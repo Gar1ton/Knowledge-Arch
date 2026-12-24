@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator
 import aiosqlite
 import pytest
 
-from kacore.domain.models import (
+from engine.domain.models import (
     Collection,
     DocumentOrigin,
     PageChunk,
@@ -22,10 +22,10 @@ from kacore.domain.models import (
     ZoteroLibrary,
     ZoteroTag,
 )
-from kacore.migration_runner import run_migrations
-from kacore.repository.source_store.base import SourceDocumentStore
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.repository.source_store.sqlite import SQLiteSourceDocumentStore
+from engine.storage.base import SourceDocumentStore
+from engine.storage.memory import InMemorySourceDocumentStore
+from engine.storage.migration_runner import run_migrations
+from engine.storage.sqlite import SQLiteSourceDocumentStore
 
 
 @pytest.fixture(params=["sqlite", "memory"])

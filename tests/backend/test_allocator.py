@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from ka_server import allocator
+from server import allocator
 
 _REPO = Path(__file__).resolve().parents[2]
 
@@ -25,7 +25,7 @@ def test_user_setting_is_kept(monkeypatch) -> None:
 def test_importing_ka_server_sets_it_before_pyarrow_loads() -> None:
     env = {k: v for k, v in os.environ.items() if k != allocator.PURGE_DELAY_ENV}
     code = (
-        "import sys, os, ka_server\n"
+        "import sys, os, server\n"
         "print(os.environ.get('MIMALLOC_PURGE_DELAY'), 'pyarrow' in sys.modules)\n"
     )
     out = subprocess.run(

@@ -7,25 +7,25 @@ from typing import Any
 
 import pytest
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.api_vision import VisionUnavailableError
-from kacore.config import Config, SourceStoreConfig
-from kacore.domain.figures import CHUNK_KIND_FIGURE, FIGURE_DONE, FIGURE_FAILED, FIGURE_PENDING
-from kacore.domain.llm_generation import STATUS_OK, GenerationResult
-from kacore.managers.ingest_manager import IngestManager
-from kacore.pipelines.figure_caption_pipeline import PROMPT_VERSION, FigureCaptionPipeline
-from kacore.providers.base import (
+from engine.api import KnowledgeRepositoryApi
+from engine.api_vision import VisionUnavailableError
+from engine.domain.figures import CHUNK_KIND_FIGURE, FIGURE_DONE, FIGURE_FAILED, FIGURE_PENDING
+from engine.domain.llm_generation import STATUS_OK, GenerationResult
+from engine.llm.base import (
     ERROR_NO_IMAGE_INPUT,
     ERROR_TIMEOUT,
     ProviderClient,
     ProviderError,
     ProviderProfile,
 )
-from kacore.providers.registry import ProviderRegistry
-from kacore.providers.router import ModelRouter
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.settings.store import SettingsStore
-from kacore.vision_job import VISION_CANCELLED, VISION_ERROR, VISION_PARTIAL, VISION_SUCCESS
+from engine.llm.registry import ProviderRegistry
+from engine.llm.router import ModelRouter
+from engine.managers.ingest_manager import IngestManager
+from engine.pipelines.figure_caption_pipeline import PROMPT_VERSION, FigureCaptionPipeline
+from engine.settings.config import Config, SourceStoreConfig
+from engine.settings.store import SettingsStore
+from engine.storage.memory import InMemorySourceDocumentStore
+from engine.vision_job import VISION_CANCELLED, VISION_ERROR, VISION_PARTIAL, VISION_SUCCESS
 
 fitz = pytest.importorskip("pymupdf")
 

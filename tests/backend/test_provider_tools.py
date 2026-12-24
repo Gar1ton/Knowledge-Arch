@@ -6,16 +6,16 @@ from typing import Any
 
 import pytest
 
-from kacore.domain.tool_calls import (
+from engine.domain.tool_calls import (
     AssistantTurn,
     ResultTurn,
     ToolCallRequest,
     ToolSpec,
     UserTurn,
 )
-from kacore.providers.anthropic import AnthropicChat
-from kacore.providers.base import ERROR_NO_TOOLS, ProviderError
-from kacore.providers.openai_compat import OpenAICompatChat
+from engine.llm.anthropic import AnthropicChat
+from engine.llm.base import ERROR_NO_TOOLS, ProviderError
+from engine.llm.openai_compat import OpenAICompatChat
 
 SPEC = ToolSpec("search", "Search.",
                 {"type": "object", "properties": {"query": {"type": "string"}}})

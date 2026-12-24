@@ -10,12 +10,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from kacore.config import R2SyncConfig
-from kacore.domain.models import Collection, SyncStatus, SyncTargetKind
-from kacore.managers.quota_manager import QuotaManager
-from kacore.pipelines.sync_pipeline import SyncPipeline
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.repository.sync_targets.memory import InMemorySyncTarget
+from engine.domain.models import Collection, SyncStatus, SyncTargetKind
+from engine.managers.quota_manager import QuotaManager
+from engine.pipelines.sync_pipeline import SyncPipeline
+from engine.settings.config import R2SyncConfig
+from engine.storage.memory import InMemorySourceDocumentStore
+from engine.storage.sync_target_memory import InMemorySyncTarget
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ async def pipeline(
     # 准备默认的集合与源文档
     await store.upsert_collection(Collection(name="papers"))
 
-    from kacore.domain.models import SourceDocument
+    from engine.domain.models import SourceDocument
     await store.add_document(
         SourceDocument(
             doc_id="d1",
@@ -212,7 +212,7 @@ async def test_restore_from_backup(pipeline: SyncPipeline) -> None:
         access_key_id="x",
         secret_access_key="y",
     )
-    from kacore.repository.sync_targets.r2 import R2SyncTarget
+    from engine.repository.sync_targets.r2 import R2SyncTarget
     real_target = R2SyncTarget(r2_config)
 
     # 替换 pipeline 中的 target

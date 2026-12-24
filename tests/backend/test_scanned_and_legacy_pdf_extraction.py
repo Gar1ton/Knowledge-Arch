@@ -10,16 +10,16 @@ from pathlib import Path
 
 import fitz
 
-from kacore.managers.chunk_token_limits import limit_chunk_spans
-from kacore.managers.chunking import ChunkSpan
-from kacore.managers.figure_detection import detect_figures_in_file
-from kacore.managers.ingest_manager import extract_artifact
-from kacore.managers.markdown_extractor import (
+from engine.managers.chunk_token_limits import limit_chunk_spans
+from engine.managers.chunking import ChunkSpan
+from engine.managers.figure_detection import detect_figures_in_file
+from engine.managers.ingest_manager import extract_artifact
+from engine.managers.markdown_extractor import (
     _detect_repeated_marginal_headers,
     _remove_marginal_noise,
     extract_pdf_markdown,
 )
-from kacore.managers.pdf_dict_extractor import text_flags
+from engine.managers.pdf_dict_extractor import text_flags
 
 _BODY = [
     "Consciousness is what makes the mind body problem really intractable today.",

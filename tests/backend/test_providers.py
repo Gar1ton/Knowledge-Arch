@@ -10,16 +10,16 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from kacore.adapters.llm import LLMAdapter
-from kacore.domain.llm_generation import (
+from engine.domain.llm_generation import (
     STATUS_CONTENT_FILTER,
     STATUS_LENGTH,
     STATUS_OK,
     STATUS_REASONING_ONLY,
     GenerationResult,
 )
-from kacore.providers.anthropic import AnthropicChat, classify_anthropic_error
-from kacore.providers.base import (
+from engine.llm.adapter import LLMAdapter
+from engine.llm.anthropic import AnthropicChat, classify_anthropic_error
+from engine.llm.base import (
     ERROR_AUTH,
     ERROR_NO_KEY,
     ERROR_NOT_FOUND,
@@ -30,10 +30,10 @@ from kacore.providers.base import (
     ProviderError,
     ProviderProfile,
 )
-from kacore.providers.openai_compat import OpenAICompatChat
-from kacore.providers.registry import ProviderRegistry
-from kacore.providers.router import ModelRouter
-from kacore.settings.store import SettingsStore
+from engine.llm.openai_compat import OpenAICompatChat
+from engine.llm.registry import ProviderRegistry
+from engine.llm.router import ModelRouter
+from engine.settings.store import SettingsStore
 
 # ── OpenAI 兼容客户端（真实 HTTP，本地测试服务器）──────────────────
 

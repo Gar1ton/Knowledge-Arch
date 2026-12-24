@@ -7,14 +7,14 @@ from typing import Any
 import pytest
 from notion_tools import notion_client
 
-from kacore.adapters.notion_rest import NotionMCPError
-from kacore.config import NotionSyncConfig
-from kacore.domain.models import SourceDocument
-from kacore.pipelines.notion_sync_pipeline import NotionSyncPipeline
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.repository.sync_targets.notion import NotionSyncTarget
-from kacore.repository.sync_targets.notion_notes import NotionNotesScanner
-from kacore.repository.sync_targets.notion_schema import PROP_HAS_NOTES
+from engine.adapters.notion_rest import NotionMCPError
+from engine.domain.models import SourceDocument
+from engine.pipelines.notion_sync_pipeline import NotionSyncPipeline
+from engine.repository.sync_targets.notion import NotionSyncTarget
+from engine.repository.sync_targets.notion_notes import NotionNotesScanner
+from engine.repository.sync_targets.notion_schema import PROP_HAS_NOTES
+from engine.settings.config import NotionSyncConfig
+from engine.storage.memory import InMemorySourceDocumentStore
 
 
 def block(kind: str, text: str = "", **extra: Any) -> dict[str, Any]:

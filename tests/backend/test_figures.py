@@ -6,8 +6,7 @@ from pathlib import Path
 import aiosqlite
 import pytest
 
-from kacore.config import SourceStoreConfig
-from kacore.domain.figures import (
+from engine.domain.figures import (
     FIGURE_DONE,
     FIGURE_FAILED,
     FIGURE_PENDING,
@@ -17,11 +16,12 @@ from kacore.domain.figures import (
     figure_id_for,
     merge_figure_descriptions,
 )
-from kacore.managers.figure_detection import detect_figures_in_file, render_figure_png
-from kacore.managers.ingest_manager import META_SCANNED_PAGES, IngestManager
-from kacore.migration_runner import run_migrations
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.repository.source_store.sqlite import SQLiteSourceDocumentStore
+from engine.managers.figure_detection import detect_figures_in_file, render_figure_png
+from engine.managers.ingest_manager import META_SCANNED_PAGES, IngestManager
+from engine.settings.config import SourceStoreConfig
+from engine.storage.memory import InMemorySourceDocumentStore
+from engine.storage.migration_runner import run_migrations
+from engine.storage.sqlite import SQLiteSourceDocumentStore
 
 fitz = pytest.importorskip("pymupdf")
 
@@ -159,7 +159,7 @@ async def store(request):
 async def _add_doc(store, doc_id: str) -> None:
     from datetime import datetime, timezone
 
-    from kacore.domain.models import SourceDocument
+    from engine.domain.models import SourceDocument
 
     now = datetime.now(timezone.utc)
     await store.add_document(SourceDocument(
@@ -278,7 +278,7 @@ def test_photo_like_figures_are_sent_as_jpeg(tmp_path: Path) -> None:
     """照片类的图 PNG 很大：改用 JPEG（像素不变），线框图仍是 PNG。"""
     import random
 
-    from kacore.managers.figure_detection import render_figure_image
+    from engine.managers.figure_detection import render_figure_image
 
     doc = fitz.open()
     page = doc.new_page()

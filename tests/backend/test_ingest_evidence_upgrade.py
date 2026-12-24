@@ -4,26 +4,26 @@ from __future__ import annotations
 
 import pytest
 
-from kacore.adapters.llm import LLMAdapter
-from kacore.api import KnowledgeRepositoryApi
-from kacore.config import SourceStoreConfig
-from kacore.domain.footnotes import FootnoteBlock, FootnoteLinkStatus
-from kacore.domain.models import DocumentChunk, SourceDocument
-from kacore.managers.artifact_provenance import (
+from engine.api import KnowledgeRepositoryApi
+from engine.common.token_budget import default_tokenizer
+from engine.domain.footnotes import FootnoteBlock, FootnoteLinkStatus
+from engine.domain.models import DocumentChunk, SourceDocument
+from engine.llm.adapter import LLMAdapter
+from engine.llm.usage_ledger import current_usage, usage_request
+from engine.managers.artifact_provenance import (
     PROCESSING_VERSION,
     fulltext_with_notes,
     save_provenance,
 )
-from kacore.managers.chunking import build_structural_chunk_spans
-from kacore.managers.ingest_manager import IngestManager
-from kacore.managers.markdown_extractor import MarkdownArtifact, PageSpan
-from kacore.managers.token_budget import default_tokenizer
-from kacore.pipelines.evidence_selection import AspectCandidates, EvidenceCandidate, select_evidence
-from kacore.pipelines.evidence_session import EvidenceSession
-from kacore.pipelines.evidence_views import evidence_text
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.repository.vector_store.memory import InMemoryVectorStore
-from kacore.utils.usage_ledger import current_usage, usage_request
+from engine.managers.chunking import build_structural_chunk_spans
+from engine.managers.ingest_manager import IngestManager
+from engine.managers.markdown_extractor import MarkdownArtifact, PageSpan
+from engine.pipelines.evidence_selection import AspectCandidates, EvidenceCandidate, select_evidence
+from engine.pipelines.evidence_session import EvidenceSession
+from engine.pipelines.evidence_views import evidence_text
+from engine.repository.vector_store.memory import InMemoryVectorStore
+from engine.settings.config import SourceStoreConfig
+from engine.storage.memory import InMemorySourceDocumentStore
 
 
 def body(cid="a", ordinal=0, text="unfinished text"):
@@ -88,8 +88,8 @@ async def test_unknown_revision_does_not_join_replaced_document():
 
 
 async def test_read_actions_are_scoped_deduplicated_and_can_read_before():
-    from kacore.pipelines.evidence_actions import parse_actions
-    from kacore.pipelines.retrieval_orchestrator import RetrievalOutcome
+    from engine.pipelines.evidence_actions import parse_actions
+    from engine.pipelines.retrieval_orchestrator import RetrievalOutcome
 
     a, b = body(text="Previous sentence."), body("b", 1, "Current sentence.")
     store = InMemorySourceDocumentStore()
@@ -236,7 +236,7 @@ async def test_usage_records_internal_fallback_and_unknown_failure():
     from aiohttp import web
     from aiohttp.test_utils import TestServer
 
-    from kacore.providers.openai_compat import OpenAICompatChat
+    from engine.llm.openai_compat import OpenAICompatChat
 
     calls = 0
 

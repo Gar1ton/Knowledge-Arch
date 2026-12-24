@@ -1,6 +1,6 @@
 """单元测试：ProgressStore（core/ask_progress.py）。"""
 
-from kacore.ask_progress import TTL_SEC, ProgressStore
+from engine.ask_progress import TTL_SEC, ProgressStore
 
 
 def test_set_and_get():

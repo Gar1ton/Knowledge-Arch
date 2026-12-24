@@ -6,20 +6,20 @@ from pathlib import Path
 
 import pytest
 
-from kacore.config import SourceStoreConfig
-from kacore.domain.figures import (
+from engine.domain.figures import (
     CHUNK_KIND_FIGURE,
     FIGURE_DONE,
     DocumentFigure,
     figure_chunk_text,
 )
-from kacore.domain.models import SourceDocument
-from kacore.managers.artifact_provenance import PROCESSING_VERSION, save_provenance
-from kacore.managers.figure_detection import detect_figures_in_file
-from kacore.managers.figure_noise import is_mojibake, is_pseudo_table, strip_figure_noise
-from kacore.managers.ingest_manager import IngestManager
-from kacore.managers.markdown_extractor import MarkdownArtifact, PageSpan, extract_pdf_markdown
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.domain.models import SourceDocument
+from engine.managers.artifact_provenance import PROCESSING_VERSION, save_provenance
+from engine.managers.figure_detection import detect_figures_in_file
+from engine.managers.figure_noise import is_mojibake, is_pseudo_table, strip_figure_noise
+from engine.managers.ingest_manager import IngestManager
+from engine.managers.markdown_extractor import MarkdownArtifact, PageSpan, extract_pdf_markdown
+from engine.settings.config import SourceStoreConfig
+from engine.storage.memory import InMemorySourceDocumentStore
 
 fitz = pytest.importorskip("pymupdf")
 

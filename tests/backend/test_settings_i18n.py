@@ -7,10 +7,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from kacore.adapters.tools.registry import SETTINGS_HOME as TOOLS_HOME
-from kacore.settings.schema import SPECS
+from engine.adapters.tools.registry import SETTINGS_HOME as TOOLS_HOME
+from engine.settings.schema import SPECS
 
-I18N_DESKTOP = Path(__file__).resolve().parents[2] / "web" / "frontend" / "lib" / "i18nDesktop.ts"
+I18N_DESKTOP = Path(__file__).resolve().parents[2] / "frontend" / "lib" / "i18nDesktop.ts"
 
 
 def _table(source: str, name: str) -> set[str]:

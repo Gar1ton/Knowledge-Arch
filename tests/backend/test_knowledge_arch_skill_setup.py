@@ -15,10 +15,10 @@ from urllib.request import Request, urlopen
 import pytest
 from aiohttp import web
 
-from ka_server.agent_access import CONNECTION_FILE_NAME, AgentAccess
+from server.agent_access import CONNECTION_FILE_NAME, AgentAccess
+from server.app import build_app
 from tests.backend.test_knowledge_arch_skill_client import CLIENT, CLIENT_PATH
 from tests.backend.test_settings_api import _api
-from web.server import build_app
 
 SETUP = sys.modules["knowledge_arch_setup"]
 UI_TOKEN = "ui-token"

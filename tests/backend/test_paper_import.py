@@ -7,12 +7,11 @@ from pathlib import Path
 import aiosqlite
 import pytest
 
-from kacore.adapters.tools.base import Tool, ToolEnv, ToolError
-from kacore.adapters.tools.registry import ToolBox
-from kacore.api import KnowledgeRepositoryApi
-from kacore.config import PaperImportConfig, ToolsConfig
-from kacore.domain.models import Collection, DocumentOrigin, SourceDocument
-from kacore.domain.paper_import import (
+from engine.adapters.tools.base import Tool, ToolEnv, ToolError
+from engine.adapters.tools.registry import ToolBox
+from engine.api import KnowledgeRepositoryApi
+from engine.domain.models import Collection, DocumentOrigin, SourceDocument
+from engine.domain.paper_import import (
     IMPORT_DISMISSED,
     IMPORT_IMPORTED,
     IMPORT_PENDING_PDF,
@@ -22,11 +21,12 @@ from kacore.domain.paper_import import (
     paper_filename,
     pdf_candidates,
 )
-from kacore.domain.tool_calls import Block, Capture, Citation, ToolCall, ToolResult, ToolSpec
-from kacore.managers.paper_importer import PaperImporter
-from kacore.migration_runner import run_migrations
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.repository.source_store.sqlite import SQLiteSourceDocumentStore
+from engine.domain.tool_calls import Block, Capture, Citation, ToolCall, ToolResult, ToolSpec
+from engine.managers.paper_importer import PaperImporter
+from engine.settings.config import PaperImportConfig, ToolsConfig
+from engine.storage.memory import InMemorySourceDocumentStore
+from engine.storage.migration_runner import run_migrations
+from engine.storage.sqlite import SQLiteSourceDocumentStore
 
 PDF = b"%PDF-1.7\n%fake\n"
 FIELDS = {"title": "Beyond Static Personas: Situational Personality Steering",
@@ -300,7 +300,7 @@ async def test_upload_with_import_id_completes_the_pending_import(tmp_path: Path
     from aiohttp import FormData
     from aiohttp.test_utils import TestClient, TestServer
 
-    from web.server import build_app
+    from server.app import build_app
 
     seen: list[tuple[str, bytes]] = []
 
@@ -331,7 +331,7 @@ async def test_upload_with_import_id_completes_the_pending_import(tmp_path: Path
 
 
 def test_isbn_keys_unify_10_and_13_digit_forms_and_drop_bad_check_digits() -> None:
-    from kacore.domain.paper_import import identifier_keys, isbn_keys
+    from engine.domain.paper_import import identifier_keys, isbn_keys
 
     assert isbn_keys("978-0-8223-4776-7 0-8223-4776-8") == ["9780822347767"]
     assert isbn_keys("ISBN 0822347768") == ["9780822347767"]
@@ -343,7 +343,7 @@ def test_isbn_keys_unify_10_and_13_digit_forms_and_drop_bad_check_digits() -> No
 
 
 async def test_books_in_zotero_or_imported_earlier_count_as_already_in_the_library() -> None:
-    from kacore.domain.models import ZoteroItem
+    from engine.domain.models import ZoteroItem
 
     store = InMemorySourceDocumentStore()
 
@@ -367,7 +367,7 @@ async def test_books_in_zotero_or_imported_earlier_count_as_already_in_the_libra
     await store.save_import(ImportRecord("imp_2", "c_1", 2, {"identifier": "9780199253807"},
                                          "y.pdf", "L1", status=IMPORT_IMPORTED, doc_id="gone"))
 
-    from kacore.managers.library_identity import LibraryIdentity
+    from engine.managers.library_identity import LibraryIdentity
 
     identity = LibraryIdentity(store)
     assert await identity.match("0822347768") == "z_web"

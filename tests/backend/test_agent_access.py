@@ -9,11 +9,11 @@ from pathlib import Path
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from ka_server.agent_access import CONNECTION_FILE_NAME, AgentAccess, connection_file_for
-from kacore import agent_skill
+from engine.common import agent_skill
+from server.agent_access import CONNECTION_FILE_NAME, AgentAccess, connection_file_for
+from server.app import build_app
+from server.routes.agent import AGENT_ROUTES
 from tests.backend.test_settings_api import _api
-from web.agent_routes import AGENT_ROUTES
-from web.server import build_app
 
 UI_TOKEN = "ui-token"
 AGENT_TOKEN = "agent-token"

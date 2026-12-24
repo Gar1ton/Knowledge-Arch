@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from kacore.lightrag_core import BuildJob
+from engine.lightrag_core import BuildJob
 
 # ─── Concurrent build guard ────────────────────────────────────
 
@@ -39,7 +39,7 @@ class _FakeSourceStore:
 
 def _make_api():
     """Build a minimal KnowledgeRepositoryApi instance for testing build_graph()."""
-    from kacore.api import KnowledgeRepositoryApi
+    from engine.api import KnowledgeRepositoryApi
 
     source_store = _FakeSourceStore()
     api = object.__new__(KnowledgeRepositoryApi)
@@ -60,7 +60,7 @@ def _make_api():
     api._llm_adapter = AsyncMock()
     api._llm_adapter.generate = AsyncMock(return_value="pong")
 
-    from kacore.runtime_events import RuntimeEventRecorder
+    from engine.common.runtime_events import RuntimeEventRecorder
 
     api._runtime_events = RuntimeEventRecorder(None)
 
@@ -259,7 +259,7 @@ async def test_build_graph_with_codex_still_rejects_when_embedding_missing() -> 
 @pytest.mark.asyncio
 async def test_circuit_breaker_stops_after_consecutive_failures() -> None:
     """连续失败达阈值后提前终止，不把剩余文档全部跑坏才暴露问题。"""
-    from kacore.domain.models import SourceDocument
+    from engine.domain.models import SourceDocument
 
     api = _make_api()
 
@@ -401,8 +401,8 @@ async def test_cancel_build_job_removes_job_scoped_artifacts_only() -> None:
     这是本 Phase 最核心的正确性断言：取消一个任务绝不能牵连另一个任务/另一次构建轮次
     的记录，更不能触碰文档本身。
     """
-    from kacore.api import KnowledgeRepositoryApi
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.api import KnowledgeRepositoryApi
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     store = InMemorySourceDocumentStore()
     api = KnowledgeRepositoryApi(
@@ -484,7 +484,7 @@ def _job_snapshot(job_id: str, status: str, collection: str = "papers") -> dict:
 
 @pytest.mark.asyncio
 async def test_mark_interrupted_preserves_paused_jobs() -> None:
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     store = InMemorySourceDocumentStore()
     for status in ["queued", "running", "pause_requested", "paused", "success"]:
@@ -505,8 +505,8 @@ async def test_mark_interrupted_preserves_paused_jobs() -> None:
 
 @pytest.mark.asyncio
 async def test_pause_requested_is_persisted_while_llm_call_is_running() -> None:
-    from kacore.api import KnowledgeRepositoryApi
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.api import KnowledgeRepositoryApi
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     store = InMemorySourceDocumentStore()
     api = KnowledgeRepositoryApi(
@@ -534,8 +534,8 @@ async def test_pause_requested_is_persisted_while_llm_call_is_running() -> None:
 
 @pytest.mark.asyncio
 async def test_pause_gate_enters_paused_and_resume_accumulates_seconds() -> None:
-    from kacore.api import KnowledgeRepositoryApi
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.api import KnowledgeRepositoryApi
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     api = KnowledgeRepositoryApi(
         source_store=InMemorySourceDocumentStore(),
@@ -569,10 +569,10 @@ async def test_pause_gate_enters_paused_and_resume_accumulates_seconds() -> None
 
 @pytest.mark.asyncio
 async def test_restore_paused_job_resumes_same_job_id_and_only_pending_docs(tmp_path) -> None:
-    from kacore.api import KnowledgeRepositoryApi
-    from kacore.domain.models import DocumentChunk, SourceDocument
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.api import KnowledgeRepositoryApi
+    from engine.domain.models import DocumentChunk, SourceDocument
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     inserted: list[str] = []
 
@@ -673,10 +673,10 @@ async def test_llm_call_count_does_not_run_ahead_of_document_chunks(tmp_path) ->
 
     回归：曾按调用次数累加，跑到后面文档的分块上。
     """
-    from kacore.api import KnowledgeRepositoryApi
-    from kacore.domain.models import DocumentChunk, SourceDocument
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.api import KnowledgeRepositoryApi
+    from engine.domain.models import DocumentChunk, SourceDocument
+    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     seen: dict[str, int] = {}
     holder: dict[str, KnowledgeRepositoryApi] = {}

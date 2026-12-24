@@ -9,7 +9,7 @@ import asyncio
 
 import pytest
 
-from kacore.pipelines.evidence_cache import (
+from engine.pipelines.evidence_cache import (
     EmbeddingCacheKey,
     EvidenceSessionCache,
     RerankCacheKey,

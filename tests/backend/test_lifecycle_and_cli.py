@@ -11,8 +11,8 @@ import fitz  # type: ignore[import-untyped]
 import pytest
 from settings_helpers import legacy_settings
 
-from kacore.app_initializer import AppInitializer
-from kacore.migration_runner import MIGRATIONS_DIR, run_migrations
+from engine.app_initializer import AppInitializer
+from engine.storage.migration_runner import MIGRATIONS_DIR, run_migrations
 
 
 @pytest.fixture
@@ -73,7 +73,7 @@ async def test_app_initializer_lifecycle(
 
 
 def test_initializer_uses_project_migration_runner() -> None:
-    assert run_migrations.__module__ == "kacore.migration_runner"
+    assert run_migrations.__module__ == "engine.storage.migration_runner"
     assert MIGRATIONS_DIR.name == "migrations"
     assert (MIGRATIONS_DIR / "001_source_store.sql").is_file()
 
@@ -95,7 +95,7 @@ async def test_app_initializer_lifecycle_periodic_disabled(
 async def test_initializer_creates_default_collection_without_overwriting_it(
     temp_dir: Path
 ) -> None:
-    from kacore.domain.models import Collection
+    from engine.domain.models import Collection
 
     config = {"vector_db": {"backend": "lexical"}}
     first = AppInitializer(legacy_settings(config), temp_dir)
@@ -155,12 +155,12 @@ async def test_initializer_passes_probed_dimension_to_milvus_and_lightrag(
     }
     with (
         patch(
-            "kacore.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+            "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
             return_value=Provider(),
         ),
-        patch("kacore.repository.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
-        patch("kacore.lightrag_core.LightRAGCoreRegistry", Registry),
-        patch("kacore.app_initializer._module_available", return_value=True),
+        patch("engine.repository.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
+        patch("engine.lightrag_core.LightRAGCoreRegistry", Registry),
+        patch("engine.app_initializer._module_available", return_value=True),
     ):
         initializer = AppInitializer(legacy_settings(config), temp_dir)
         await initializer.initialize()
@@ -217,10 +217,10 @@ async def test_initializer_probe_failure_disables_embedding_indexes(
     }
     with (
         patch(
-            "kacore.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+            "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
             return_value=Provider(),
         ),
-        patch("kacore.app_initializer._module_available", return_value=True),
+        patch("engine.app_initializer._module_available", return_value=True),
     ):
         initializer = AppInitializer(legacy_settings(config), temp_dir)
         await initializer.initialize()
@@ -257,12 +257,12 @@ async def test_initializer_probe_timeout_keeps_startup_moving(
     }
     with (
         patch(
-            "kacore.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+            "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
             return_value=HangingProvider(),
         ),
-        patch("kacore.app_initializer._module_available", return_value=True),
+        patch("engine.app_initializer._module_available", return_value=True),
         # 生产下限 30s 是防用户把正常加载误判为卡死；测试只关心「超时后还能走完」。
-        patch("kacore.config._LOAD_TIMEOUT_MIN_SECONDS", 1),
+        patch("engine.settings.config._LOAD_TIMEOUT_MIN_SECONDS", 1),
     ):
         initializer = AppInitializer(legacy_settings(config), temp_dir)
         await initializer.initialize()
@@ -298,10 +298,10 @@ async def test_fresh_install_uploads_and_lexically_retrieves_when_embedding_prob
 
     with (
         patch(
-            "kacore.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+            "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
             return_value=Provider(),
         ),
-        patch("kacore.app_initializer._module_available", return_value=True),
+        patch("engine.app_initializer._module_available", return_value=True),
     ):
         initializer = AppInitializer(legacy_settings({}), temp_dir)
         await initializer.initialize()
@@ -338,7 +338,7 @@ async def test_fresh_install_uploads_and_lexically_retrieves_when_embedding_prob
 async def test_initializer_keeps_mismatched_milvus_available_for_manual_rebuild(
     temp_dir: Path, raw_config: dict[str, Any]
 ) -> None:
-    from kacore.repository.vector_store.milvus_lite import MilvusSchemaMismatchError
+    from engine.repository.vector_store.milvus_lite import MilvusSchemaMismatchError
 
     class Provider:
         async def embed_query(self, text: str) -> list[float]:
@@ -361,11 +361,11 @@ async def test_initializer_keeps_mismatched_milvus_available_for_manual_rebuild(
     }
     with (
         patch(
-            "kacore.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+            "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
             return_value=Provider(),
         ),
-        patch("kacore.repository.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
-        patch("kacore.app_initializer._module_available", return_value=True),
+        patch("engine.repository.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
+        patch("engine.app_initializer._module_available", return_value=True),
     ):
         initializer = AppInitializer(legacy_settings(config), temp_dir)
         await initializer.initialize()
@@ -406,11 +406,11 @@ async def test_initializer_records_milvus_init_error_for_generic_failure(
     }
     with (
         patch(
-            "kacore.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+            "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
             return_value=Provider(),
         ),
-        patch("kacore.repository.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
-        patch("kacore.app_initializer._module_available", return_value=True),
+        patch("engine.repository.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
+        patch("engine.app_initializer._module_available", return_value=True),
     ):
         initializer = AppInitializer(legacy_settings(config), temp_dir)
         await initializer.initialize()
@@ -427,7 +427,7 @@ async def test_initializer_records_milvus_init_error_for_generic_failure(
 async def test_initializer_marks_recreated_empty_milvus_incompatible_when_docs_exist(
     temp_dir: Path, raw_config: dict[str, Any]
 ) -> None:
-    from kacore.domain.models import Collection, SourceDocument
+    from engine.domain.models import Collection, SourceDocument
 
     seed_config = {
         **raw_config,
@@ -466,11 +466,11 @@ async def test_initializer_marks_recreated_empty_milvus_incompatible_when_docs_e
     }
     with (
         patch(
-            "kacore.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+            "engine.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
             return_value=Provider(),
         ),
-        patch("kacore.repository.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
-        patch("kacore.app_initializer._module_available", return_value=True),
+        patch("engine.repository.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
+        patch("engine.app_initializer._module_available", return_value=True),
     ):
         initializer = AppInitializer(legacy_settings(config), temp_dir)
         await initializer.initialize()
@@ -496,7 +496,7 @@ async def test_notion_auto_push_waits_for_local_processing_and_inflight_push(
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
 
-    from kacore.utils.processing_lock import ProcessingLock
+    from engine.common.processing_lock import ProcessingLock
 
     initializer = AppInitializer(legacy_settings({}), tmp_path)
     lock = ProcessingLock()

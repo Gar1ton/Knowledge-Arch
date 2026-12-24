@@ -1,13 +1,13 @@
 """能力注册表单测：环节状态机、依赖清单、安装白名单。
 
 只构造 Config 即可断言各环节状态——detect_pipeline 是纯函数，无 I/O。
-通过 monkeypatch `kacore.capabilities.module_available` 模拟可选依赖的安装与缺失。
+通过 monkeypatch `engine.capabilities.module_available` 模拟可选依赖的安装与缺失。
 """
 from __future__ import annotations
 
 import pytest
 
-from kacore.capabilities import (
+from engine.capabilities import (
     MILVUS_LITE_PIP_SPEC,
     MILVUS_PIP_SPEC,
     OPTIONAL_DEPENDENCIES,
@@ -20,7 +20,7 @@ from kacore.capabilities import (
     resolve_install_spec,
     resolve_install_specs,
 )
-from kacore.config import Config
+from engine.settings.config import Config
 
 
 def _cfg(raw: dict | None = None, dim: int | None = None) -> Config:
@@ -36,9 +36,9 @@ def _stage(pipeline: list[dict], stage_id: str) -> dict:
 
 def _patch_modules(monkeypatch: pytest.MonkeyPatch, available: set[str]) -> None:
     monkeypatch.setattr(
-        "kacore.runtime_probe.module_available", lambda name: name in available
+        "engine.common.runtime_probe.module_available", lambda name: name in available
     )
-    monkeypatch.setattr("kacore.config._module_available", lambda name: name in available)
+    monkeypatch.setattr("engine.settings.config._module_available", lambda name: name in available)
 
 
 # ── 安装白名单 ────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ def test_pipeline_has_ordered_stages_with_zotero_first(monkeypatch: pytest.Monke
 def test_external_stage_is_off_only_when_every_tool_is_disabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from kacore.adapters.tools.registry import builtin_specs
+    from engine.adapters.tools.registry import builtin_specs
 
     _patch_modules(monkeypatch, {"pymupdf"})
     assert _stage(detect_pipeline(_cfg(dim=384)), "external")["status"] == STATUS_READY

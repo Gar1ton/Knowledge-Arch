@@ -11,13 +11,13 @@ import asyncio
 
 import pytest
 
-from kacore.auto_reindex import AutoReindexScheduler
-from kacore.config import VectorDbConfig
-from kacore.milvus_build import (
+from engine.auto_reindex import AutoReindexScheduler
+from engine.milvus_build import (
     MILVUS_BUILD_ERROR,
     MILVUS_BUILD_PARTIAL,
     MILVUS_BUILD_SUCCESS,
 )
+from engine.settings.config import VectorDbConfig
 
 # 防抖窗口：短到用例秒级完成，长到足以在窗口内再打几次信号。
 DEBOUNCE = 0.05

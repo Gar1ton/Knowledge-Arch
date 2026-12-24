@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from kacore.repository.embedding.base import EmbeddingProvider
-from kacore.repository.embedding.cached import CachedEmbeddingProvider
-from kacore.repository.embedding.vector_codec import decode_vector, encode_vector
+from engine.repository.embedding.base import EmbeddingProvider
+from engine.repository.embedding.cached import CachedEmbeddingProvider
+from engine.repository.embedding.vector_codec import decode_vector, encode_vector
 
 
 def _float32_values(rng: random.Random, n: int) -> list[float]:
@@ -153,7 +153,7 @@ async def test_teardown_stops_the_cache_conversion(tmp_path: Path, monkeypatch) 
 
     from settings_helpers import legacy_settings
 
-    from kacore.app_initializer import AppInitializer
+    from engine.app_initializer import AppInitializer
 
     started = asyncio.Event()
     stopped: list[bool] = []
@@ -181,7 +181,7 @@ async def test_teardown_stops_the_cache_conversion(tmp_path: Path, monkeypatch) 
 async def test_conversion_failure_is_only_logged(tmp_path: Path, monkeypatch, caplog) -> None:
     from settings_helpers import legacy_settings
 
-    from kacore.app_initializer import AppInitializer
+    from engine.app_initializer import AppInitializer
 
     async def convert(self) -> int:
         raise sqlite3.OperationalError("disk full")

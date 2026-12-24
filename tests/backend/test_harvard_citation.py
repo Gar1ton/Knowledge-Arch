@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from kacore.domain.citation import (
+from engine.domain.citation import (
     ANON,
     NO_DATE,
     CitationRef,

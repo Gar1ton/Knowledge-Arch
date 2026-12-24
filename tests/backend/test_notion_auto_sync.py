@@ -6,10 +6,10 @@ import asyncio
 
 import pytest
 
-from kacore.config import NotionSyncConfig
-from kacore.domain.models import Collection, NotionEntityRecord
-from kacore.notion_auto_sync import NotionAutoSync
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.domain.models import Collection, NotionEntityRecord
+from engine.notion_auto_sync import NotionAutoSync
+from engine.settings.config import NotionSyncConfig
+from engine.storage.memory import InMemorySourceDocumentStore
 
 
 async def test_coalesces_changes_and_ledger_writes_do_not_trigger() -> None:

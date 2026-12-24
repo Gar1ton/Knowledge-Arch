@@ -1,7 +1,7 @@
 """关键词召回的派生检索文本（`kacore/utils/search_text.py`）：切分、停用词、MATCH 表达式。"""
 from __future__ import annotations
 
-from kacore.utils.search_text import (
+from engine.common.search_text import (
     fts_match_expression,
     query_terms,
     search_text,

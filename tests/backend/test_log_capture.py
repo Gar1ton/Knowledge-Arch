@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from threading import Thread
 
-from kacore.log_capture import MemoryLogHandler, _categorize
+from engine.common.log_capture import MemoryLogHandler, _categorize
 
 
 def _record(

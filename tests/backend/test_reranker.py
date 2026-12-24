@@ -10,15 +10,15 @@ import unittest.mock as mock
 
 import pytest
 
-from kacore.domain.models import DocumentChunk
-from kacore.repository.reranker import (
+from engine.domain.models import DocumentChunk
+from engine.repository.reranker import (
     PROVIDER_CROSS_ENCODER,
     PROVIDER_NOOP,
     NoopReranker,
     build_reranker,
 )
-from kacore.repository.reranker.base import ScoredChunk
-from kacore.utils.cutoff import adaptive_cutoff
+from engine.repository.reranker.base import ScoredChunk
+from engine.utils.cutoff import adaptive_cutoff
 
 
 def _chunk(cid: str, text: str = "x") -> DocumentChunk:
@@ -95,7 +95,7 @@ def test_build_noop_returns_noop():
 def test_build_cross_encoder_falls_back_when_dep_missing(monkeypatch):
     """显式 cross_encoder 但 sentence-transformers 缺失时回退 Noop。"""
     monkeypatch.setattr(
-        "kacore.repository.reranker._has_sentence_transformers", lambda: False
+        "engine.repository.reranker._has_sentence_transformers", lambda: False
     )
     assert isinstance(build_reranker(provider=PROVIDER_CROSS_ENCODER), NoopReranker)
 
@@ -103,9 +103,9 @@ def test_build_cross_encoder_falls_back_when_dep_missing(monkeypatch):
 def test_build_cross_encoder_lazy_when_dep_present(monkeypatch):
     """显式 cross_encoder + 有依赖 → 懒加载 CrossEncoderReranker（构造不加载模型）。"""
     monkeypatch.setattr(
-        "kacore.repository.reranker._has_sentence_transformers", lambda: True
+        "engine.repository.reranker._has_sentence_transformers", lambda: True
     )
-    from kacore.repository.reranker.bge_local import CrossEncoderReranker
+    from engine.repository.reranker.bge_local import CrossEncoderReranker
 
     reranker = build_reranker(provider=PROVIDER_CROSS_ENCODER)
     assert isinstance(reranker, CrossEncoderReranker)
@@ -116,7 +116,7 @@ def test_build_cross_encoder_lazy_when_dep_present(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_cross_encoder_failure_sets_failed_status(monkeypatch):
-    from kacore.repository.reranker.bge_local import CrossEncoderReranker
+    from engine.repository.reranker.bge_local import CrossEncoderReranker
 
     reranker = CrossEncoderReranker(model="missing-model")
     monkeypatch.setattr(
@@ -135,7 +135,7 @@ async def test_cross_encoder_failure_sets_failed_status(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_cross_encoder_idle_timeout_unloads_model() -> None:
-    from kacore.repository.reranker.bge_local import CrossEncoderReranker
+    from engine.repository.reranker.bge_local import CrossEncoderReranker
 
     reranker = CrossEncoderReranker(model="test-model", idle_timeout=0.05)
     fake_model = mock.MagicMock()
@@ -153,7 +153,7 @@ async def test_cross_encoder_idle_timeout_unloads_model() -> None:
 
 @pytest.mark.asyncio
 async def test_cross_encoder_idle_timeout_zero_keeps_model() -> None:
-    from kacore.repository.reranker.bge_local import CrossEncoderReranker
+    from engine.repository.reranker.bge_local import CrossEncoderReranker
 
     reranker = CrossEncoderReranker(model="test-model", idle_timeout=0)
     fake_model = mock.MagicMock()
@@ -168,7 +168,7 @@ async def test_cross_encoder_idle_timeout_zero_keeps_model() -> None:
 
 @pytest.mark.asyncio
 async def test_cross_encoder_reloads_after_idle_unload(monkeypatch) -> None:
-    from kacore.repository.reranker.bge_local import CrossEncoderReranker
+    from engine.repository.reranker.bge_local import CrossEncoderReranker
 
     reranker = CrossEncoderReranker(model="test-model", idle_timeout=0.05)
     first_model = mock.MagicMock()
@@ -193,7 +193,7 @@ async def test_cross_encoder_reloads_after_idle_unload(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_cross_encoder_inference_failure_unloads_model() -> None:
-    from kacore.repository.reranker.bge_local import CrossEncoderReranker
+    from engine.repository.reranker.bge_local import CrossEncoderReranker
 
     reranker = CrossEncoderReranker(model="test-model")
     fake_model = mock.MagicMock()

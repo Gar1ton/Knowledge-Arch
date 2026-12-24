@@ -13,8 +13,8 @@ from typing import Any
 import pytest
 from aiohttp import web
 
-import kacore.adapters.notion_rest as notion_rest
-from kacore.adapters.notion_rest import (
+import engine.adapters.notion_rest as notion_rest
+from engine.adapters.notion_rest import (
     NOTION_API_VERSION,
     NotionMCPError,
     NotionRestClient,

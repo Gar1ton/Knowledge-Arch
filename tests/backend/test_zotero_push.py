@@ -10,22 +10,22 @@ from typing import Any
 
 import pytest
 
-from kacore.adapters.zotero.web_api import ZoteroWebApiClient, ZoteroWebApiError
-from kacore.config import ZoteroSyncConfig
-from kacore.domain.models import (
+from engine.adapters.zotero.web_api import ZoteroWebApiClient, ZoteroWebApiError
+from engine.domain.models import (
     Collection,
     DocumentOrigin,
     SourceDocument,
     ZoteroAttachment,
 )
-from kacore.domain.paper_import import (
+from engine.domain.paper_import import (
     IMPORT_IMPORTED,
     PUSH_FAILED,
     PUSH_PUSHED,
     ImportRecord,
 )
-from kacore.managers.zotero_pusher import PushError, ZoteroPusher
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.managers.zotero_pusher import PushError, ZoteroPusher
+from engine.settings.config import ZoteroSyncConfig
+from engine.storage.memory import InMemorySourceDocumentStore
 
 PDF = b"%PDF-1.7\n%fake\n"
 TEMPLATE = {"itemType": "attachment", "linkMode": "linked_file", "title": "", "accessDate": "",
@@ -154,9 +154,9 @@ async def test_base_folder_setting_wins_and_must_contain_the_zotmoov_folder(
 
 
 async def test_import_into_a_zotero_collection_pushes_right_after(tmp_path: Path) -> None:
-    from kacore.config import PaperImportConfig
-    from kacore.domain.tool_calls import Block, Capture, Citation, ToolCall
-    from kacore.managers.paper_importer import PaperImporter
+    from engine.domain.tool_calls import Block, Capture, Citation, ToolCall
+    from engine.managers.paper_importer import PaperImporter
+    from engine.settings.config import PaperImportConfig
 
     client = _Client()
     store, pusher, library, _ = await _setup(tmp_path, client)

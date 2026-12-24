@@ -7,14 +7,13 @@ from typing import Any
 
 import pytest
 
-from kacore.config import Config
-from kacore.index_compatibility import embedding_fingerprint
-from kacore.providers.base import ProviderProfile, api_key_ref_for
-from kacore.secret_store import KEYRING_SERVICE, EncryptedSecretStore
-from kacore.settings.base import SettingsValidationError
-from kacore.settings.legacy_keys import apply_translation, translate
-from kacore.settings.memory import MemorySecretStore
-from kacore.settings.schema import (
+from engine.index_compatibility import embedding_fingerprint
+from engine.llm.base import ProviderProfile, api_key_ref_for
+from engine.settings.base import SettingsValidationError
+from engine.settings.config import Config
+from engine.settings.legacy_keys import apply_translation, translate
+from engine.settings.memory import MemorySecretStore
+from engine.settings.schema import (
     FLOW_HOMES,
     PREFS_HOMES,
     SPECS,
@@ -22,7 +21,8 @@ from kacore.settings.schema import (
     spec_for,
     specs_for_home,
 )
-from kacore.settings.store import SettingsStore, mask_secret, normalize_value
+from engine.settings.secret_store import KEYRING_SERVICE, EncryptedSecretStore
+from engine.settings.store import SettingsStore, mask_secret, normalize_value
 
 # ── 登记表 ───────────────────────────────────────────────────────
 
@@ -407,7 +407,7 @@ def test_portable_document_excludes_secrets_local_paths_and_r2() -> None:
 
 
 def test_legacy_snapshot_portable_config_is_translated_on_restore(tmp_path: Path) -> None:
-    from kacore.managers.r2_restore import _stage_merged_settings
+    from engine.managers.r2_restore import _stage_merged_settings
 
     data_dir = tmp_path / "data"
     config_dir = tmp_path / "payload" / "config"

@@ -11,10 +11,10 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from kacore.domain.llm_generation import STATUS_OK
-from kacore.providers.anthropic import AnthropicChat
-from kacore.providers.openai_compat import OpenAICompatChat
-from kacore.providers.thinking import (
+from engine.domain.llm_generation import STATUS_OK
+from engine.llm.anthropic import AnthropicChat
+from engine.llm.openai_compat import OpenAICompatChat
+from engine.llm.thinking import (
     anthropic_thinking_off,
     model_thinking,
     openai_compat_thinking_off,
