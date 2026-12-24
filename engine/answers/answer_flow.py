@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from engine.common.text_chunks import clip_at_sentence
 from engine.domain.llm_generation import STATUS_CONTENT_FILTER, STATUS_LENGTH, STATUS_REASONING_ONLY
 from engine.domain.prompt_language import prompt_lang, uses_chinese
-from engine.search.retrieval_orchestrator import RetrievalScope
+from engine.search.retrieval_orchestrator import RetrievalScope, build_scope
 
 if TYPE_CHECKING:
     from engine.answers.retrieval_modes import ModeSpec
@@ -74,15 +74,6 @@ class Draft:
     citable: bool
     generation_status: str = ""
     llm_started: float = 0.0  # 开始生成的时刻（monotonic），只用于收尾日志拆分检索 / 生成耗时
-
-
-def build_scope(scope_type: str, scope_key: str, scope_library_id: str) -> RetrievalScope | None:
-    """构造检索作用域；scope_type 为空返回 None（无 doc 级硬过滤）。"""
-    if not scope_type:
-        return None
-    return RetrievalScope(
-        scope_type=scope_type, scope_key=scope_key, library_id=scope_library_id
-    )
 
 
 def _uses_chinese(text: str) -> bool:

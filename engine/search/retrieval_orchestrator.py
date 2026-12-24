@@ -65,6 +65,15 @@ class RetrievalScope:
         return self.scope_type in _GRAPH_BLOCKED_SCOPES
 
 
+def build_scope(scope_type: str, scope_key: str, scope_library_id: str) -> RetrievalScope | None:
+    """构造检索作用域；scope_type 为空返回 None（无 doc 级硬过滤）。"""
+    if not scope_type:
+        return None
+    return RetrievalScope(
+        scope_type=scope_type, scope_key=scope_key, library_id=scope_library_id
+    )
+
+
 @dataclass(frozen=True)
 class ChunkSignal:
     """单个候选 chunk 的旁路检索信号（供上层 reranker / pinned 决策使用）。

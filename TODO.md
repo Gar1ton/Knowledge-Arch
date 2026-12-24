@@ -1174,7 +1174,7 @@
   - [x] 批次 1：顶层包规范化（`engine` / `server` / `frontend`）+ 底层 5 包归位 + `server/routes/` 拆分（204 路由一致，后端 1876 passed，前端 lint/tsc/build 全绿）。
   - [x] 批次 2：KA 独有垂直模块归位（`notion` / `backup` / `graph` / `zotero` / `figures` / `legacy_import` / `capabilities`；456 项垂直与 API 测试全绿）。
   - [x] 批次 3：核心引擎归位（`documents` / `search` / `papers` / `answers`）+ 删除空旧目录 + 拆分 `llm/api_providers.py`（实现 `engine/` 全包 0 运行期环、0 `TYPE_CHECKING` 环；分段全量 pytest 通过）。
-  - [ ] 批次 4：独立服务类（3A）+ `app_initializer` 阶段拆分。
+  - [x] 批次 4：独立服务类（3A：抽离 `DocumentService` / `IndexService` / `GraphService` / `ZoteroService` / `NotionService` / `BackupService` / `ChatService` + `domain/errors.py`，`api.py` 5303→1365 行）+ `app_initializer.initialize()` 644→55 行按阶段拆分（0 环 DAG，分段全量 1876 passed）。
   - [ ] 批次 5：拆分 SQLite 仓储并独立 Notion / Graph 仓储（3C-2）。
   - [ ] 批次 6：移除 `SettingsStore → bridge → Config` 双层字典桥（3B）。
   - [ ] 批次 7：前端定向拆分（`ChatPanel.tsx`、`styles/tokens.css`）。

@@ -42,27 +42,21 @@ def _make_api():
     from engine.api import KnowledgeRepositoryApi
 
     source_store = _FakeSourceStore()
-    api = object.__new__(KnowledgeRepositoryApi)
-    api._graph_build_jobs = {}
-    api._build_pause_events = {}
-    api._build_tasks = {}
-    api._milvus_build_task = None
-    api._lightrag_registry = MagicMock()
-    api._lightrag_registry.enabled = True
-    api._lightrag_registry.probe_llm_ready = AsyncMock(return_value=None)
-    api._source_store = source_store
-    api._index_compatibility = None
-    api._embedding_fingerprint = None
+    registry = MagicMock()
+    registry.enabled = True
+    registry.probe_llm_ready = AsyncMock(return_value=None)
     # Phase 4（v1.0.11）：build_graph()/build_graph_with_codex() 启动前会做就绪度探针，
     # 默认给一套「一切正常」的假实现；需要测试探针失败的用例可自行覆盖这两个属性。
-    api._embedding_provider = AsyncMock()
-    api._embedding_provider.embed_query = AsyncMock(return_value=[0.1])
-    api._llm_adapter = AsyncMock()
-    api._llm_adapter.generate = AsyncMock(return_value="pong")
-
-    from engine.common.runtime_events import RuntimeEventRecorder
-
-    api._runtime_events = RuntimeEventRecorder(None)
+    embedding_provider = AsyncMock()
+    embedding_provider.embed_query = AsyncMock(return_value=[0.1])
+    llm_adapter = AsyncMock()
+    llm_adapter.generate = AsyncMock(return_value="pong")
+    api = KnowledgeRepositoryApi(
+        source_store=source_store,
+        lightrag_registry=registry,
+        embedding_provider=embedding_provider,
+        llm_adapter=llm_adapter,
+    )
 
     async def _resolve_collection(col):
         return col or "papers"
@@ -70,8 +64,8 @@ def _make_api():
     async def _lightrag_docs_for_build(col):
         return []
 
-    api._resolve_collection = _resolve_collection
-    api._lightrag_docs_for_build = _lightrag_docs_for_build
+    api.graph._resolve_collection = _resolve_collection
+    api.graph._lightrag_docs_for_build = _lightrag_docs_for_build
     return api
 
 
@@ -137,7 +131,7 @@ async def test_cancelled_build_job_sets_status_interrupted() -> None:
             job.status = "interrupted"
             raise
 
-    with patch.object(api, "_run_lightrag_build_job", side_effect=_fake_build):
+    with patch.object(api.graph, "_run_lightrag_build_job", side_effect=_fake_build):
         result = await api.build_graph(collection="papers", confirmed=True)
 
     job_id = result["job_id"]
@@ -234,7 +228,7 @@ async def test_build_graph_with_codex_does_not_probe_llm() -> None:
     async def _lightrag_text_for_doc(doc):
         return ""
 
-    api._lightrag_text_for_doc = _lightrag_text_for_doc
+    api.graph._lightrag_text_for_doc = _lightrag_text_for_doc
 
     result = await api.build_graph_with_codex(collection="papers", confirmed=True)
 
@@ -296,8 +290,8 @@ async def test_circuit_breaker_stops_after_consecutive_failures() -> None:
             Registry.calls.append(doc_id)
             raise RuntimeError("provider unreachable")
 
-    api._lightrag_docs_for_build = _lightrag_docs_for_build
-    api._lightrag_text_for_doc = _lightrag_text_for_doc
+    api.graph._lightrag_docs_for_build = _lightrag_docs_for_build
+    api.graph._lightrag_text_for_doc = _lightrag_text_for_doc
     api._lightrag_registry = Registry()
     api._config = None
     api._index_compatibility = None
@@ -338,7 +332,7 @@ async def test_cancel_build_job_signals_task_and_marks_cancelled() -> None:
             job.status = "interrupted"
             raise
 
-    with patch.object(api, "_run_lightrag_build_job", side_effect=_fake_build):
+    with patch.object(api.graph, "_run_lightrag_build_job", side_effect=_fake_build):
         result = await api.build_graph(collection="papers", confirmed=True)
     job_id = result["job_id"]
     await asyncio.sleep(0)

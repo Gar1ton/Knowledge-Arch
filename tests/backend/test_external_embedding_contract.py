@@ -279,7 +279,7 @@ async def test_cache_validates_custom_provider_before_any_write(tmp_path, bad):
 
 async def test_connection_probe_uses_production_validation(http):
     queue, calls = http
-    api = object.__new__(KnowledgeRepositoryApi)
+    api = KnowledgeRepositoryApi(source_store=None)  # type: ignore[arg-type]
     queue.extend([response([[1, 2]]), response([[float("nan")]])])
     assert await api.test_embedding_connection("https://example.org/v1/embeddings", "alias") == {
         "status": "ok", "dimension": 2, "model": "alias",
