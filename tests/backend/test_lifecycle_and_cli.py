@@ -9,10 +9,17 @@ from unittest.mock import patch
 
 import fitz  # type: ignore[import-untyped]
 import pytest
-from settings_helpers import legacy_settings
 
 from engine.app_initializer import AppInitializer
+from engine.settings.store import SettingsStore
 from engine.storage.migration_runner import MIGRATIONS_DIR, run_migrations
+
+
+def _settings(values: dict[str, Any] | None = None) -> SettingsStore:
+    store = SettingsStore.in_memory({"flow.embedding.source": "local"})
+    if values:
+        store.set_many(values)
+    return store
 
 
 @pytest.fixture
@@ -21,37 +28,29 @@ def temp_dir(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def raw_config() -> dict[str, Any]:
+def base_values() -> dict[str, Any]:
     return {
-        "source_store": {
-            "db_filename": "test_kr.db",
-            "default_collection": "default",
-        },
-        "r2_sync": {
-            "enabled": True,
-            "account_id": "test-acc",
-            "access_key_id": "test-key",
-            "secret_access_key": "test-sec",
-            "bucket": "test-bucket",
-            "backup_interval_sec": 60,
-        },
-        "notion_sync": {
-            "enabled": True,
-            "parent_page_id": "parent-page",
-            "database_title": "KR Test",
-            "rate_limit_rps": 100,
-        },
+        "flow.import.default_collection": "default",
+        "flow.r2.enabled": True,
+        "flow.r2.account_id": "test-acc",
+        "flow.r2.access_key_id": "test-key",
+        "flow.r2.secret_access_key": "test-sec",
+        "flow.r2.bucket": "test-bucket",
+        "flow.r2.backup_interval_sec": 60,
+        "flow.notion.enabled": True,
+        "flow.notion.parent_page_id": "parent-page",
+        "flow.notion.database_title": "KR Test",
         # Lexical-only retrieval avoids loading a local embedding model in lifecycle
         # tests that do not exercise Milvus.
-        "vector_db": {"backend": "lexical"},
+        "flow.vector_store.backend": "lexical",
     }
 
 
 async def test_app_initializer_lifecycle(
-    temp_dir: Path, raw_config: dict[str, Any]
+    temp_dir: Path, base_values: dict[str, Any]
 ) -> None:
     # 1) 实例化 AppInitializer
-    initializer = AppInitializer(legacy_settings(raw_config), temp_dir)
+    initializer = AppInitializer(_settings(base_values), temp_dir)
     assert initializer.source_store is None
     assert initializer._backup_task is None
 
@@ -79,14 +78,12 @@ def test_initializer_uses_project_migration_runner() -> None:
 
 
 async def test_app_initializer_lifecycle_periodic_disabled(
-    temp_dir: Path, raw_config: dict[str, Any]
+    temp_dir: Path, base_values: dict[str, Any]
 ) -> None:
     # 禁用 R2 或周期备份
-    config_disabled = dict(raw_config)
-    config_disabled["r2_sync"] = dict(raw_config["r2_sync"])
-    config_disabled["r2_sync"]["enabled"] = False
+    values_disabled = {**base_values, "flow.r2.enabled": False}
 
-    initializer = AppInitializer(legacy_settings(config_disabled), temp_dir)
+    initializer = AppInitializer(_settings(values_disabled), temp_dir)
     await initializer.initialize()
     assert initializer._backup_task is None
     await initializer.teardown()
@@ -97,8 +94,8 @@ async def test_initializer_creates_default_collection_without_overwriting_it(
 ) -> None:
     from engine.domain.models import Collection
 
-    config = {"vector_db": {"backend": "lexical"}}
-    first = AppInitializer(legacy_settings(config), temp_dir)
+    values = {"flow.vector_store.backend": "lexical"}
+    first = AppInitializer(_settings(values), temp_dir)
     await first.initialize()
     assert first.source_store is not None
     await first.source_store.upsert_collection(
@@ -106,7 +103,7 @@ async def test_initializer_creates_default_collection_without_overwriting_it(
     )
     await first.teardown()
 
-    second = AppInitializer(legacy_settings(config), temp_dir)
+    second = AppInitializer(_settings(values), temp_dir)
     await second.initialize()
     assert second.source_store is not None
     collections = await second.source_store.list_collections()
@@ -117,7 +114,7 @@ async def test_initializer_creates_default_collection_without_overwriting_it(
 
 
 async def test_initializer_passes_probed_dimension_to_milvus_and_lightrag(
-    temp_dir: Path, raw_config: dict[str, Any]
+    temp_dir: Path, base_values: dict[str, Any]
 ) -> None:
     captured: dict[str, int] = {}
 
@@ -148,10 +145,10 @@ async def test_initializer_passes_probed_dimension_to_milvus_and_lightrag(
         async def close(self) -> None:
             pass
 
-    config = {
-        **raw_config,
-        "vector_db": {"backend": "milvus"},
-        "graph": {"enabled": True},
+    values = {
+        **base_values,
+        "flow.vector_store.backend": "milvus",
+        "flow.graph.enabled": True,
     }
     with (
         patch(
@@ -162,7 +159,7 @@ async def test_initializer_passes_probed_dimension_to_milvus_and_lightrag(
         patch("engine.graph.lightrag_core.LightRAGCoreRegistry", Registry),
         patch("engine.app_initializer._module_available", return_value=True),
     ):
-        initializer = AppInitializer(legacy_settings(config), temp_dir)
+        initializer = AppInitializer(_settings(values), temp_dir)
         await initializer.initialize()
         assert initializer.embedding_dimension == 7
         assert initializer.config.runtime_embedding_dimension == 7
@@ -183,9 +180,7 @@ async def test_default_initializer_starts_without_optional_feature_packages(
     }
     with patch.dict(sys.modules, blocked_modules):
         # 显式本地 Embedding：新版默认线上，这里验证的是本地组件缺失时的指引。
-        initializer = AppInitializer(
-            legacy_settings({"embedding": {"provider": "local"}}), temp_dir
-        )
+        initializer = AppInitializer(_settings(), temp_dir)
         await initializer.initialize()
 
         assert initializer.api is not None
@@ -204,16 +199,16 @@ async def test_default_initializer_starts_without_optional_feature_packages(
 
 
 async def test_initializer_probe_failure_disables_embedding_indexes(
-    temp_dir: Path, raw_config: dict[str, Any]
+    temp_dir: Path, base_values: dict[str, Any]
 ) -> None:
     class Provider:
         async def embed_query(self, text: str) -> list[float]:
             raise RuntimeError("probe failed")
 
-    config = {
-        **raw_config,
-        "vector_db": {"backend": "milvus"},
-        "graph": {"enabled": True},
+    values = {
+        **base_values,
+        "flow.vector_store.backend": "milvus",
+        "flow.graph.enabled": True,
     }
     with (
         patch(
@@ -222,7 +217,7 @@ async def test_initializer_probe_failure_disables_embedding_indexes(
         ),
         patch("engine.app_initializer._module_available", return_value=True),
     ):
-        initializer = AppInitializer(legacy_settings(config), temp_dir)
+        initializer = AppInitializer(_settings(values), temp_dir)
         await initializer.initialize()
         assert initializer.embedding_provider is None
         assert initializer.vector_store is None
@@ -235,7 +230,7 @@ async def test_initializer_probe_failure_disables_embedding_indexes(
 
 
 async def test_initializer_probe_timeout_keeps_startup_moving(
-    temp_dir: Path, raw_config: dict[str, Any]
+    temp_dir: Path, base_values: dict[str, Any]
 ) -> None:
     """探针挂死（如 HuggingFace 下载卡住）不得拖住 initialize()。
 
@@ -250,10 +245,10 @@ async def test_initializer_probe_timeout_keeps_startup_moving(
             await asyncio.sleep(30)
             return [0.1]
 
-    config = {
-        **raw_config,
-        "vector_db": {"backend": "milvus"},
-        "embedding": {"provider": "local", "load_timeout_seconds": 1},
+    values = {
+        **base_values,
+        "flow.vector_store.backend": "milvus",
+        "prefs.local_models.load_timeout_sec": 1,
     }
     with (
         patch(
@@ -264,7 +259,7 @@ async def test_initializer_probe_timeout_keeps_startup_moving(
         # 生产下限 30s 是防用户把正常加载误判为卡死；测试只关心「超时后还能走完」。
         patch("engine.settings.config._LOAD_TIMEOUT_MIN_SECONDS", 1),
     ):
-        initializer = AppInitializer(legacy_settings(config), temp_dir)
+        initializer = AppInitializer(_settings(values), temp_dir)
         await initializer.initialize()
 
         # 走完了：embedding 降级、后续装配（含 Web 控制台阶段）未被阻断。
@@ -303,7 +298,7 @@ async def test_fresh_install_uploads_and_lexically_retrieves_when_embedding_prob
         ),
         patch("engine.app_initializer._module_available", return_value=True),
     ):
-        initializer = AppInitializer(legacy_settings({}), temp_dir)
+        initializer = AppInitializer(_settings(), temp_dir)
         await initializer.initialize()
 
         assert initializer.source_store is not None
@@ -336,7 +331,7 @@ async def test_fresh_install_uploads_and_lexically_retrieves_when_embedding_prob
 
 
 async def test_initializer_keeps_mismatched_milvus_available_for_manual_rebuild(
-    temp_dir: Path, raw_config: dict[str, Any]
+    temp_dir: Path, base_values: dict[str, Any]
 ) -> None:
     from engine.search.vector_store.milvus_lite import MilvusSchemaMismatchError
 
@@ -354,10 +349,10 @@ async def test_initializer_keeps_mismatched_milvus_available_for_manual_rebuild(
         async def close(self) -> None:
             pass
 
-    config = {
-        **raw_config,
-        "vector_db": {"backend": "milvus"},
-        "graph": {"enabled": False},
+    values = {
+        **base_values,
+        "flow.vector_store.backend": "milvus",
+        "flow.graph.enabled": False,
     }
     with (
         patch(
@@ -367,7 +362,7 @@ async def test_initializer_keeps_mismatched_milvus_available_for_manual_rebuild(
         patch("engine.search.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
         patch("engine.app_initializer._module_available", return_value=True),
     ):
-        initializer = AppInitializer(legacy_settings(config), temp_dir)
+        initializer = AppInitializer(_settings(values), temp_dir)
         await initializer.initialize()
 
         assert isinstance(initializer.vector_store, Milvus)
@@ -381,7 +376,7 @@ async def test_initializer_keeps_mismatched_milvus_available_for_manual_rebuild(
 
 
 async def test_initializer_records_milvus_init_error_for_generic_failure(
-    temp_dir: Path, raw_config: dict[str, Any]
+    temp_dir: Path, base_values: dict[str, Any]
 ) -> None:
     """通用装配异常（如 DataDirLockedError）必须被记录，喂给 capabilities 面板与清锁守卫。"""
 
@@ -399,10 +394,10 @@ async def test_initializer_records_milvus_init_error_for_generic_failure(
                 "'/data/vector_store.db': [Errno 13] Permission denied"
             )
 
-    config = {
-        **raw_config,
-        "vector_db": {"backend": "milvus"},
-        "graph": {"enabled": False},
+    values = {
+        **base_values,
+        "flow.vector_store.backend": "milvus",
+        "flow.graph.enabled": False,
     }
     with (
         patch(
@@ -412,7 +407,7 @@ async def test_initializer_records_milvus_init_error_for_generic_failure(
         patch("engine.search.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
         patch("engine.app_initializer._module_available", return_value=True),
     ):
-        initializer = AppInitializer(legacy_settings(config), temp_dir)
+        initializer = AppInitializer(_settings(values), temp_dir)
         await initializer.initialize()
 
         assert initializer.vector_store is None
@@ -425,16 +420,16 @@ async def test_initializer_records_milvus_init_error_for_generic_failure(
 
 
 async def test_initializer_marks_recreated_empty_milvus_incompatible_when_docs_exist(
-    temp_dir: Path, raw_config: dict[str, Any]
+    temp_dir: Path, base_values: dict[str, Any]
 ) -> None:
     from engine.domain.models import Collection, SourceDocument
 
-    seed_config = {
-        **raw_config,
-        "vector_db": {"backend": "lexical"},
-        "graph": {"enabled": False},
+    seed_values = {
+        **base_values,
+        "flow.vector_store.backend": "lexical",
+        "flow.graph.enabled": False,
     }
-    seed = AppInitializer(legacy_settings(seed_config), temp_dir)
+    seed = AppInitializer(_settings(seed_values), temp_dir)
     await seed.initialize()
     assert seed.source_store is not None
     await seed.source_store.upsert_collection(Collection(name="papers"))
@@ -459,10 +454,10 @@ async def test_initializer_marks_recreated_empty_milvus_incompatible_when_docs_e
         async def close(self) -> None:
             pass
 
-    config = {
-        **raw_config,
-        "vector_db": {"backend": "milvus"},
-        "graph": {"enabled": False},
+    values = {
+        **base_values,
+        "flow.vector_store.backend": "milvus",
+        "flow.graph.enabled": False,
     }
     with (
         patch(
@@ -472,7 +467,7 @@ async def test_initializer_marks_recreated_empty_milvus_incompatible_when_docs_e
         patch("engine.search.vector_store.milvus_lite.MilvusLiteVectorStore", Milvus),
         patch("engine.app_initializer._module_available", return_value=True),
     ):
-        initializer = AppInitializer(legacy_settings(config), temp_dir)
+        initializer = AppInitializer(_settings(values), temp_dir)
         await initializer.initialize()
 
         assert initializer.embedding_fingerprint is not None
@@ -498,7 +493,7 @@ async def test_notion_auto_push_waits_for_local_processing_and_inflight_push(
 
     from engine.common.processing_lock import ProcessingLock
 
-    initializer = AppInitializer(legacy_settings({}), tmp_path)
+    initializer = AppInitializer(SettingsStore.in_memory(), tmp_path)
     lock = ProcessingLock()
     push = AsyncMock()
     initializer.api = SimpleNamespace(
@@ -524,7 +519,9 @@ async def test_notion_teardown_cancels_scheduler_and_pending_push_before_store_c
 ) -> None:
     import asyncio
 
-    initializer = AppInitializer(legacy_settings({"vector_db": {"backend": "lexical"}}), tmp_path)
+    initializer = AppInitializer(
+        SettingsStore.in_memory({"flow.vector_store.backend": "lexical"}), tmp_path
+    )
     await initializer.initialize()
     scheduler = initializer._notion_sync_task
     assert scheduler is not None

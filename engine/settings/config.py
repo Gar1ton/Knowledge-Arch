@@ -44,8 +44,6 @@ DEFAULT_RERANK_MODEL = "Alibaba-NLP/gte-reranker-modernbert-base"
 # 向量后端与 embedding 来源（杜绝魔法字面量散落）。
 VECTOR_BACKEND_MILVUS = "milvus"
 VECTOR_BACKEND_LEXICAL = "lexical"
-# 旧版「知识库回退」后端的写法，读取时归一为 lexical（完整的旧键翻译见 legacy_import）。
-LEGACY_LEXICAL_BACKENDS = frozenset({"astr"})
 # Milvus 向量索引类型：HNSW 近似检索（默认）| FLAT 暴力检索
 # （Lite 每次检索复制整段向量，大库内存陡增）。
 VECTOR_INDEX_HNSW = "HNSW"
@@ -826,8 +824,6 @@ class Config:
         raw_rebuild = s.get("auto_rebuild_enabled", VectorDbConfig.auto_rebuild_enabled)
         auto_rebuild = bool(raw_rebuild) if not isinstance(raw_rebuild, bool) else raw_rebuild
         backend = str(s.get("backend", VectorDbConfig.backend)).strip().lower()
-        if backend in LEGACY_LEXICAL_BACKENDS:
-            backend = VECTOR_BACKEND_LEXICAL
         if backend not in {VECTOR_BACKEND_MILVUS, VECTOR_BACKEND_LEXICAL}:
             backend = VectorDbConfig.backend
         index_type = str(s.get("index_type", VectorDbConfig.index_type)).strip().upper()

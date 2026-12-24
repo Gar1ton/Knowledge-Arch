@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### 移除与清理 (Removed & Cleaned)
+
+- **移除 `legacy_import` 与 pre-2.0.0 兼容、全仓死代码清理并建立防退化架构守卫（P58，净删 3,400+ 行）。**
+  - *移除旧版插件迁移与 pre-2.0.0 兼容*：删除 `engine/legacy_import/` 整包、`engine/settings/legacy_keys.py`、`tests/backend/test_legacy_import.py` 与 `tests/mocks/settings_helpers.py`；清理 `engine/api.py`、`engine/app_initializer.py`、`server/routes/desktop.py`（移除 4 条 `/api/legacy-import*` 路由）、`server/__main__.py`（移除 `migrate_legacy_runtime_config()`）、`engine/backup/r2_restore.py`（移除 `portable_config.json` 旧分支）、`engine/backup/data_inventory.py` 与 `engine/settings/config.py`（移除 `LEGACY_LEXICAL_BACKENDS`）；保留 `desktop/src-tauri/src/wipe.rs` 与 `windows/hooks.nsh` 的 `.legacy_import` 清理条目以兼容已安装用户删库/卸载；收紧 `tests/backend/test_no_legacy_host_references.py` 代码白名单为空（仅留中英文 README 来源说明）；同步更新 `README.md`、`README_ZH.md`、`engine/README.md`。
+  - *欢迎页与引导简化*：`frontend/components/desktop/WelcomeScreen.tsx` 精简为「选择语言 → AI 助手配置」两步（移除仅剩单按钮的 `choose` 页及导入流程状态），与 `FirstRunTour.tsx` 统一改用 `GET /api/library/summary` 判断空库；清理 `frontend/lib/settingsApi.ts`、`i18nDesktop.ts`（31 个 `welcome_*` 键）与 `LandingShell.module.css`（5 个旧导入类）。
+  - *全仓死代码清理*：移除 `engine/api.py` 中 50 个零生产调用私有 `_...` 透传方法（37 零引用 + 13 仅测试引用，同步将测试切到 `api.<svc>._xxx()`）及 2 个零引用 `@property` 垫片（`api.py` 1,369 → 1,195 行）；移除 `engine/graph/service.py:_is_milvus_build_running`、4 个零引用后端常量（`chunking.py:_SECTION_LABEL_RE`、`pipeline.py:STATUS_INFO`、`anthropic.py:DEFAULT_MODEL`/`PRESET_MODELS`）与 `engine/common/text_chunks.py` 旧聊天机器人分页函数（仅保留 `clip_at_sentence`）；清理 `frontend/lib/i18n.ts` 380 个孤立文案键（2,023 → 1,211 行）、`i18nDesktop.ts` `tools_secret_set`、14 个全局死 CSS 类（`frontend/styles/*.css`）、`libraryIoApi.ts:SourceImportState` 及 16 处仅文件内使用的多余 `export`。
+  - *防退化架构守卫与治理*：扩充 `tests/backend/test_architecture_dag.py`（禁 `server/routes/` 绕过 `engine/api.py` 直导内部实现、禁 `engine/api.py` 新增私有透传）与 `tests/backend/test_settings_i18n.py`（中英文键严格对齐 + 零孤立键）；新增 `tests/backend/test_architecture_budgets.py`（新文件 ≤ 600 行、路由 handler ≤ 45 行、存量大文件与 `frontend/lib/api.ts` 棘轮天花板）、`tests/backend/test_route_contracts.py`（`AGENT_ROUTES` / catch-all 顺序 / 前端 API 路由匹配）及发版前体检脚本 `tools/dead_code_check.py`；同步在 `ARCHITECTURE.md`、`CONVENTIONS.md`、`CLAUDE.md` 固化「新增能力唯一标准落位表」与提交前守卫闭环。
+
 ### 重构 (Refactored)
 
 - **整体架构重组（P57）：规范顶层布局、按业务能力重组引擎并建立严格无环 DAG，用户数据与全部 204 条 HTTP 接口零破坏。**

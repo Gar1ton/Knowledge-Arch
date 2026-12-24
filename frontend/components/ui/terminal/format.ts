@@ -56,7 +56,7 @@ export function metadataPairs(line: LogLine): Array<[string, string]> {
 }
 
 /** 单行导出格式：`HH:MM:SS.mmm LEVEL [name location] msg`，traceback 缩进跟随其后。 */
-export function formatLineText(line: LogLine): string {
+function formatLineText(line: LogLine): string {
   const level = normalizeLevel(line.level);
   const src = line.location ? `${line.name} ${line.location}` : line.name;
   const metaText = metadataPairs(line).map(([k, v]) => `${k}=${v}`).join(" ");

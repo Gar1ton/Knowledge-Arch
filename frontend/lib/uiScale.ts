@@ -16,7 +16,7 @@ const CACHE_KEY = "ka-ui-scale";
 const SCALE_EVENT = "ka-ui-scale-change";
 
 /** 夹到允许范围并就近取档位。 */
-export function normalizeScale(value: unknown): number {
+function normalizeScale(value: unknown): number {
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n)) return 1;
   return UI_SCALES.reduce((best, s) => (Math.abs(s - n) < Math.abs(best - n) ? s : best), 1);
@@ -46,7 +46,7 @@ export async function setUiScale(value: unknown): Promise<number> {
 }
 
 /** 当前档位的相邻档位；step=0 回到 100%。 */
-export function steppedScale(current: number, step: -1 | 0 | 1): number {
+function steppedScale(current: number, step: -1 | 0 | 1): number {
   if (step === 0) return 1;
   const i = UI_SCALES.indexOf(normalizeScale(current) as (typeof UI_SCALES)[number]);
   return UI_SCALES[Math.min(UI_SCALES.length - 1, Math.max(0, i + step))];

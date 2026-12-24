@@ -116,10 +116,9 @@ def rollback_applied_restore(data_dir: Path) -> bool:
 
 
 def _stage_merged_settings(data_dir: Path, config_dir: Path, staged: Path) -> None:
-    """当前 settings.json + 快照里的可携设置 → staged 文件（随其它恢复项一起换入、可回滚）。
+    """当前 settings.json + 快照里的 portable_settings.json → staged 文件（随恢复换入、可回滚）。
 
-    新快照带 portable_settings.json（新键）；插件版快照只有 portable_config.json（旧键），
-    经 legacy_keys 翻译后再合并。机密不在快照里，加密库保持本机内容。
+    机密不在快照里，加密库保持本机内容。
     """
     from engine.settings.json_file import JsonFileSettingsBackend
     from engine.settings.memory import MemorySecretStore
@@ -128,18 +127,10 @@ def _stage_merged_settings(data_dir: Path, config_dir: Path, staged: Path) -> No
     current = data_dir / "settings.json"
     staged.parent.mkdir(parents=True, exist_ok=True)
     _write_json_atomic(staged, _read_json(current))
-    new_format = config_dir / "portable_settings.json"
-    legacy_format = config_dir / "portable_config.json"
-    if new_format.exists():
-        portable = _read_json(new_format)
-    elif legacy_format.exists():
-        from engine.settings.legacy_keys import apply_translation, translate
-
-        legacy_store = SettingsStore.in_memory()
-        apply_translation(legacy_store, translate(_read_json(legacy_format)))
-        portable = legacy_store.portable_document()
-    else:
+    portable_path = config_dir / "portable_settings.json"
+    if not portable_path.exists():
         return
+    portable = _read_json(portable_path)
     SettingsStore(JsonFileSettingsBackend(staged), MemorySecretStore()).merge_portable(portable)
 
 

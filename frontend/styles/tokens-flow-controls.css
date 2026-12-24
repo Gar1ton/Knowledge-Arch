@@ -180,8 +180,7 @@
   white-space: nowrap;
 }
 
-.flow-quick-input,
-.flow-quick-select {
+.flow-quick-input {
   width: 100%;
   user-select: text;
   -webkit-user-select: text;
@@ -197,14 +196,12 @@
   padding: 4px 7px;
 }
 
-.flow-quick-input:focus,
-.flow-quick-select:focus {
+.flow-quick-input:focus {
   border-color: color-mix(in srgb, var(--flow-st) 46%, var(--flow-node-bd));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--flow-st) 12%, transparent);
 }
 
-.flow-quick-input:disabled,
-.flow-quick-select:disabled {
+.flow-quick-input:disabled {
   color: var(--flow-faint);
   opacity: 0.72;
 }

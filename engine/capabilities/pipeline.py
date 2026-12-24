@@ -45,7 +45,6 @@ if TYPE_CHECKING:
 STATUS_READY = "ready"  # 已就绪并生效
 STATUS_DEGRADED = "degraded"  # 配置想用某后端，但依赖缺失/未配置，已受控回退
 STATUS_OFF = "off"  # 可选功能，当前关闭
-STATUS_INFO = "info"  # 信息性环节（无独立后端选择）
 
 # 切换某环节配置后的后果标识。
 CONSEQUENCE_NONE = "none"
@@ -384,7 +383,6 @@ __all__ = [
     "STATUS_READY",
     "STATUS_DEGRADED",
     "STATUS_OFF",
-    "STATUS_INFO",
     "CONSEQUENCE_NONE",
     "CONSEQUENCE_RESTART",
     "CONSEQUENCE_REBUILD",

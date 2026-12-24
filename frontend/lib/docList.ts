@@ -96,7 +96,7 @@ export interface DocGroup {
 }
 
 /** 集合树的先序：从 rootKey 开始，同级按名字排（与左栏的树同序）。 */
-export function subtreeOrder(collections: Collection[], rootKey: string): string[] {
+function subtreeOrder(collections: Collection[], rootKey: string): string[] {
   const kids = new Map<string, Collection[]>();
   for (const c of collections) {
     const p = c.parent_key || "";

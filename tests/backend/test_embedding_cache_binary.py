@@ -151,9 +151,8 @@ async def test_convert_without_cache_file_creates_nothing(tmp_path: Path) -> Non
 async def test_teardown_stops_the_cache_conversion(tmp_path: Path, monkeypatch) -> None:
     import asyncio
 
-    from settings_helpers import legacy_settings
-
     from engine.app_initializer import AppInitializer
+    from engine.settings.store import SettingsStore
 
     started = asyncio.Event()
     stopped: list[bool] = []
@@ -167,7 +166,7 @@ async def test_teardown_stops_the_cache_conversion(tmp_path: Path, monkeypatch) 
         return 0
 
     monkeypatch.setattr(CachedEmbeddingProvider, "convert_legacy_rows", convert)
-    initializer = AppInitializer(legacy_settings({}), tmp_path)
+    initializer = AppInitializer(SettingsStore.in_memory(), tmp_path)
     initializer.embedding_provider = CachedEmbeddingProvider(
         _Inner({"a": [1.0]}), db_path=str(tmp_path / "cache.db"))
     initializer._embedding_cache_task = asyncio.create_task(
@@ -179,15 +178,14 @@ async def test_teardown_stops_the_cache_conversion(tmp_path: Path, monkeypatch) 
 
 
 async def test_conversion_failure_is_only_logged(tmp_path: Path, monkeypatch, caplog) -> None:
-    from settings_helpers import legacy_settings
-
     from engine.app_initializer import AppInitializer
+    from engine.settings.store import SettingsStore
 
     async def convert(self) -> int:
         raise sqlite3.OperationalError("disk full")
 
     monkeypatch.setattr(CachedEmbeddingProvider, "convert_legacy_rows", convert)
-    initializer = AppInitializer(legacy_settings({}), tmp_path)
+    initializer = AppInitializer(SettingsStore.in_memory(), tmp_path)
     initializer.embedding_provider = CachedEmbeddingProvider(
         _Inner({"a": [1.0]}), db_path=str(tmp_path / "cache.db"))
     await initializer._convert_embedding_cache()

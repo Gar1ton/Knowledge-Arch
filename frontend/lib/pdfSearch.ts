@@ -45,7 +45,7 @@ function escapeRegExp(value: string): string {
 }
 
 /** 查询 → 正则；空白折叠为 `\s+`。空查询返回 null。 */
-export function queryPattern(query: string): RegExp | null {
+function queryPattern(query: string): RegExp | null {
   const words = query.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return null;
   return new RegExp(words.map(escapeRegExp).join("\\s+"), "giu");

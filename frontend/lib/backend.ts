@@ -36,7 +36,7 @@ export function inDesktopShell(): boolean {
 }
 
 /** 调用桌面壳命令；不在壳里时抛错（调用方应先判断 inDesktopShell）。 */
-export async function invokeShell<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+async function invokeShell<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (!inDesktopShell()) throw new Error(`desktop shell command unavailable: ${command}`);
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<T>(command, args);

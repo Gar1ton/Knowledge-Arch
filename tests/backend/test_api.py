@@ -286,7 +286,7 @@ async def test_zotero_reset_removes_linked_artifacts_but_not_external_original(
         managed_documents_dir=managed_dir,
     )
 
-    await api._reset_local_zotero_mirror()
+    await api.zotero._reset_local_zotero_mirror()
 
     assert external.exists()
     assert not zotero_bundle.exists()
@@ -707,7 +707,7 @@ async def test_lightrag_build_resets_incompatible_workspace(tmp_path: Path) -> N
     )
     api._graph_build_jobs["job"] = BuildJob(job_id="job", collection="papers")
 
-    await api._run_lightrag_build_job("job")
+    await api.graph._run_lightrag_build_job("job")
 
     assert calls == ["reset:papers", "insert:papers:d1"]
     assert api._graph_build_jobs["job"].status == "success"
@@ -791,7 +791,7 @@ async def test_lightrag_build_only_indexes_pending_docs_when_workspace_is_compat
     )
     api._graph_build_jobs["job"] = BuildJob(job_id="job", collection="papers")
 
-    await api._run_lightrag_build_job("job")
+    await api.graph._run_lightrag_build_job("job")
 
     assert inserted == ["d2"]
     assert api._graph_build_jobs["job"].total_docs == 1
@@ -1327,11 +1327,11 @@ async def test_mark_needs_reindex_notifies_auto_reindex_scheduler() -> None:
     scheduler = RecordingScheduler()
     api.attach_auto_reindex_scheduler(scheduler)
 
-    await api._mark_document_needs_reindex("d1")
+    await api.index._mark_document_needs_reindex("d1")
     assert scheduler.calls == 1
 
     # 文档不存在 → 什么都没排队，不该打信号。
-    await api._mark_document_needs_reindex("missing")
+    await api.index._mark_document_needs_reindex("missing")
     assert scheduler.calls == 1
 
 
@@ -1349,7 +1349,7 @@ async def test_notify_auto_reindex_survives_scheduler_error() -> None:
     )
     api.attach_auto_reindex_scheduler(ExplodingScheduler())
 
-    await api._mark_document_needs_reindex("d1")
+    await api.index._mark_document_needs_reindex("d1")
     pending = await store.list_pending_reindex_documents()
     assert [d.doc_id for d in pending] == ["d1"]
 
@@ -1687,7 +1687,7 @@ async def test_build_graph_partial_failure_when_insert_raises(tmp_path: Path) ->
     )
     api._graph_build_jobs["job"] = BuildJob(job_id="job", collection="papers")
 
-    await api._run_lightrag_build_job("job")
+    await api.graph._run_lightrag_build_job("job")
 
     job = api._graph_build_jobs["job"]
     assert job.status == "partial_failure"
@@ -1728,7 +1728,7 @@ async def test_build_graph_reports_lrag_chunk_progress() -> None:
     )
     api._graph_build_jobs["job"] = BuildJob(job_id="job", collection="papers")
 
-    await api._run_lightrag_build_job("job")
+    await api.graph._run_lightrag_build_job("job")
 
     job = api._graph_build_jobs["job"]
     assert job.status == "success"
@@ -3403,7 +3403,7 @@ async def test_zotero_pull_marks_stale_documents_after_sync() -> None:
     api.attach_auto_reindex_scheduler(scheduler)
 
     job = ZoteroSyncJob(incremental=True)
-    await api._run_zotero_pull(job, incremental=True)
+    await api.zotero._run_zotero_pull(job, incremental=True)
 
     assert job.status == ZOTERO_SYNC_SUCCESS
     assert api._last_zotero_sync is not None
@@ -3442,7 +3442,7 @@ async def test_zotero_strict_pull_with_new_documents_does_not_rebuild_milvus() -
     api.attach_zotero_pipeline(FakePipeline())
 
     job = ZoteroSyncJob(incremental=True)
-    await api._run_zotero_pull(job, incremental=True)
+    await api.zotero._run_zotero_pull(job, incremental=True)
 
     assert job.status == ZOTERO_SYNC_SUCCESS
     assert rebuilds == []

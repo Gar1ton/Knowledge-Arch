@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getLogs, type LogLine } from "@/lib/api";
 import { LEVELS, normalizeLevel, type LevelKey } from "./format";
 
-export const LOG_LIMIT = 2000;
+const LOG_LIMIT = 2000;
 const POLL_MS = 2500;
 
 /** 默认隐藏 DEBUG：root logger 为 DEBUG 级，不过滤会淹没有效信息。 */

@@ -79,7 +79,7 @@ async def test_concurrent_build_guard_raises_for_same_collection() -> None:
     existing.status = "running"
     api._graph_build_jobs["existing"] = existing
 
-    with patch.object(api, "_run_lightrag_build_job", new=AsyncMock()):
+    with patch.object(api.graph, "_run_lightrag_build_job", new=AsyncMock()):
         with pytest.raises(RuntimeError, match="papers"):
             await api.build_graph(collection="papers", confirmed=True)
 
@@ -93,7 +93,7 @@ async def test_concurrent_build_guard_blocks_different_collection() -> None:
     existing.status = "running"
     api._graph_build_jobs["existing"] = existing
 
-    with patch.object(api, "_run_lightrag_build_job", new=AsyncMock(return_value=None)):
+    with patch.object(api.graph, "_run_lightrag_build_job", new=AsyncMock(return_value=None)):
         with pytest.raises(RuntimeError, match="papers"):
             await api.build_graph(collection="books", confirmed=True)
 
@@ -107,7 +107,7 @@ async def test_concurrent_build_guard_allows_build_after_success() -> None:
     done.status = "success"
     api._graph_build_jobs["done"] = done
 
-    with patch.object(api, "_run_lightrag_build_job", new=AsyncMock(return_value=None)):
+    with patch.object(api.graph, "_run_lightrag_build_job", new=AsyncMock(return_value=None)):
         result = await api.build_graph(collection="papers", confirmed=True)
 
     assert result["status"] == "queued"
@@ -182,7 +182,7 @@ async def test_build_graph_rejects_when_embedding_provider_missing() -> None:
     api = _make_api()
     api._embedding_provider = None
 
-    with patch.object(api, "_run_lightrag_build_job", new=AsyncMock()):
+    with patch.object(api.graph, "_run_lightrag_build_job", new=AsyncMock()):
         with pytest.raises(RuntimeError, match="(?i)embedding"):
             await api.build_graph(collection="papers", confirmed=True)
 
@@ -195,7 +195,7 @@ async def test_build_graph_rejects_when_embedding_probe_fails() -> None:
     api = _make_api()
     api._embedding_provider.embed_query = AsyncMock(side_effect=RuntimeError("boom"))
 
-    with patch.object(api, "_run_lightrag_build_job", new=AsyncMock()):
+    with patch.object(api.graph, "_run_lightrag_build_job", new=AsyncMock()):
         with pytest.raises(RuntimeError, match="(?i)embedding"):
             await api.build_graph(collection="papers", confirmed=True)
 
@@ -208,7 +208,7 @@ async def test_build_graph_rejects_when_llm_probe_fails() -> None:
     api = _make_api()
     api._lightrag_registry.probe_llm_ready = AsyncMock(side_effect=RuntimeError("boom"))
 
-    with patch.object(api, "_run_lightrag_build_job", new=AsyncMock()):
+    with patch.object(api.graph, "_run_lightrag_build_job", new=AsyncMock()):
         with pytest.raises(RuntimeError, match="LLM"):
             await api.build_graph(collection="papers", confirmed=True)
 
@@ -304,7 +304,7 @@ async def test_circuit_breaker_stops_after_consecutive_failures() -> None:
     event.set()
     api._build_pause_events[job_id] = event
 
-    await api._run_lightrag_build_job(job_id)
+    await api.graph._run_lightrag_build_job(job_id)
 
     # 阈值为 3：应在第 3 篇失败后提前终止，未跑完全部 6 篇。
     assert len(Registry.calls) == 3
@@ -542,7 +542,7 @@ async def test_pause_gate_enters_paused_and_resume_accumulates_seconds() -> None
     event.set()
     api._build_pause_events[job.job_id] = event
 
-    gate_task = asyncio.create_task(api._build_pause_gate(job, "before_document"))
+    gate_task = asyncio.create_task(api.graph._build_pause_gate(job, "before_document"))
     api._build_tasks[job.job_id] = gate_task
     await asyncio.sleep(0)
 
@@ -653,11 +653,11 @@ def test_progress_does_not_reach_100_before_finalize() -> None:
         total_chunks=6,
     )
 
-    api._refresh_build_progress(job, label="finalizing")
+    api.graph._refresh_build_progress(job, label="finalizing")
     assert job.to_dict()["progress_percent"] < 100
 
     job.status = "success"
-    api._refresh_build_progress(job, label="done")
+    api.graph._refresh_build_progress(job, label="done")
     assert job.to_dict()["progress_percent"] == 100
 
 

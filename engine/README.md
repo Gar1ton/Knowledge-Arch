@@ -11,7 +11,7 @@
 | `api.py` | **业务门面**：`KnowledgeRepositoryApi` 聚合 7 个领域服务与少量轻量 mixin；`server/routes/` 统一委派于此。 |
 | `domain/` | 纯标准库数据模型、领域错误（`errors.py`）、提供商与工具规格常量（零外部依赖）。 |
 | `common/` | 横切工具（文件锁、安全路径、时间工具、运行时探针、口令盒、Agent Skill 生成；零业务依赖）。 |
-| `settings/` | `SettingSpec` 唯一登记表、`SettingsStore`、加密机密库、`Config` 实时视图（`view.py`）与旧键翻译。 |
+| `settings/` | `SettingSpec` 唯一登记表、`SettingsStore`、加密机密库与 `Config` 实时视图（`view.py`）。 |
 | `storage/` | 持久化抽象（`base.py`）、SQLite/Memory 分表仓储、迁移执行器、Milvus Lite 向量库与嵌入缓存。 |
 | `extras/` | `uv` 按需安装可选组件（本地模型 / LightRAG / R2）到数据目录 `extras/<pack>/`。 |
 | `llm/` | 模型供应商注册表、`ModelRouter`、OpenAI/Anthropic 聊天客户端、嵌入客户端、JSON 契约与 Provider API。 |
@@ -25,6 +25,5 @@
 | `backup/` | Cloudflare R2 备份恢复、`.kaarch` 打包导入/合并、配额管理与 `BackupService`。 |
 | `figures/` | PDF 图表定位、视觉模型描述生成与 Vision API。 |
 | `capabilities/` | 只读系统能力与数据流各环节就绪度快照。 |
-| `legacy_import/` | 旧版插件数据一次性迁移导入器（唯一允许引用旧宿主框架名的目录）。 |
 
 详细架构规范见 developer 分支的 [`ARCHITECTURE.md`](https://github.com/Gar1ton/Knowledge-Arch/blob/developer/ARCHITECTURE.md)。

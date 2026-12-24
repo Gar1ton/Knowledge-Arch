@@ -18,7 +18,7 @@ import {
   rowBackground,
 } from "./format";
 
-export const ROW_GRID = "86px 42px 76px 110px minmax(0, 1fr)";
+const ROW_GRID = "86px 42px 76px 110px minmax(0, 1fr)";
 
 function LogRowInner({ line }: { line: LogLine }) {
   const { t } = useI18n();

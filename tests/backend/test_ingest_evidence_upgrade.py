@@ -162,7 +162,7 @@ async def test_reindex_removes_old_revision_vectors_after_success():
     api = KnowledgeRepositoryApi(
         source_store=store, vector_store=vectors, embedding_provider=Embedding()
     )
-    await api._index_document_chunks_with_retry("doc", "col", context="test")
+    await api.index._index_document_chunks_with_retry("doc", "col", context="test")
     hits = await vectors.search("col", [1.0, 0.0], 10)
     assert {cid for cid, _ in hits} == {"new", "foreign"}
 

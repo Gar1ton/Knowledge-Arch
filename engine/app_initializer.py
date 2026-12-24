@@ -204,7 +204,7 @@ class AppInitializer:
         await self._finalize_startup(milvus_runtime, init_started)
 
     async def _apply_pending_disk_swaps(self) -> None:
-        """在 SQLite/Milvus/LightRAG 建立连接前应用待生效的完整恢复与旧版导入。"""
+        """在 SQLite/Milvus/LightRAG 建立连接前应用待生效的完整恢复。"""
         self._data_dir.mkdir(parents=True, exist_ok=True)
         from engine.backup.r2_backup_manager import apply_pending_restore
 
@@ -212,12 +212,6 @@ class AppInitializer:
             self._settings.reload()
             self._config = Config.from_settings(self._settings)
             logger.info("Pending R2 restore applied; continuing startup with the restored settings")
-
-        from engine.legacy_import.apply import apply_pending_legacy_import
-
-        if await asyncio.to_thread(apply_pending_legacy_import, self._data_dir, self._settings):
-            self._config = Config.from_settings(self._settings)
-            logger.info("Old plugin data swapped in; continuing startup with the imported settings")
 
     async def _init_database_and_store(self, source_cfg: Any) -> Path:
         """阶段 2：建立 SQLite 连接、运行迁移、回填关键词索引并装配 SourceDocumentStore。"""
@@ -782,10 +776,8 @@ class AppInitializer:
             )
 
         from engine.backup.r2_backup_manager import commit_applied_restore
-        from engine.legacy_import.apply import commit_applied_legacy_import
 
         await asyncio.to_thread(commit_applied_restore, self._data_dir)
-        await asyncio.to_thread(commit_applied_legacy_import, self._data_dir)
         if self.api is not None:
             try:
                 await self.api.repair_renamed_collections()
@@ -1089,29 +1081,23 @@ class AppInitializer:
             logger.error(f"Embedding cache conversion failed; will retry on next start: {e}")
 
     async def initialize_or_rollback(self, *, raise_after_recovery: bool = True) -> None:
-        """initialize()；失败时撤回本轮换入的 R2 恢复 / 旧版数据导入，再按原数据重试一次。
+        """initialize()；失败时撤回本轮换入的 R2 恢复，再按原数据重试一次。
 
         没有可撤回的内容时直接上抛。撤回后重试成功：raise_after_recovery=True（软重启）仍上抛
-        原异常，让调用方报告「导入 / 恢复失败」；进程薄壳首启传 False，服务照常起来，
-        失败原因已写进导入结果供界面展示。
+        原异常，让调用方报告「恢复失败」；进程薄壳首启传 False，服务照常起来。
         """
         try:
             await self.initialize()
-        except Exception as exc:
+        except Exception:
             from engine.backup.r2_backup_manager import rollback_applied_restore
-            from engine.legacy_import.apply import rollback_applied_legacy_import
 
             rolled_back_restore = await asyncio.to_thread(
                 rollback_applied_restore, self._data_dir
             )
-            rolled_back_import = await asyncio.to_thread(
-                rollback_applied_legacy_import, self._data_dir, error=str(exc)
-            )
-            if rolled_back_restore or rolled_back_import:
+            if rolled_back_restore:
                 logger.error(
-                    "initialize() failed; rolled back the pending %s and retrying with the "
-                    "original data",
-                    "old plugin data import" if rolled_back_import else "R2 restore",
+                    "initialize() failed; rolled back the pending R2 restore and retrying with "
+                    "the original data",
                     exc_info=True,
                 )
                 await self.teardown()

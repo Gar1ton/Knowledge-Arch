@@ -11,7 +11,6 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from settings_helpers import legacy_settings
 
 from engine.app_initializer import AppInitializer
 from engine.domain.models import DocumentChunk
@@ -22,6 +21,7 @@ from engine.search.vector_store.milvus_lite import (
     MilvusLiteVectorStore,
 )
 from engine.settings.config import Config, VectorDbConfig
+from engine.settings.store import SettingsStore
 
 _REAL_MILVUS = all(importlib.util.find_spec(name) is not None
                    for name in ("pymilvus", "milvus_lite", "faiss"))
@@ -206,7 +206,7 @@ async def test_teardown_finishes_index_switch_before_closing_store(tmp_path: Pat
             events.append("migration_stopped")
         return True
 
-    initializer = AppInitializer(legacy_settings({}), tmp_path)
+    initializer = AppInitializer(SettingsStore.in_memory(), tmp_path)
     initializer.vector_store = SimpleNamespace(
         migrate_index=migrate,
         close=AsyncMock(side_effect=lambda: events.append("store_closed")),

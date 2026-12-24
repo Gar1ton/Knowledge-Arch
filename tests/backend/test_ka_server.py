@@ -240,8 +240,11 @@ def _request(port: int, path: str, token: str | None, method: str = "GET") -> tu
 def _vector_free_settings(data_dir: Path) -> None:
     """端到端只验证进程链；跳过向量库避免加载本地模型。"""
     data_dir.mkdir(parents=True, exist_ok=True)
-    (data_dir / "runtime_config.json").write_text(
-        json.dumps({"vector_db": {"backend": "lexical"}}), encoding="utf-8"
+    (data_dir / "settings.json").write_text(
+        json.dumps(
+            {"version": 1, "values": {"flow.vector_store.backend": "lexical"}, "providers": []}
+        ),
+        encoding="utf-8",
     )
 
 

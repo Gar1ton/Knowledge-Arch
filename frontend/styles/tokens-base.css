@@ -21,15 +21,6 @@
 }
 
 /* ─── 全局视效工具类 ──────────────────────────────────────────── */
-.fx-glass-edge {
-  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--accent) 14%, transparent);
-}
-.kr-topbar {
-  height: var(--topbar-h);
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-}
 /* 顶栏字标：Bitcount 的大写字母在行框里偏上 0.06em（按字体度量算出）。
    支持 text-box 时裁到大写字母高度再居中，否则下移 0.06em。 */
 .kr-wordmark {

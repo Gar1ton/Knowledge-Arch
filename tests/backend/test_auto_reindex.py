@@ -132,7 +132,7 @@ async def test_non_milvus_backend_never_rebuilds() -> None:
     scheduler = _make_scheduler(
         fake,
         config=VectorDbConfig(
-            backend="astr",
+            backend="lexical",
             auto_rebuild_delay_seconds=DEBOUNCE,  # type: ignore[arg-type]
         ),
     )

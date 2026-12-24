@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
-import json
 import logging
 import logging.handlers
 import os
@@ -45,7 +44,6 @@ LISTEN_HOST = "127.0.0.1"
 EXIT_USAGE = 2
 EXIT_DATA_DIR_LOCKED = 3
 _LOG_FILE = "ka_server.log"
-_LEGACY_RUNTIME_CONFIG = "runtime_config.json"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -99,35 +97,6 @@ def open_settings(paths: AppPaths) -> SettingsStore:
 
     secrets = EncryptedSecretStore(paths.secrets, keyring_backend=system_keyring())
     return SettingsStore.open(paths.settings_file, secrets)
-
-
-def migrate_legacy_runtime_config(paths: AppPaths, settings: SettingsStore) -> bool:
-    """数据目录里只有旧版 runtime_config.json、还没有 settings.json 时，就地翻译一次。
-
-    旧文件保留不动（只读来源）；settings.json 一旦存在就不再触发。
-    """
-    legacy = paths.data / _LEGACY_RUNTIME_CONFIG
-    if settings.persisted or not legacy.exists():
-        return False
-    from engine.settings.legacy_keys import apply_translation, translate
-
-    try:
-        raw = json.loads(legacy.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        logger.warning("Cannot read the old runtime_config.json; skipping migration: %s", exc)
-        return False
-    translation = translate(raw if isinstance(raw, dict) else {})
-    apply_translation(settings, translation)
-    settings.save()
-    logger.info(
-        "Migrated %d setting(s) from the old runtime_config.json; dropped %d: %s",
-        len(translation.values),
-        len(translation.dropped),
-        ", ".join(translation.dropped) or "none",
-    )
-    for note in translation.attention:
-        logger.warning("Migration note: %s", note)
-    return True
 
 
 def open_extras(paths: AppPaths, uv_path: str | None) -> ExtrasManager:
@@ -185,7 +154,6 @@ async def serve(args: argparse.Namespace, token: str) -> int:
         logger.error("DataDirLockedError: %s", exc)
         return EXIT_DATA_DIR_LOCKED
 
-    migrate_legacy_runtime_config(paths, settings)
     extras = open_extras(paths, args.uv)
     stop = asyncio.Event()
     install_signal_handlers(stop)

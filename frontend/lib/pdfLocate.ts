@@ -27,7 +27,7 @@ const KEEP = /[\p{L}\p{N}]/u;
  * 去重音是因为两边写法不同：分块里已合成为「Müller」，LaTeX 排版的 PDF 文字层仍是「M¨uller」；
  * 去掉后两边都是「muller」。
  */
-export function normalizeForLocate(text: string): { norm: string; map: number[] } {
+function normalizeForLocate(text: string): { norm: string; map: number[] } {
   let norm = "";
   const map: number[] = [];
   for (let i = 0; i < text.length; i += 1) {

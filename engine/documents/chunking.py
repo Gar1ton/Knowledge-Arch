@@ -19,9 +19,6 @@ from engine.documents.generic_headings import (
 
 CHUNK_SCHEMA = "clean_md_structural_v4"
 
-_SECTION_LABEL_RE = re.compile(
-    r"^(?:#+\s*)?(?:\*\*)?(T\d{1,3}[A-Za-z]?|\d+(?:\.\d+){0,4})(?:\.)?(?:\*\*)?"
-)
 _INLINE_ANCHOR_RE = re.compile(
     r"(?<!\S)(\*\*(?:T\d{1,3}[A-Za-z]?|Scholium(?:\s+[a-z])?\.|Lemma(?:\s+[a-z])?\.|"
     r"Speculative strategy\s+[a-z]\.)\*\*)",

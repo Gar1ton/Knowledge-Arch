@@ -54,9 +54,6 @@ from engine.llm.usage import record_llm_usage
 
 logger = logging.getLogger("AnthropicChat")
 
-DEFAULT_MODEL = "claude-opus-5-5"
-# 预设列表只放当前代；用户可在「获取模型列表」后选任何模型。
-PRESET_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1")
 # 非流式请求的输出上限：足够长答案，又不触发 SDK 的长请求超时保护。
 _MAX_TOKENS = 16000
 _FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -350,8 +347,6 @@ class AnthropicChat(ProviderClient):
 
 __all__ = [
     "DEFAULT_BASE_URL",
-    "DEFAULT_MODEL",
-    "PRESET_MODELS",
     "AnthropicChat",
     "classify_anthropic_error",
 ]
