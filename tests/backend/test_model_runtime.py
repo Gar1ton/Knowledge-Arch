@@ -4,11 +4,11 @@ from __future__ import annotations
 import pytest
 
 from engine.api import KnowledgeRepositoryApi
-from engine.api_runtime_models import KIND_EMBEDDING, KIND_RERANK, STATE_EXTERNAL
-from engine.repository.embedding.base import EmbeddingProvider
-from engine.repository.embedding.cached import CachedEmbeddingProvider
-from engine.repository.reranker.base import Reranker, ScoredChunk
-from engine.repository.reranker.noop import NoopReranker
+from engine.search.api_runtime_models import KIND_EMBEDDING, KIND_RERANK, STATE_EXTERNAL
+from engine.search.embedding.base import EmbeddingProvider
+from engine.search.embedding.cached import CachedEmbeddingProvider
+from engine.search.reranker.base import Reranker, ScoredChunk
+from engine.search.reranker.noop import NoopReranker
 from engine.storage.memory import InMemorySourceDocumentStore
 
 
@@ -228,7 +228,7 @@ async def test_unload_models_empty_selection_means_all(kinds) -> None:
 
 async def test_remote_reranker_is_reported_as_external() -> None:
     """线上 rerank 不占显存：面板显示「远端」，不计入驻留数（此前显示为「已卸载」的本地模型）。"""
-    from engine.repository.reranker.remote import RemoteReranker
+    from engine.search.reranker.remote import RemoteReranker
 
     reranker = RemoteReranker(base_url="https://api.example.com/v1", model="cloud-rerank")
 
@@ -265,7 +265,7 @@ def test_cloud_or_noop_rerank_never_loads_sentence_transformers(
     import builtins
     import sys
 
-    from engine.repository.reranker import build_reranker
+    from engine.search.reranker import build_reranker
     from engine.settings.config import Config
 
     real_import = builtins.__import__

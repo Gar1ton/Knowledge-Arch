@@ -10,8 +10,8 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from engine.api import KnowledgeRepositoryApi
 from engine.domain.models import DocumentChunk, SourceDocument
-from engine.index_compatibility import IndexCompatibilityStore
 from engine.llm.registry import ProviderRegistry
+from engine.search.index_compatibility import IndexCompatibilityStore
 from engine.settings.config import Config
 from engine.settings.store import SettingsStore
 from engine.storage.memory import InMemorySourceDocumentStore
@@ -24,7 +24,7 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 
 async def _api(tmp_path: Path) -> tuple[KnowledgeRepositoryApi, SettingsStore, Any]:
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from tests.backend.test_embedding import MockEmbeddingProvider
 
     settings = SettingsStore.in_memory({"flow.vector_store.backend": "milvus"})

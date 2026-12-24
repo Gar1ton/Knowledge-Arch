@@ -85,7 +85,7 @@ def test_pipeline_has_ordered_stages_with_zotero_first(monkeypatch: pytest.Monke
 def test_external_stage_is_off_only_when_every_tool_is_disabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from engine.adapters.tools.registry import builtin_specs
+    from engine.papers.tools.registry import builtin_specs
 
     _patch_modules(monkeypatch, {"pymupdf"})
     assert _stage(detect_pipeline(_cfg(dim=384)), "external")["status"] == STATUS_READY

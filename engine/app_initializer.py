@@ -18,8 +18,8 @@ from typing import TYPE_CHECKING, Any
 
 import aiosqlite
 
+from engine.answers.ask_progress import ProgressStore
 from engine.api import KnowledgeRepositoryApi
-from engine.ask_progress import ProgressStore
 from engine.backup.quota_manager import QuotaManager
 from engine.backup.r2_target import R2SyncTarget
 from engine.backup.sync_pipeline import SyncPipeline
@@ -27,10 +27,10 @@ from engine.backup.sync_pipeline import SyncPipeline
 # 依赖探测收口至 runtime_probe；保留模块内 _module_available 名以兼容既有测试的 monkeypatch。
 from engine.common.runtime_probe import milvus_runtime_status
 from engine.common.runtime_probe import module_available as _module_available
+from engine.documents import extraction_pool
+from engine.documents.category_manager import CategoryManager
+from engine.documents.ingest_manager import IngestManager
 from engine.domain.models import Collection, SyncTargetKind
-from engine.managers import extraction_pool
-from engine.managers.category_manager import CategoryManager
-from engine.managers.ingest_manager import IngestManager
 from engine.settings.config import Config
 from engine.storage.migration_runner import run_migrations
 from engine.storage.search_index import backfill_search_index
@@ -38,10 +38,10 @@ from engine.storage.sqlite import SQLiteSourceDocumentStore
 
 if TYPE_CHECKING:
     from engine.extras.manager import ExtrasManager
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.pipelines.retrieval_orchestrator import RetrievalOrchestrator
-    from engine.repository.embedding.base import EmbeddingProvider
-    from engine.repository.vector_store.base import VectorStore
+    from engine.search.embedding.base import EmbeddingProvider
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.retrieval_orchestrator import RetrievalOrchestrator
+    from engine.search.vector_store.base import VectorStore
     from engine.settings.base import SecretStore
     from engine.settings.store import SettingsStore
     from engine.storage.base import SourceDocumentStore
@@ -269,7 +269,7 @@ class AppInitializer:
         # 4.6) 构造共享 Embedding，并用真实探针维度装配 Milvus/LightRAG。
         vdb_cfg = self._config.get_vector_db_config()
         embedding_cfg = self._config.get_embedding_config()
-        from engine.index_compatibility import (
+        from engine.search.index_compatibility import (
             IndexCompatibilityStore,
             embedding_fingerprint,
         )
@@ -292,7 +292,7 @@ class AppInitializer:
             )
 
         if (vdb_cfg.backend == "milvus" or graph_cfg.enabled) and embedding_runtime_available:
-            from engine.repository.embedding.factory import EmbeddingProviderFactory
+            from engine.search.embedding.factory import EmbeddingProviderFactory
 
             logger.info(
                 "starting embedding dimension probe: %s timeout %ss",
@@ -354,7 +354,7 @@ class AppInitializer:
             and self.embedding_dimension is not None
             and milvus_runtime["ready"]
         ):
-            from engine.repository.vector_store.milvus_lite import (
+            from engine.search.vector_store.milvus_lite import (
                 MilvusIndexSpec,
                 MilvusLiteVectorStore,
                 MilvusSchemaMismatchError,
@@ -496,7 +496,7 @@ class AppInitializer:
             )
 
         # 4.7) 构造统一检索编排器 (RetrievalOrchestrator)
-        from engine.pipelines.retrieval_orchestrator import RetrievalOrchestrator
+        from engine.search.retrieval_orchestrator import RetrievalOrchestrator
 
         self.retrieval_orchestrator = RetrievalOrchestrator(
             source_store=self.source_store,
@@ -510,8 +510,8 @@ class AppInitializer:
 
         # 4.8) 构造 reranker 与 Deep Thinking 编排器（FAIR-RAG 迭代检索）。
         # reranker 懒加载，构造不触发模型下载；缺依赖自动 noop，不影响普通 ask。
-        from engine.pipelines.deep_thinking_orchestrator import DeepThinkingOrchestrator
-        from engine.repository.reranker import build_reranker
+        from engine.answers.deep_thinking_orchestrator import DeepThinkingOrchestrator
+        from engine.search.reranker import build_reranker
 
         rerank_cfg = self._config.get_rerank_config()
         self.reranker = build_reranker(
@@ -534,7 +534,7 @@ class AppInitializer:
 
         # 4.8a) Codex/外部 agent 的无生成式 LLM 证据召回器。只复用检索、reranker
         # 与各档证据预算；问题拆解、充分性判断和作答留给调用方 agent。
-        from engine.pipelines.agent_evidence import AgentEvidenceOrchestrator
+        from engine.answers.agent_evidence import AgentEvidenceOrchestrator
 
         self.agent_evidence_orchestrator = AgentEvidenceOrchestrator(
             retrieval_orchestrator=self.retrieval_orchestrator,
@@ -545,7 +545,7 @@ class AppInitializer:
 
         # 4.8b) 增强召回编排器（A-RAG「2+1」中间档）。与 deep 共享 reranker 实例与
         # 独立 LLM endpoint 决策（同为研究型内部 agent，不重复膨胀配置面）。
-        from engine.pipelines.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
+        from engine.answers.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
 
         self.enhanced_recall_orchestrator = EnhancedRecallOrchestrator(
             retrieval_orchestrator=self.retrieval_orchestrator,
@@ -627,10 +627,10 @@ class AppInitializer:
 
         # 5.52) 联网补充（3.0.0）：每个联网功能是一个工具，distributor 用 research 角色的模型
         #       按问题挑着调用；只在对话栏开关打开时运行。设置与 key 每次现读（换设置不用重启）。
-        from engine.adapters.tools.base import ToolEnv
-        from engine.adapters.tools.read_open_pdf import cache_dir_for
-        from engine.adapters.tools.registry import ToolBox
-        from engine.managers.tool_distributor import ToolDistributor
+        from engine.papers.tool_distributor import ToolDistributor
+        from engine.papers.tools.base import ToolEnv
+        from engine.papers.tools.read_open_pdf import cache_dir_for
+        from engine.papers.tools.registry import ToolBox
 
         self.toolbox = ToolBox(
             config_provider=self._config.get_tools_config,
@@ -648,7 +648,7 @@ class AppInitializer:
 
         # 5.53) 外部论文入库与 Zotero 推送（3.0.0）：找 PDF 只试账本里的链接，入库走现有上传管线；
         #       推送 = KA 按 ZotMoov 目录放文件 + Web API 建独立 linked_file 附件。
-        from engine.managers.paper_importer import PaperImporter
+        from engine.papers.paper_importer import PaperImporter
         from engine.zotero.zotero_pusher import ZoteroPusher
 
         zotero_pusher = ZoteroPusher(
@@ -720,7 +720,7 @@ class AppInitializer:
 
         # 6.2b) 向量缓存的旧 JSON 行转成二进制（读出值逐位相同，文件约缩到 1/5）；
         # 没有旧行时立即结束。
-        from engine.repository.embedding.cached import CachedEmbeddingProvider
+        from engine.search.embedding.cached import CachedEmbeddingProvider
 
         if isinstance(self.embedding_provider, CachedEmbeddingProvider):
             self._embedding_cache_task = asyncio.create_task(self._convert_embedding_cache())
@@ -729,7 +729,7 @@ class AppInitializer:
         # 启动即打一次信号做「补跑」——此时 4.6 段的 _mark_all_documents_needs_reindex() 已跑完，
         # 待重建队列是终态，调度器自己查队列决定跑不跑。
         if vdb_cfg.backend == "milvus":
-            from engine.auto_reindex import AutoReindexScheduler
+            from engine.search.auto_reindex import AutoReindexScheduler
 
             # 升级后旧分块逻辑处理的文档一次性入队（Zotero 拉取结束也会再扫一次，见 api）。
             await self.api.mark_stale_processing_documents_needs_reindex()
@@ -1056,7 +1056,7 @@ class AppInitializer:
 
     async def _convert_embedding_cache(self) -> None:
         """后台把向量缓存的旧格式行转成二进制；失败只记日志（旧行照常可读，下次启动再试）。"""
-        from engine.repository.embedding.cached import CachedEmbeddingProvider
+        from engine.search.embedding.cached import CachedEmbeddingProvider
 
         provider = self.embedding_provider
         if not isinstance(provider, CachedEmbeddingProvider):

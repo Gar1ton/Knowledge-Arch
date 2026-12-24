@@ -15,7 +15,7 @@ from settings_helpers import legacy_settings
 
 from engine.app_initializer import AppInitializer
 from engine.domain.models import DocumentChunk
-from engine.repository.vector_store.milvus_lite import (
+from engine.search.vector_store.milvus_lite import (
     INDEX_FLAT,
     INDEX_HNSW,
     MilvusIndexSpec,
@@ -144,7 +144,7 @@ async def test_failed_migration_still_reloads_collection(tmp_path: Path) -> None
 # ── Arrow memory (P36 P1) ───────────────────────────────────────
 
 def test_open_releases_arrow_memory_after_load(tmp_path: Path, monkeypatch) -> None:
-    import engine.repository.vector_store.milvus_lite as module
+    import engine.search.vector_store.milvus_lite as module
 
     store, client = _store_with_client(tmp_path, INDEX_HNSW)
     events: list[str] = []
@@ -155,7 +155,7 @@ def test_open_releases_arrow_memory_after_load(tmp_path: Path, monkeypatch) -> N
 
 
 async def test_index_switch_releases_arrow_memory_after_reload(tmp_path: Path, monkeypatch) -> None:
-    import engine.repository.vector_store.milvus_lite as module
+    import engine.search.vector_store.milvus_lite as module
 
     store, client = _store_with_client(tmp_path, INDEX_FLAT)
     store.validate_schema()
@@ -169,7 +169,7 @@ async def test_index_switch_releases_arrow_memory_after_reload(tmp_path: Path, m
 def test_release_arrow_memory_tolerates_pools_without_release(monkeypatch) -> None:
     import sys
 
-    from engine.repository.vector_store.milvus_lite import release_arrow_memory
+    from engine.search.vector_store.milvus_lite import release_arrow_memory
 
     pool = MagicMock()
     pool.release_unused.side_effect = NotImplementedError

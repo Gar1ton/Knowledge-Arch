@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from engine.repository.embedding.base import EmbeddingProvider
-from engine.repository.embedding.cached import CachedEmbeddingProvider
-from engine.repository.embedding.vector_codec import decode_vector, encode_vector
+from engine.search.embedding.base import EmbeddingProvider
+from engine.search.embedding.cached import CachedEmbeddingProvider
+from engine.search.embedding.vector_codec import decode_vector, encode_vector
 
 
 def _float32_values(rng: random.Random, n: int) -> list[float]:

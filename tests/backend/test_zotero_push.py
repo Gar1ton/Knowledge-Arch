@@ -155,7 +155,7 @@ async def test_base_folder_setting_wins_and_must_contain_the_zotmoov_folder(
 
 async def test_import_into_a_zotero_collection_pushes_right_after(tmp_path: Path) -> None:
     from engine.domain.tool_calls import Block, Capture, Citation, ToolCall
-    from engine.managers.paper_importer import PaperImporter
+    from engine.papers.paper_importer import PaperImporter
     from engine.settings.config import PaperImportConfig
 
     client = _Client()

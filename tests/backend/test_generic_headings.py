@@ -4,7 +4,7 @@
 """
 from __future__ import annotations
 
-from engine.managers.generic_headings import (
+from engine.documents.generic_headings import (
     detect_chapter_or_part_heading,
     detect_generic_heading,
     detect_section_sign_heading,

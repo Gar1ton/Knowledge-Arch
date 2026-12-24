@@ -9,10 +9,10 @@ import pytest
 from settings_helpers import legacy_settings
 
 from engine.app_initializer import AppInitializer
+from engine.documents.artifact_provenance import PROCESSING_VERSION
 from engine.domain.models import Collection, DocumentChunk, SourceDocument
-from engine.index_compatibility import IndexCompatibilityStore, embedding_fingerprint
-from engine.managers.artifact_provenance import PROCESSING_VERSION
-from engine.repository.vector_store.milvus_lite import MilvusSchemaMismatchError
+from engine.search.index_compatibility import IndexCompatibilityStore, embedding_fingerprint
+from engine.search.vector_store.milvus_lite import MilvusSchemaMismatchError
 from engine.settings.config import EmbeddingConfig
 from engine.storage.migration_runner import run_migrations
 from engine.storage.sqlite import SQLiteSourceDocumentStore
@@ -71,7 +71,7 @@ async def test_existing_source_and_index_survive_external_provider_upgrade(
             pass
 
     monkeypatch.setattr(
-        "engine.repository.vector_store.milvus_lite.MilvusLiteVectorStore", ExistingMilvus,
+        "engine.search.vector_store.milvus_lite.MilvusLiteVectorStore", ExistingMilvus,
     )
     monkeypatch.setattr("engine.app_initializer.milvus_runtime_status", lambda: {"ready": True})
     http[0].append(response([[0.1] * 2048]))

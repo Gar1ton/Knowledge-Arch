@@ -17,16 +17,16 @@ from typing import Any
 import pytest
 from static_retriever import StaticRetriever
 
-from engine.adapters.tools.base import Tool, ToolEnv
-from engine.adapters.tools.registry import ToolBox
+from engine.answers.ask_progress import ProgressStore
 from engine.api import KnowledgeRepositoryApi
-from engine.ask_progress import ProgressStore
 from engine.domain.deep_thinking import DeepThinkingOutcome
 from engine.domain.llm_generation import GenerationResult
 from engine.domain.models import DocumentChunk, SourceDocument
 from engine.domain.tool_calls import Block, ToolCallRequest, ToolResult, ToolSpec, ToolTurn
-from engine.index_compatibility import IndexCompatibilityStore
-from engine.managers.tool_distributor import ToolDistributor
+from engine.papers.tool_distributor import ToolDistributor
+from engine.papers.tools.base import Tool, ToolEnv
+from engine.papers.tools.registry import ToolBox
+from engine.search.index_compatibility import IndexCompatibilityStore
 from engine.settings.config import ToolsConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 
@@ -277,7 +277,7 @@ async def test_ask_matches_the_recorded_behaviour(name: str, external: str, tmp_
 
 async def test_capabilities_publish_the_mode_table_the_ask_flow_enforces() -> None:
     """前端读的 ask_modes 就是问答入口执行的那张表：不另写一份规则。"""
-    from engine.retrieval_modes import EXTERNAL_SKIPPED_MODES, MODES
+    from engine.answers.retrieval_modes import EXTERNAL_SKIPPED_MODES, MODES
     from engine.settings.config import Config
 
     api = KnowledgeRepositoryApi(source_store=InMemorySourceDocumentStore(), config=Config({}))

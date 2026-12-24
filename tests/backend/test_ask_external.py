@@ -7,13 +7,13 @@ from typing import Any
 
 from static_retriever import StaticRetriever
 
-from engine.adapters.tools.base import Tool, ToolEnv
-from engine.adapters.tools.registry import ToolBox
 from engine.api import KnowledgeRepositoryApi
 from engine.domain.llm_generation import GenerationResult
 from engine.domain.models import DocumentChunk, SourceDocument
 from engine.domain.tool_calls import Block, ToolCallRequest, ToolResult, ToolSpec, ToolTurn
-from engine.managers.tool_distributor import ToolDistributor
+from engine.papers.tool_distributor import ToolDistributor
+from engine.papers.tools.base import Tool, ToolEnv
+from engine.papers.tools.registry import ToolBox
 from engine.settings.config import ToolsConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 
@@ -202,7 +202,7 @@ class _PlainLLM(_SynthLLM):
 
 
 async def _skipped_mode_api(mode: str, tmp_path: Path) -> tuple[KnowledgeRepositoryApi, Any]:
-    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
 
     store = InMemorySourceDocumentStore()
     bundle = tmp_path / "d1"
@@ -245,7 +245,7 @@ async def test_fulltext_and_graph_only_say_external_sources_did_not_run(tmp_path
 
 async def test_capture_detail_placement_and_export(tmp_path: Path) -> None:
     from engine.domain.models import Collection
-    from engine.pipelines.external_prompts import Placement
+    from engine.papers.external_prompts import Placement
 
     store = InMemorySourceDocumentStore()
     api = await _api(store, _SynthLLM())

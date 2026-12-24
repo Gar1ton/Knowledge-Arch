@@ -5,10 +5,10 @@ import time
 
 import pytest
 
-from engine.repository.embedding.base import EmbeddingProvider
-from engine.repository.embedding.cached import CachedEmbeddingProvider
-from engine.repository.embedding.external import ExternalEmbeddingProvider
-from engine.repository.embedding.local import LocalEmbeddingProvider
+from engine.search.embedding.base import EmbeddingProvider
+from engine.search.embedding.cached import CachedEmbeddingProvider
+from engine.search.embedding.external import ExternalEmbeddingProvider
+from engine.search.embedding.local import LocalEmbeddingProvider
 
 
 class MockEmbeddingProvider(EmbeddingProvider):

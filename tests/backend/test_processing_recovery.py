@@ -11,11 +11,11 @@ import pytest
 
 from engine.api import KnowledgeRepositoryApi
 from engine.common.processing_lock import ProcessingLock, complete_thread_call
+from engine.documents.artifact_provenance import PROCESSING_VERSION
+from engine.documents.ingest_manager import IngestManager
+from engine.documents.markdown_extractor import MarkdownArtifact, PageSpan
 from engine.domain.models import Collection, DocumentChunk, PageChunk, SourceDocument
-from engine.managers.artifact_provenance import PROCESSING_VERSION
-from engine.managers.ingest_manager import IngestManager
-from engine.managers.markdown_extractor import MarkdownArtifact, PageSpan
-from engine.repository.vector_store.memory import InMemoryVectorStore
+from engine.search.vector_store.memory import InMemoryVectorStore
 from engine.settings.config import SourceStoreConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 from engine.storage.migration_runner import run_migrations
@@ -310,7 +310,7 @@ async def test_missing_pdf_reclean_does_not_falsely_advance_version_and_recovers
     """原 PDF 暂时缺失时降级重洗旧文本：不得虚标为当前 processing_version，文件回来后自动重抽。"""
     import json
 
-    from engine.managers.artifact_provenance import PROCESSING_VERSION, PROVENANCE_FILE
+    from engine.documents.artifact_provenance import PROCESSING_VERSION, PROVENANCE_FILE
 
     store = InMemorySourceDocumentStore()
     bundle = await seed(store, tmp_path)
@@ -359,7 +359,7 @@ async def test_stale_provenance_self_heals_previously_false_upgraded_pdf(tmp_pat
     """历史已被假升级标成 cleaning-v6 但 provenance 仍是 v4 的文档：原 PDF 恢复后自动自愈。"""
     import json
 
-    from engine.managers.artifact_provenance import PROCESSING_VERSION, PROVENANCE_FILE
+    from engine.documents.artifact_provenance import PROCESSING_VERSION, PROVENANCE_FILE
 
     store = InMemorySourceDocumentStore()
     bundle = await seed(store, tmp_path)

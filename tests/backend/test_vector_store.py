@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from engine.domain.models import DocumentChunk
-from engine.repository.vector_store.memory import InMemoryVectorStore
-from engine.repository.vector_store.milvus_lite import MilvusLiteVectorStore
+from engine.search.vector_store.memory import InMemoryVectorStore
+from engine.search.vector_store.milvus_lite import MilvusLiteVectorStore
 
 
 @pytest.fixture

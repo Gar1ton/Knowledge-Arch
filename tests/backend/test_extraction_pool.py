@@ -13,8 +13,8 @@ from pathlib import Path
 import fitz
 import pytest
 
-from engine.managers import extraction_pool
-from engine.managers.ingest_manager import IngestManager, extract_artifact
+from engine.documents import extraction_pool
+from engine.documents.ingest_manager import IngestManager, extract_artifact
 from engine.settings.config import SourceStoreConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 
@@ -97,7 +97,7 @@ def test_workers_exit_when_the_backend_is_killed(tmp_path: Path) -> None:
         textwrap.dedent(
             """
             import asyncio, os, sys, time
-            from engine.managers import extraction_pool
+            from engine.documents import extraction_pool
 
             async def main():
                 asyncio.ensure_future(extraction_pool.run_in_subprocess(time.sleep, 60))
@@ -182,7 +182,7 @@ async def test_upload_embeds_outside_processing_lock(tmp_path: Path) -> None:
     from types import SimpleNamespace
 
     from engine.api import KnowledgeRepositoryApi
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
 
     store = InMemorySourceDocumentStore()
     manager = IngestManager(
@@ -241,7 +241,7 @@ async def test_upload_skips_stale_vectors_if_document_deleted_during_embedding(
     from types import SimpleNamespace
 
     from engine.api import KnowledgeRepositoryApi
-    from engine.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
 
     store = InMemorySourceDocumentStore()
     manager = IngestManager(
@@ -290,7 +290,7 @@ async def test_upload_skips_stale_vectors_if_document_deleted_during_embedding(
 
 async def test_sharded_long_pdf_matches_single_process_extraction(tmp_path: Path) -> None:
     """达到分片页数阈值的长 PDF 经子进程池按页并行抽取，结果与单进程一致（P38 I4）。"""
-    from engine.managers.ingest_manager import SHARD_MIN_PAGES
+    from engine.documents.ingest_manager import SHARD_MIN_PAGES
 
     pdf = tmp_path / "long_paper.pdf"
     doc = fitz.open()
@@ -318,12 +318,12 @@ async def test_sharded_long_pdf_matches_single_process_extraction(tmp_path: Path
 
 def test_short_pdf_skips_sharding(tmp_path: Path) -> None:
     """低于页数阈值的短 PDF 一步返回完整制品，不拆成 _PdfShardPlan（P38 I4）。"""
-    from engine.managers.ingest_manager import (
+    from engine.documents.ingest_manager import (
         SHARD_MIN_PAGES,
         _extract_or_plan_artifact,
         _PdfShardPlan,
     )
-    from engine.managers.markdown_extractor import MarkdownArtifact
+    from engine.documents.markdown_extractor import MarkdownArtifact
 
     short_pdf = _pdf(tmp_path / "short.pdf")
     short_result = _extract_or_plan_artifact(short_pdf, "doc-short", SHARD_MIN_PAGES)

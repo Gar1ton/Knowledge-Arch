@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from engine.adapters.tools.registry import SETTINGS_HOME as TOOLS_HOME
+from engine.papers.tools.registry import SETTINGS_HOME as TOOLS_HOME
 from engine.settings.schema import SPECS
 
 I18N_DESKTOP = Path(__file__).resolve().parents[2] / "frontend" / "lib" / "i18nDesktop.ts"

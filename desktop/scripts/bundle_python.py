@@ -42,7 +42,7 @@ _IGNORE_PATTERNS = shutil.ignore_patterns(
 _TEST_ONLY = frozenset({
     "engine/storage/memory.py",
     "engine/storage/sync_target_memory.py",
-    "engine/repository/vector_store/memory.py",
+    "engine/search/vector_store/memory.py",
 })
 PTH_NAME = "knowledge_arch.pth"
 BUNDLE_MARKER = ".ka_bundle"  # 与 server/bytecode_cache.py 一致

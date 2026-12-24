@@ -571,7 +571,7 @@ async def test_pause_gate_enters_paused_and_resume_accumulates_seconds() -> None
 async def test_restore_paused_job_resumes_same_job_id_and_only_pending_docs(tmp_path) -> None:
     from engine.api import KnowledgeRepositoryApi
     from engine.domain.models import DocumentChunk, SourceDocument
-    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
     from engine.storage.memory import InMemorySourceDocumentStore
 
     inserted: list[str] = []
@@ -675,7 +675,7 @@ async def test_llm_call_count_does_not_run_ahead_of_document_chunks(tmp_path) ->
     """
     from engine.api import KnowledgeRepositoryApi
     from engine.domain.models import DocumentChunk, SourceDocument
-    from engine.index_compatibility import IndexCompatibilityStore
+    from engine.search.index_compatibility import IndexCompatibilityStore
     from engine.storage.memory import InMemorySourceDocumentStore
 
     seen: dict[str, int] = {}

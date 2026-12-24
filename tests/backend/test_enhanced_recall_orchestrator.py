@@ -9,16 +9,16 @@ from __future__ import annotations
 
 import pytest
 
-from engine.domain.models import DocumentChunk
-from engine.pipelines.deep_thinking_prompts import JsonContractError
-from engine.pipelines.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
-from engine.pipelines.enhanced_recall_prompts import (
+from engine.answers.deep_thinking_prompts import JsonContractError
+from engine.answers.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
+from engine.answers.enhanced_recall_prompts import (
     build_synth_check_system,
     parse_plan_lite,
     parse_synth_check,
 )
-from engine.pipelines.retrieval_orchestrator import ChunkSignal, RetrievalOutcome
-from engine.repository.reranker.noop import NoopReranker
+from engine.domain.models import DocumentChunk
+from engine.search.reranker.noop import NoopReranker
+from engine.search.retrieval_orchestrator import ChunkSignal, RetrievalOutcome
 from engine.settings.config import EnhancedRecallConfig
 
 # ── 脚本化响应 ──────────────────────────────────────────────
@@ -456,8 +456,8 @@ async def test_enhanced_corrective_executes_search_in_doc_action():
         '"actions":[{"kind":"search_in_doc","source_id":"c1","query":"Table 2 F1",'
         '"reason":"need F1 score"}]}'
     )
-    from engine.pipelines.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
-    from engine.repository.reranker.noop import NoopReranker
+    from engine.answers.enhanced_recall_orchestrator import EnhancedRecallOrchestrator
+    from engine.search.reranker.noop import NoopReranker
     from engine.settings.config import EnhancedRecallConfig
 
     llm = ScriptedLLM([PLAN_OK, synth_with_doc_action, SYNTH_SUFFICIENT])

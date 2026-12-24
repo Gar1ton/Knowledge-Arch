@@ -8,8 +8,8 @@ from datetime import datetime, timezone
 
 import pytest
 
+from engine.documents.category_manager import CategoryManager
 from engine.domain.models import SourceDocument
-from engine.managers.category_manager import CategoryManager
 from engine.storage.memory import InMemorySourceDocumentStore
 
 

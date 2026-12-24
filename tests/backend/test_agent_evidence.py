@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
+from engine.answers.agent_evidence import AgentEvidenceOrchestrator
 from engine.api import KnowledgeRepositoryApi
 from engine.domain.models import DocumentChunk, SourceDocument
-from engine.pipelines.agent_evidence import AgentEvidenceOrchestrator
-from engine.pipelines.retrieval_orchestrator import ChunkSignal, RetrievalOutcome
-from engine.repository.reranker.noop import NoopReranker
+from engine.search.reranker.noop import NoopReranker
+from engine.search.retrieval_orchestrator import ChunkSignal, RetrievalOutcome
 from engine.settings.config import DeepThinkingConfig, EnhancedRecallConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 

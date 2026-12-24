@@ -9,7 +9,7 @@ import asyncio
 
 import pytest
 
-from engine.pipelines.evidence_cache import (
+from engine.search.evidence_cache import (
     EmbeddingCacheKey,
     EvidenceSessionCache,
     RerankCacheKey,

@@ -8,7 +8,7 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING, Any
 
-from engine.pipelines.retrieval_orchestrator import RetrievalOutcome
+from engine.search.retrieval_orchestrator import RetrievalOutcome
 
 if TYPE_CHECKING:
     from engine.domain.models import DocumentChunk

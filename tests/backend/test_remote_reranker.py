@@ -9,8 +9,8 @@ import pytest
 from engine.capabilities.pipeline import detect_pipeline
 from engine.domain.models import DocumentChunk
 from engine.llm.base import ProviderProfile, api_key_ref_for
-from engine.repository.reranker import NoopReranker, build_reranker, remote
-from engine.repository.reranker.remote import (
+from engine.search.reranker import NoopReranker, build_reranker, remote
+from engine.search.reranker.remote import (
     RemoteReranker,
     RemoteRerankError,
     parse_rerank_scores,

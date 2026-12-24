@@ -26,7 +26,7 @@ from engine.domain.models import (
     SourceDocument,
     SyncTargetKind,
 )
-from engine.index_compatibility import IndexCompatibilityStore
+from engine.search.index_compatibility import IndexCompatibilityStore
 from engine.settings.config import Config
 from engine.settings.secret_store import EncryptedSecretStore
 from engine.storage.memory import InMemorySourceDocumentStore
@@ -2003,8 +2003,8 @@ async def test_graph_mixed_ask_returns_structured_not_ready(tmp_path: Path) -> N
 
 async def test_graph_mixed_ask_returns_renamed_failure_status(tmp_path: Path) -> None:
     """图谱 workspace 已就绪但查询失败时，HTTP 契约使用 graph_mixed_failed。"""
-    from engine.index_compatibility import IndexCompatibilityStore
-    from engine.pipelines.retrieval_orchestrator import RetrievalOutcome
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.search.retrieval_orchestrator import RetrievalOutcome
 
     class Registry:
         def has_workspace(self, collection: str) -> bool:
@@ -2061,7 +2061,7 @@ async def test_graph_mixed_ask_returns_renamed_failure_status(tmp_path: Path) ->
 
 async def test_ask_progress_route_not_found(tmp_path: Path) -> None:
     """GET /api/ask/progress/{cid} — 不存在的 cid 应返回 404。"""
-    from engine.ask_progress import ProgressStore
+    from engine.answers.ask_progress import ProgressStore
 
     api = KnowledgeRepositoryApi(
         source_store=InMemorySourceDocumentStore(),
@@ -2083,7 +2083,7 @@ async def test_ask_progress_route_not_found(tmp_path: Path) -> None:
 
 async def test_ask_progress_route_found(tmp_path: Path) -> None:
     """GET /api/ask/progress/{cid} — 已设置进度时应返回 stage + pct。"""
-    from engine.ask_progress import ProgressStore
+    from engine.answers.ask_progress import ProgressStore
 
     progress_store = ProgressStore()
     progress_store.set("test-cid-123", "vector_search", 20)

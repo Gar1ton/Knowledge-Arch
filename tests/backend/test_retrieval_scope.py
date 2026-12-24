@@ -12,8 +12,8 @@ from engine.domain.models import (
     ZoteroCollection,
     ZoteroTag,
 )
-from engine.index_compatibility import IndexCompatibilityStore
-from engine.pipelines.retrieval_orchestrator import (
+from engine.search.index_compatibility import IndexCompatibilityStore
+from engine.search.retrieval_orchestrator import (
     SCOPE_COLLECTION,
     SCOPE_DOCUMENT,
     SCOPE_ITEM,

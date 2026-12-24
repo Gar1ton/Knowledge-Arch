@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from engine.index_compatibility import IndexCompatibilityStore, embedding_fingerprint
+from engine.search.index_compatibility import IndexCompatibilityStore, embedding_fingerprint
 from engine.settings.config import EmbeddingConfig
 
 
