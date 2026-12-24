@@ -13,13 +13,24 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.common.runtime_probe import milvus_runtime_status
 from engine.common.runtime_probe import module_available as _module_available
 
 # 依赖探测收口至能力注册表；保留模块内 _module_available 名以兼容既有测试的 monkeypatch。
 from engine.domain.paper_import import DEFAULT_TEMPLATE as _DEFAULT_FILENAME_TEMPLATE
+from engine.settings.view import (
+    embedding_section_from_settings,
+    has_notion_token_from_settings,
+    models_section_from_settings,
+    provider_count_from_settings,
+    rerank_section_from_settings,
+    section_from_settings,
+)
+
+if TYPE_CHECKING:
+    from engine.settings.store import SettingsStore
 
 # ── 环境变量名（机密来源）────────────────────────────────────────
 
@@ -435,11 +446,36 @@ class ModelAssignments:
 
 @dataclass
 class Config:
-    """原始配置的唯一解析入口。持有 raw dict，按需产出各子系统的 typed config。"""
+    """类型化配置门面：生产经 `Config.from_settings(store)` 实时读取 `SettingsStore`；
+    仅旧插件配置迁移与极简单测使用 `raw` dict。
+    """
 
     raw: dict[str, Any] = field(default_factory=dict)
     runtime_diagnostics: list[str] = field(default_factory=list)
     runtime_embedding_dimension: int | None = None
+    _settings: SettingsStore | None = field(default=None, repr=False)
+
+    @classmethod
+    def from_settings(cls, settings: SettingsStore) -> Config:
+        """构造实时读取 `SettingsStore` 的类型化配置视图（零中间字典拷贝）。"""
+        return cls(_settings=settings)
+
+    def _get_section(self, section: str) -> dict[str, Any]:
+        if self._settings is not None:
+            return section_from_settings(self._settings, section)
+        return _section(self.raw, section)
+
+    def provider_count(self) -> int:
+        if self._settings is not None:
+            return provider_count_from_settings(self._settings)
+        provider_info = self.raw.get("providers")
+        return int(provider_info.get("count") or 0) if isinstance(provider_info, dict) else 0
+
+    def has_notion_token(self) -> bool:
+        if self._settings is not None:
+            return has_notion_token_from_settings(self._settings)
+        notion_raw = self.raw.get("notion_sync")
+        return isinstance(notion_raw, dict) and bool(str(notion_raw.get("token") or "").strip())
 
     def set_value(self, section: str, key: str, value: Any) -> None:
         """更新内存中的单个配置值。"""
@@ -647,7 +683,7 @@ class Config:
         return diagnostics + list(self.runtime_diagnostics)
 
     def get_source_store_config(self) -> SourceStoreConfig:
-        s = _section(self.raw, "source_store")
+        s = self._get_section("source_store")
         return SourceStoreConfig(
             db_filename=s.get("db_filename", SourceStoreConfig.db_filename),
             default_collection=s.get("default_collection", SourceStoreConfig.default_collection),
@@ -657,7 +693,7 @@ class Config:
         )
 
     def get_r2_sync_config(self) -> R2SyncConfig:
-        s = _section(self.raw, "r2_sync")
+        s = self._get_section("r2_sync")
         return R2SyncConfig(
             enabled=bool(s.get("enabled", R2SyncConfig.enabled)),
             account_id=s.get("account_id", R2SyncConfig.account_id),
@@ -670,7 +706,7 @@ class Config:
         )
 
     def get_notion_sync_config(self) -> NotionSyncConfig:
-        s = _section(self.raw, "notion_sync")
+        s = self._get_section("notion_sync")
         sync_mode = str(s.get("sync_mode", NotionSyncConfig.sync_mode)).strip().lower()
         if sync_mode not in {NOTION_SYNC_PRESERVE, NOTION_SYNC_STRICT}:
             sync_mode = NotionSyncConfig.sync_mode
@@ -692,7 +728,7 @@ class Config:
 
     def get_tools_config(self) -> ToolsConfig:
         """原始键形如 `<工具名>.enabled` / `<工具名>.<设置名>`（设置项由工具声明生成）。"""
-        s = _section(self.raw, TOOLS_SECTION)
+        s = self._get_section(TOOLS_SECTION)
         d = ToolsConfig
         enabled: dict[str, bool] = {}
         values: dict[str, dict[str, object]] = {}
@@ -713,12 +749,12 @@ class Config:
         )
 
     def get_paper_import_config(self) -> PaperImportConfig:
-        s = _section(self.raw, PAPER_IMPORT_SECTION)
+        s = self._get_section(PAPER_IMPORT_SECTION)
         template = str(s.get("filename_template") or "").strip()
         return PaperImportConfig(filename_template=template or PaperImportConfig.filename_template)
 
     def get_vision_config(self) -> VisionConfig:
-        s = _section(self.raw, "vision")
+        s = self._get_section("vision")
         return VisionConfig(
             enabled=bool(s.get("enabled", VisionConfig.enabled)),
             max_concurrency=min(8, max(1, _int_or_default(
@@ -728,7 +764,7 @@ class Config:
         )
 
     def get_graph_config(self) -> GraphConfig:
-        s = _section(self.raw, "graph")
+        s = self._get_section("graph")
         query_mode = str(s.get("query_mode", GraphConfig.query_mode))
         if query_mode not in {"local", "global", "hybrid", "naive", "mix", "bypass"}:
             query_mode = GraphConfig.query_mode
@@ -752,7 +788,7 @@ class Config:
         )
 
     def get_zotero_sync_config(self) -> ZoteroSyncConfig:
-        s = _section(self.raw, "zotero_sync")
+        s = self._get_section("zotero_sync")
         access_mode = str(s.get("access_mode", ZoteroSyncConfig.access_mode))
         if access_mode not in {ZOTERO_ACCESS_LOCAL, ZOTERO_ACCESS_SERVER}:
             access_mode = ZoteroSyncConfig.access_mode
@@ -784,7 +820,7 @@ class Config:
         )
 
     def get_vector_db_config(self) -> VectorDbConfig:
-        s = _section(self.raw, "vector_db")
+        s = self._get_section("vector_db")
         raw_auto = s.get("auto_index_enabled", VectorDbConfig.auto_index_enabled)
         auto_index = bool(raw_auto) if not isinstance(raw_auto, bool) else raw_auto
         raw_rebuild = s.get("auto_rebuild_enabled", VectorDbConfig.auto_rebuild_enabled)
@@ -824,9 +860,14 @@ class Config:
         )
 
     def get_embedding_config(self) -> EmbeddingConfig:
-        current = _section(self.raw, "embedding")
-        legacy_vector = _section(self.raw, "vector_db")
-        legacy_graph = _section(self.raw, "graph")
+        if self._settings is not None:
+            current = embedding_section_from_settings(self._settings, EmbeddingConfig.base_url)
+            legacy_vector: dict[str, Any] = {}
+            legacy_graph: dict[str, Any] = {}
+        else:
+            current = _section(self.raw, "embedding")
+            legacy_vector = _section(self.raw, "vector_db")
+            legacy_graph = _section(self.raw, "graph")
         provider = str(
             current.get(
                 "provider",
@@ -872,7 +913,7 @@ class Config:
         )
 
     def get_ask_agent_config(self) -> AskAgentConfig:
-        s = _section(self.raw, "ask")
+        s = self._get_section("ask")
         answer_language = str(s.get("answer_language", AskAgentConfig.answer_language))
         if answer_language not in {"auto", "zh", "en"}:
             answer_language = AskAgentConfig.answer_language
@@ -888,7 +929,11 @@ class Config:
         )
 
     def get_rerank_config(self) -> RerankConfig:
-        s = _section(self.raw, "rerank")
+        s = (
+            rerank_section_from_settings(self._settings)
+            if self._settings is not None
+            else _section(self.raw, "rerank")
+        )
         provider = str(s.get("provider", RerankConfig.provider)).strip().lower()
         if provider == "auto":
             # auto（默认或显式均同义）：装了 sentence-transformers 即启用本地 cross-encoder，
@@ -916,7 +961,7 @@ class Config:
         )
 
     def get_deep_thinking_config(self) -> DeepThinkingConfig:
-        s = _section(self.raw, "deep_thinking")
+        s = self._get_section("deep_thinking")
         return DeepThinkingConfig(
             max_rounds=max(1, int(s.get("max_rounds", DeepThinkingConfig.max_rounds))),
             max_sub_queries=max(
@@ -963,7 +1008,11 @@ class Config:
         )
 
     def get_model_assignments(self) -> ModelAssignments:
-        s = _section(self.raw, "models")
+        s = (
+            models_section_from_settings(self._settings)
+            if self._settings is not None
+            else _section(self.raw, "models")
+        )
         return ModelAssignments(
             chat=str(s.get("chat") or ""),
             research=str(s.get("research") or ""),
@@ -972,7 +1021,7 @@ class Config:
         )
 
     def get_enhanced_recall_config(self) -> EnhancedRecallConfig:
-        s = _section(self.raw, "enhanced_recall")
+        s = self._get_section("enhanced_recall")
         return EnhancedRecallConfig(
             max_sub_queries=max(
                 1, int(s.get("max_sub_queries", EnhancedRecallConfig.max_sub_queries))

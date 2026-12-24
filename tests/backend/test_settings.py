@@ -10,7 +10,6 @@ import pytest
 from engine.llm.base import ProviderProfile, api_key_ref_for
 from engine.search.index_compatibility import embedding_fingerprint
 from engine.settings.base import SettingsValidationError
-from engine.settings.config import Config
 from engine.settings.legacy_keys import apply_translation, translate
 from engine.settings.memory import MemorySecretStore
 from engine.settings.schema import (
@@ -169,7 +168,7 @@ def test_bridge_maps_targets_and_merged_device() -> None:
         "flow.r2.access_key_id": "ak",
         "flow.answer.system_prompt": "You are terse.",
     })
-    cfg = Config(store.to_config_raw())
+    cfg = store.as_config()
     assert cfg.get_graph_config().query_mode == "global"
     assert cfg.get_embedding_config().device == "cpu"
     assert cfg.get_rerank_config().device == "cpu"
@@ -179,7 +178,7 @@ def test_bridge_maps_targets_and_merged_device() -> None:
 
 def test_bridge_keeps_frozen_fingerprints_for_local_and_provider_backed_external() -> None:
     local = SettingsStore.in_memory({"flow.embedding.source": "local"})
-    local_cfg = Config(local.to_config_raw()).get_embedding_config()
+    local_cfg = local.as_config().get_embedding_config()
     assert embedding_fingerprint(local_cfg, 384) == (
         "901fa583ba316a6ba3174b92a009840be8e4708296a12de9b23e8dba41a5351e"
     )
@@ -194,7 +193,7 @@ def test_bridge_keeps_frozen_fingerprints_for_local_and_provider_backed_external
     external.set(
         "flow.embedding.source", {"provider_id": "example", "model": "text-embedding-3-small"}
     )
-    ext_cfg = Config(external.to_config_raw()).get_embedding_config()
+    ext_cfg = external.as_config().get_embedding_config()
     assert (ext_cfg.provider, ext_cfg.api_key) == ("external", "emb-key")
     assert embedding_fingerprint(ext_cfg, 1536) == (
         "70a10d12bb9494ebd1dacea230f7d594fb38f1eb14c8a6e6f4c0c30db3166304"
@@ -207,7 +206,7 @@ def test_bridge_reports_model_assignments() -> None:
         ProviderProfile("lmstudio", "openai_compatible", "LM", "http://localhost:1234/v1").to_dict()
     ])
     store.set("flow.models.chat", {"provider_id": "lmstudio", "model": "qwen"})
-    models = Config(store.to_config_raw()).get_model_assignments()
+    models = store.as_config().get_model_assignments()
     assert (models.chat, models.research, models.graph) == ("lmstudio:qwen", "", "")
     assert models.graph_is_local is True  # graph 跟随 chat，落在本机
 
@@ -307,7 +306,7 @@ def test_apply_translation_round_trips_into_config(monkeypatch) -> None:
     monkeypatch.delenv("KR_R2_SECRET_ACCESS_KEY", raising=False)
     store = SettingsStore.in_memory()
     apply_translation(store, translate(_legacy_plugin_config()))
-    cfg = Config(store.to_config_raw())
+    cfg = store.as_config()
     assert cfg.get_r2_sync_config().secret_access_key == "sk-r2"
     assert cfg.get_graph_config().enabled is True
     assert cfg.get_model_assignments().research == "deepseek:deepseek-chat"
@@ -431,7 +430,7 @@ def test_legacy_snapshot_portable_config_is_translated_on_restore(tmp_path: Path
 
 def test_fresh_settings_default_to_online_embedding_and_rerank() -> None:
     """新版默认线上：未选连接时 Embedding 待配置（不探针）、Rerank 不重排。"""
-    cfg = Config(SettingsStore.in_memory().to_config_raw())
+    cfg = SettingsStore.in_memory().as_config()
     emb = cfg.get_embedding_config()
     assert (emb.provider, emb.base_url, emb.model) == ("external", "", "")
     assert cfg.get_rerank_config().provider == "noop"
@@ -442,6 +441,6 @@ def test_fresh_settings_default_to_online_embedding_and_rerank() -> None:
     ).to_dict()])
     store.set("flow.embedding.source", {"provider_id": "jina", "model": "jina-embeddings-v3"})
     store.set("flow.retrieval.rerank.remote", {"provider_id": "jina", "model": "jina-reranker-v2"})
-    cfg = Config(store.to_config_raw())
+    cfg = store.as_config()
     assert cfg.get_embedding_config().base_url == "https://api.jina.ai/v1"
     assert cfg.get_rerank_config().provider == "remote"  # 默认 provider 即 remote

@@ -275,8 +275,7 @@ def detect_pipeline(config: Config) -> list[dict[str, Any]]:
     }
 
     # ⑧ 模型供应商：连接列表（地址 + 密钥）；没有任何连接时问答与图谱都无模型可用。
-    provider_info = config.raw.get("providers")
-    provider_count = int(provider_info.get("count") or 0) if isinstance(provider_info, dict) else 0
+    provider_count = config.provider_count()
     providers_stage = {
         "id": "providers",
         "current": str(provider_count),
@@ -290,8 +289,7 @@ def detect_pipeline(config: Config) -> list[dict[str, Any]]:
     }
 
     # ⑨ Notion：REST API，需 token + 目标库（或建库用的父页面）。启用开关需重启。
-    notion_raw = config.raw.get("notion_sync")
-    notion_token = isinstance(notion_raw, dict) and bool(str(notion_raw.get("token") or "").strip())
+    notion_token = config.has_notion_token()
     notion_target = bool(notion_cfg.database_id or notion_cfg.parent_page_id)
     if not notion_cfg.enabled:
         notion_status = STATUS_OFF

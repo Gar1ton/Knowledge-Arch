@@ -298,10 +298,11 @@ class SettingsStore:
 
     # ── 与既有 Config 的桥 ──────────────────────────────────────────
 
-    def to_config_raw(self) -> dict[str, Any]:
-        from engine.settings.bridge import settings_to_config_raw
+    def as_config(self) -> Any:
+        """返回实时读取本 SettingsStore 的类型化 `Config` 视图。"""
+        from engine.settings.config import Config
 
-        return settings_to_config_raw(self)
+        return Config.from_settings(self)
 
 
 __all__ = ["DOCUMENT_VERSION", "SettingChange", "SettingsStore", "mask_secret", "normalize_value"]

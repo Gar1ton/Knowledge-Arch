@@ -77,7 +77,7 @@ class AppInitializer:
         self._settings = settings
         # 可选组件管理器由进程薄壳构造（需在 initialize 之前激活 sys.path），这里只转交门面。
         self.extras_manager = extras
-        self._config = Config(settings.to_config_raw())
+        self._config = Config.from_settings(settings)
         self.provider_registry = ProviderRegistry(settings)
         self.model_router = ModelRouter(settings, self.provider_registry)
         self._exit_stack: AsyncExitStack | None = None
@@ -210,13 +210,13 @@ class AppInitializer:
 
         if await asyncio.to_thread(apply_pending_restore, self._data_dir, self._config):
             self._settings.reload()
-            self._config = Config(self._settings.to_config_raw())
+            self._config = Config.from_settings(self._settings)
             logger.info("Pending R2 restore applied; continuing startup with the restored settings")
 
         from engine.legacy_import.apply import apply_pending_legacy_import
 
         if await asyncio.to_thread(apply_pending_legacy_import, self._data_dir, self._settings):
-            self._config = Config(self._settings.to_config_raw())
+            self._config = Config.from_settings(self._settings)
             logger.info("Old plugin data swapped in; continuing startup with the imported settings")
 
     async def _init_database_and_store(self, source_cfg: Any) -> Path:
@@ -1116,7 +1116,7 @@ class AppInitializer:
                 )
                 await self.teardown()
                 self._settings.reload()
-                self._config = Config(self._settings.to_config_raw())
+                self._config = Config.from_settings(self._settings)
                 await self.initialize()
                 if not raise_after_recovery:
                     return
