@@ -48,10 +48,6 @@ class SettingsApiMixin:
         self._require_settings().secrets.forget_master_key()
         return {"status": "ok"}
 
-    def _refresh_config_from_settings(self) -> None:
-        if self._config is not None and self._settings_store is not None:
-            self._config.raw = self._settings_store.to_config_raw()
-
     # ── 设置 ──────────────────────────────────────────────────────
 
     def get_settings_schema(self, home: str | None = None) -> dict[str, Any]:
@@ -96,7 +92,6 @@ class SettingsApiMixin:
         if key == "flow.zotero.access_mode":
             await self._check_zotero_access_mode_switch(str(value))
         change = settings.set(key, value)
-        self._refresh_config_from_settings()
         consequence = change.effective_consequence
         if consequence == CONSEQUENCE_REBUILD:
             await self._invalidate_embedding_indexes(f"Setting changed: {key}")

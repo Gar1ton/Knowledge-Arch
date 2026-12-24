@@ -1,13 +1,7 @@
-"""SettingsStore → 既有 `Config` 原始 dict 的桥。
+"""SettingsStore → `Config` 实时只读视图（取代旧的 `bridge.py` 整表 raw dict 拷贝）。
 
-既有 `XxxConfig` dataclass 与各子系统都只认 `Config(raw)`；这里按 SettingSpec.target 把新键
-展开成 {section: {key: value}}，再补上需要跨键组合的几项：
-- embedding：source=local → provider=local + model=local_model；source=ModelRef →
-  provider=external + 连接的 base_url + 模型名 + 连接密钥。指纹载荷（provider/model/base_url）
-  与插件版一致，换存储不会让既有索引被判为不兼容。
-- models：各角色的「连接:模型」标签，只用于状态展示。
-- notion：token（REST 客户端现取，这里只用于数据流节点的就绪判断）。
-- providers：连接数量（数据流「模型供应商」节点的状态）。
+每次读取按需从 `SettingsStore` 现取对应设置键与连接档案，不再在每次写设置后重整一整份
+`{section: {key: value}}` 原始字典，也不再需要 `_refresh_config_from_settings()` 手动同步。
 """
 
 from __future__ import annotations
@@ -16,11 +10,11 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from engine.domain.providers import ROLES, ModelRef, ProviderProfile
-from engine.settings.config import EmbeddingConfig
-from engine.settings.schema import EMBEDDING_SOURCE_LOCAL, SPECS
 
 if TYPE_CHECKING:
     from engine.settings.store import SettingsStore
+
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "0.0.0.0"})
 
 
 def _profiles(store: SettingsStore) -> dict[str, ProviderProfile]:
@@ -34,9 +28,6 @@ def _profiles(store: SettingsStore) -> dict[str, ProviderProfile]:
     return profiles
 
 
-_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "0.0.0.0"})
-
-
 def _is_local_url(url: str) -> bool:
     return (urlsplit(url).hostname or "").lower() in _LOCAL_HOSTS
 
@@ -45,29 +36,36 @@ def resolve_model_ref(store: SettingsStore, key: str) -> ModelRef | None:
     return ModelRef.parse(store.get(key))
 
 
-def settings_to_config_raw(store: SettingsStore) -> dict[str, Any]:
-    raw: dict[str, dict[str, Any]] = {}
-    for spec in SPECS:
-        if not spec.target:
-            continue
-        value = store.get(spec.key)
-        for section, key in spec.target:
-            raw.setdefault(section, {})[key] = value
+def section_from_settings(store: SettingsStore, section: str) -> dict[str, Any]:
+    """按需只读取单个 section 的键值（来自 schema target 索引），避免整表展开。"""
+    from engine.settings.schema import SPECS
 
-    profiles = _profiles(store)
-    embedding = raw.setdefault("embedding", {})
+    out: dict[str, Any] = {}
+    for spec in SPECS:
+        for target_section, target_key in spec.target:
+            if target_section == section:
+                out[target_key] = store.get(spec.key)
+    return out
+
+
+def embedding_section_from_settings(
+    store: SettingsStore, default_base_url: str
+) -> dict[str, Any]:
+    """直接从 SettingsStore 组装 embedding 段（含连接档案解析与密钥现取）。"""
+    from engine.settings.schema import EMBEDDING_SOURCE_LOCAL
+
+    out = section_from_settings(store, "embedding")
     source = store.get("flow.embedding.source")
     ref = ModelRef.parse(source)
     if source == EMBEDDING_SOURCE_LOCAL:
-        embedding.update(
+        out.update(
             provider="local",
             model=store.get("flow.embedding.local_model"),
-            base_url=EmbeddingConfig.base_url,
+            base_url=default_base_url,
         )
     else:
-        # 默认线上：还没选连接（或连接已删除）时 base_url 为空，节点显示待配置。
-        profile = profiles.get(ref.provider_id) if ref else None
-        embedding.update(
+        profile = _profiles(store).get(ref.provider_id) if ref else None
+        out.update(
             provider="external",
             model=ref.model if ref else "",
             base_url=profile.base_url if profile else "",
@@ -77,16 +75,20 @@ def settings_to_config_raw(store: SettingsStore) -> dict[str, Any]:
                 else ""
             ),
         )
+    return out
 
-    # 线上 Rerank：地址与密钥来自所选连接；没选连接则不重排。
-    rerank = raw.setdefault("rerank", {})
+
+def rerank_section_from_settings(store: SettingsStore) -> dict[str, Any]:
+    """直接从 SettingsStore 组装 rerank 段（含线上 Rerank 连接解析）。"""
+    out = section_from_settings(store, "rerank")
     if store.get("flow.retrieval.rerank.provider") == "remote":
         rerank_ref = resolve_model_ref(store, "flow.retrieval.rerank.remote")
+        profiles = _profiles(store)
         rerank_profile = profiles.get(rerank_ref.provider_id) if rerank_ref else None
         if rerank_ref is None or rerank_profile is None:
-            rerank["provider"] = "noop"
+            out["provider"] = "noop"
         else:
-            rerank.update(
+            out.update(
                 model=rerank_ref.model,
                 base_url=rerank_profile.base_url,
                 api_key=(
@@ -95,7 +97,12 @@ def settings_to_config_raw(store: SettingsStore) -> dict[str, Any]:
                     else ""
                 ),
             )
+    return out
 
+
+def models_section_from_settings(store: SettingsStore) -> dict[str, Any]:
+    """直接从 SettingsStore 组装各 LLM 角色分配标签与本机判定。"""
+    profiles = _profiles(store)
     models: dict[str, Any] = {}
     for role in ROLES:
         role_ref = resolve_model_ref(store, f"flow.models.{role}")
@@ -105,10 +112,23 @@ def settings_to_config_raw(store: SettingsStore) -> dict[str, Any]:
     )
     graph_profile = profiles.get(graph_ref.provider_id) if graph_ref else None
     models["graph_is_local"] = bool(graph_profile and _is_local_url(graph_profile.base_url))
-    raw["models"] = models
-    raw["providers"] = {"count": len(profiles)}
-    raw.setdefault("notion_sync", {})["token"] = store.get("flow.notion.token")
-    return raw
+    return models
 
 
-__all__ = ["resolve_model_ref", "settings_to_config_raw"]
+def provider_count_from_settings(store: SettingsStore) -> int:
+    return len(_profiles(store))
+
+
+def has_notion_token_from_settings(store: SettingsStore) -> bool:
+    return bool(str(store.get("flow.notion.token") or "").strip())
+
+
+__all__ = [
+    "embedding_section_from_settings",
+    "has_notion_token_from_settings",
+    "models_section_from_settings",
+    "provider_count_from_settings",
+    "rerank_section_from_settings",
+    "resolve_model_ref",
+    "section_from_settings",
+]

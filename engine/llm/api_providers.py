@@ -42,7 +42,6 @@ class ProvidersApiMixin:
             timeout_sec=int(payload.get("timeout_sec") or 120),
             provider_id=str(payload.get("id") or ""),
         )
-        self._refresh_config_from_settings()
         return registry.public(profile)
 
     async def update_provider(self, provider_id: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -58,7 +57,6 @@ class ProvidersApiMixin:
         )
         if "api_key" in payload:
             registry.set_api_key(provider_id, str(payload.get("api_key") or ""))
-        self._refresh_config_from_settings()
         rebuild = (
             "flow.embedding.source" in registry.references(provider_id)
             and profile.base_url != before.base_url
@@ -76,13 +74,10 @@ class ProvidersApiMixin:
 
     def delete_provider(self, provider_id: str) -> dict[str, Any]:
         self._require_registry().delete(provider_id)
-        self._refresh_config_from_settings()
         return {"status": "deleted", "id": provider_id}
 
     async def test_provider(self, provider_id: str) -> dict[str, Any]:
-        result = await self._require_registry().test(provider_id)
-        self._refresh_config_from_settings()
-        return result
+        return await self._require_registry().test(provider_id)
 
     async def refresh_provider_models(self, provider_id: str) -> dict[str, Any]:
         try:

@@ -12,7 +12,6 @@ from engine.api import KnowledgeRepositoryApi
 from engine.domain.models import DocumentChunk, SourceDocument
 from engine.llm.registry import ProviderRegistry
 from engine.search.index_compatibility import IndexCompatibilityStore
-from engine.settings.config import Config
 from engine.settings.store import SettingsStore
 from engine.storage.memory import InMemorySourceDocumentStore
 from server.__main__ import migrate_legacy_runtime_config, open_settings
@@ -35,7 +34,7 @@ async def _api(tmp_path: Path) -> tuple[KnowledgeRepositoryApi, SettingsStore, A
     compat.mark_milvus_compatible("fp")
     api = KnowledgeRepositoryApi(
         source_store=store,
-        config=Config(settings.to_config_raw()),
+        config=settings.as_config(),
         settings_store=settings,
         provider_registry=ProviderRegistry(settings),
         vector_store=InMemoryVectorStore(),

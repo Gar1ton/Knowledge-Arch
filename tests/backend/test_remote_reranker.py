@@ -216,7 +216,7 @@ def test_bridge_injects_connection_into_rerank_config() -> None:
     store.set("flow.retrieval.rerank.provider", "remote")
     store.set("flow.retrieval.rerank.remote", {"provider_id": "jina", "model": "jina-reranker-v2"})
 
-    cfg = Config(store.to_config_raw()).get_rerank_config()
+    cfg = store.as_config().get_rerank_config()
 
     assert (cfg.provider, cfg.model, cfg.base_url, cfg.api_key) == (
         "remote", "jina-reranker-v2", "https://api.jina.ai/v1", "jina-key"
@@ -226,7 +226,7 @@ def test_bridge_injects_connection_into_rerank_config() -> None:
 def test_bridge_turns_remote_without_connection_into_noop() -> None:
     store = _store_with_connection()
     store.set("flow.retrieval.rerank.provider", "remote")
-    assert Config(store.to_config_raw()).get_rerank_config().provider == "noop"
+    assert store.as_config().get_rerank_config().provider == "noop"
 
 
 def test_remote_rerank_is_ready_without_local_component(monkeypatch) -> None:

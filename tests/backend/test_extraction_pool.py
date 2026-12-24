@@ -356,11 +356,10 @@ async def test_import_concurrency_setting_updates_manager_live(tmp_path: Path) -
     """修改 flow.import.max_concurrency 无需重启，热更新 IngestManager（P38 I5）。"""
     from engine.api import KnowledgeRepositoryApi
     from engine.llm.registry import ProviderRegistry
-    from engine.settings.config import Config
     from engine.settings.store import SettingsStore
 
     settings = SettingsStore.in_memory()
-    config = Config(settings.to_config_raw())
+    config = settings.as_config()
     assert config.get_source_store_config().import_concurrency == 3
 
     store = InMemorySourceDocumentStore()
