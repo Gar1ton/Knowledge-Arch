@@ -14,7 +14,7 @@ import asyncio
 import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from kacore.domain.deep_thinking import (
     Checklist,
@@ -23,7 +23,7 @@ from kacore.domain.deep_thinking import (
     EvidenceItem,
     RoundTrace,
 )
-from kacore.pipelines.agent_evidence import retrieve_doc_searches
+from kacore.pipelines.agent_evidence import retrieve_doc_searches, retrieve_many
 from kacore.pipelines.answer_synthesis import synthesize_answer
 from kacore.pipelines.deep_thinking_evidence import rank_candidates, select_final_evidence
 from kacore.pipelines.deep_thinking_prompts import (
@@ -41,7 +41,12 @@ from kacore.pipelines.deep_thinking_prompts import (
     parse_verify,
 )
 from kacore.pipelines.deep_thinking_view import live_detail
-from kacore.pipelines.evidence_session import current_evidence_session, evidence_request
+from kacore.pipelines.evidence_session import (
+    EvidenceSession,
+    cached_document_labels,
+    current_evidence_session,
+    evidence_request,
+)
 from kacore.pipelines.llm_json import JSON_RETRY_SUFFIX, llm_json_call
 from kacore.pipelines.llm_json import est_tokens as _est_tokens
 from kacore.pipelines.prompt_language import PromptLang, prompt_lang
@@ -422,14 +427,8 @@ class DeepThinkingOrchestrator:
     async def _labels(
         self, doc_ids: Iterable[str], cache: dict[str, str]
     ) -> dict[str, str]:
-        """document_labels 的跨轮缓存：只对缓存缺失的 doc_id 查库，返回整个缓存映射。
-
-        返回值是 doc_id → 标签的超集映射，调用方按 doc_id 查找不受多余键影响。
-        """
-        missing = [d for d in {x for x in doc_ids if x} if d not in cache]
-        if missing:
-            cache.update(await self._retrieval.document_labels(missing))
-        return cache
+        """document_labels 的跨轮缓存：只对缓存缺失的 doc_id 查库，返回整个缓存映射。"""
+        return await cached_document_labels(self._retrieval, doc_ids, cache)
 
     def _next_round_queries(
         self,
@@ -572,30 +571,9 @@ class DeepThinkingOrchestrator:
         scope: RetrievalScope | None,
     ) -> list[tuple[str, RetrievalOutcome]]:
         """并发执行全库 sub_queries 检索；单条失败跳过，全失败上抛首个异常。"""
-        await self._retrieval.prefetch_query_embeddings(queries)
-        outcomes = await asyncio.gather(
-            *(
-                self._retrieval.retrieve_with_outcome(
-                    collection, q, self._cfg.wide_top_k, scope
-                )
-                for q in queries
-            ),
-            # 单个 sub_query 瞬断（embedding 超时/向量库抖动）不应废掉整轮推演：
-            # 失败的跳过并降级，全军覆没且无 baseline 时才向上抛。
-            return_exceptions=True,
+        return await retrieve_many(
+            self._retrieval, collection, queries, scope, top_k=self._cfg.wide_top_k
         )
-        results: list[tuple[str, RetrievalOutcome]] = []
-        for q, oc in zip(queries, outcomes):
-            if isinstance(oc, asyncio.CancelledError):
-                raise oc
-            if isinstance(oc, BaseException):
-                logger.warning("Sub-query retrieval failed, skipping %r: %s", q, oc)
-            else:
-                results.append((q, oc))
-        if not results and outcomes:
-            first_failure = next(oc for oc in outcomes if isinstance(oc, BaseException))
-            raise first_failure
-        return results
 
     async def _gather_round(
         self,
@@ -622,20 +600,17 @@ class DeepThinkingOrchestrator:
         if include_baseline is not None:
             query_outcomes.append((query, include_baseline))
         doc_outcomes: list[tuple[str, RetrievalOutcome]] = []
-        top_doc_hits: list[str] = []
         if queries and doc_searches:
             corpus_task = self._gather_corpus(collection, queries, scope)
             doc_task = retrieve_doc_searches(
                 self._retrieval, collection, doc_searches, top_k=4
             )
-            corpus_outcomes, (doc_outcomes, top_doc_hits) = await asyncio.gather(
-                corpus_task, doc_task
-            )
+            corpus_outcomes, doc_outcomes = await asyncio.gather(corpus_task, doc_task)
             query_outcomes.extend(corpus_outcomes)
         elif queries:
             query_outcomes.extend(await self._gather_corpus(collection, queries, scope))
         elif doc_searches:
-            doc_outcomes, top_doc_hits = await retrieve_doc_searches(
+            doc_outcomes = await retrieve_doc_searches(
                 self._retrieval, collection, doc_searches, top_k=4
             )
         for _dq, oc in doc_outcomes:
@@ -644,8 +619,6 @@ class DeepThinkingOrchestrator:
                 evidence.setdefault(chunk.chunk_id, EvidenceItem(chunk, "doc_search"))
         session = current_evidence_session.get()
         if session is not None:
-            if top_doc_hits:
-                session.mark_doc_search_hits(top_doc_hits)
             session.absorb(query_outcomes)
             # 结构锚点（题目点名的表 / 节）无条件保留：以前会话路径从不填 pinned_ids，锚点保护失效。
             for _q, oc in query_outcomes:
@@ -658,20 +631,15 @@ class DeepThinkingOrchestrator:
                         )
             # 仅从本轮新增查询池选出新增候选并入 evidence，避免后续轮次被前几轮的 12+ 个旧查询饿死。
             round_queries = [q for q, _ in query_outcomes]
-            cache = labels_cache if labels_cache is not None else {}
-            doc_labels = await self._labels((c.doc_id for c in session.chunks.values()), cache)
-            store = getattr(self._retrieval, "_source_store", None)
-            selected = await session.select(
+            selected = await session.select_and_expand(
+                self._retrieval,
                 self._reranker,
                 limit=self._cfg.deep_keep,
                 weight=self._cfg.rerank_weight,
                 pinned=pinned_ids,
                 queries=round_queries,
-                doc_labels=doc_labels,
-                source_store=store,
+                labels_cache=labels_cache,
             )
-            if store is not None:
-                selected = await session.expand(selected, store, limit=self._cfg.deep_keep)
             for chunk in selected:
                 evidence.setdefault(chunk.chunk_id, EvidenceItem(chunk, "aspect_coverage"))
             for chunk in baseline_floor:
@@ -716,10 +684,8 @@ class DeepThinkingOrchestrator:
         effective_pinned = set(pinned) | set(session.requested_reads)
         eligible = set(evidence) - (conflicting - effective_pinned)
         preferred = (supported_ids or set()) & eligible
-        cache = labels_cache if labels_cache is not None else {}
-        doc_labels = await self._labels((c.doc_id for c in session.chunks.values()), cache)
-        store = getattr(self._retrieval, "_source_store", None)
-        selected = await session.select(
+        return await session.select_and_expand(
+            self._retrieval,
             self._reranker,
             limit=limit,
             weight=self._cfg.rerank_weight,
@@ -727,10 +693,8 @@ class DeepThinkingOrchestrator:
             pinned=effective_pinned,
             preferred=preferred,
             prioritize_recent=True,
-            doc_labels=doc_labels,
-            source_store=store,
+            labels_cache=labels_cache,
         )
-        return await session.expand(selected, store, limit=limit) if store else selected
 
     async def _run_verification(
         self,
@@ -807,30 +771,18 @@ class DeepThinkingOrchestrator:
                 est_tokens += vtokens
             except JsonContractError as exc:
                 est_tokens += exc.tokens
-                if session is not None:
-                    session.verify_rounds.append({
-                        "round": vround + 1,
-                        "draft_chars": len(answer),
-                        "draft_head": answer[:600],
-                        "evidence_ids": [c.chunk_id for c in final],
-                        "kept": best is None,
-                        "verify_error": str(exc),
-                    })
+                self._record_verify_round(
+                    session, vround, answer, final, kept=best is None, verify_error=str(exc)
+                )
                 if best is not None:
                     return (*best.to_return(), est_tokens)
                 return answer, status, False, [], [], final, est_tokens
             except Exception as exc:  # 校验 LLM 不可用 → 有已校验的上一稿就用它，
                 # 否则用 draft、标记未校验。
                 logger.warning("deep_thinking VERIFY llm unavailable: %s", exc)
-                if session is not None:
-                    session.verify_rounds.append({
-                        "round": vround + 1,
-                        "draft_chars": len(answer),
-                        "draft_head": answer[:600],
-                        "evidence_ids": [c.chunk_id for c in final],
-                        "kept": best is None,
-                        "verify_error": str(exc),
-                    })
+                self._record_verify_round(
+                    session, vround, answer, final, kept=best is None, verify_error=str(exc)
+                )
                 if best is not None:
                     return (*best.to_return(), est_tokens)
                 return answer, status, False, [], [], final, est_tokens
@@ -854,12 +806,13 @@ class DeepThinkingOrchestrator:
             # 补检词只用校验给出的信息缺口与硬缺失（P32 P4）：partial_claims 是答案里
             # 「部分有据」的断言句，不是检索词，以前也被拿去补检。
             recheck_gaps = list(dict.fromkeys(verify_result.info_gaps + hard))
-            if session is not None:
-                session.verify_rounds.append({
-                    "round": vround + 1,
-                    "draft_chars": len(answer),
-                    "draft_head": answer[:600],
-                    "evidence_ids": [c.chunk_id for c in final],
+            self._record_verify_round(
+                session,
+                vround,
+                answer,
+                final,
+                kept=kept_current,
+                extra={
                     "supported": verify_result.supported,
                     "complete": verify_result.complete,
                     "is_refusal": verify_result.is_refusal,
@@ -867,11 +820,11 @@ class DeepThinkingOrchestrator:
                     "hard_missing": list(hard),
                     "info_gaps": list(verify_result.info_gaps),
                     "partial_claims": list(verify_result.partial_claims),
-                    "kept": kept_current,
                     "recheck_queries": (
                         list(recheck_gaps[: self._cfg.max_sub_queries]) if not qualified else []
                     ),
-                })
+                },
+            )
             if qualified or vround == self._cfg.max_verify_rounds or not recheck_gaps:
                 return (*best.to_return(), est_tokens)
             # 不合格且有轮次 + 有补充方向：用 gap 补检（标题命中时同步做文内定向检索）。
@@ -924,6 +877,32 @@ class DeepThinkingOrchestrator:
         if best is not None:
             return (*best.to_return(), est_tokens)
         return answer, status, False, hard, soft, final, est_tokens
+
+    @staticmethod
+    def _record_verify_round(
+        session: EvidenceSession | None,
+        vround: int,
+        answer: str,
+        final: list[DocumentChunk],
+        *,
+        kept: bool,
+        verify_error: str = "",
+        extra: dict[str, Any] | None = None,
+    ) -> None:
+        if session is None:
+            return
+        entry: dict[str, Any] = {
+            "round": vround + 1,
+            "draft_chars": len(answer),
+            "draft_head": answer[:600],
+            "evidence_ids": [c.chunk_id for c in final],
+            "kept": kept,
+        }
+        if verify_error:
+            entry["verify_error"] = verify_error
+        if extra:
+            entry.update(extra)
+        session.verify_rounds.append(entry)
 
     async def _llm_json(
         self, prompt: str, system: str, parse_fn: Callable[[str], T], lang: PromptLang

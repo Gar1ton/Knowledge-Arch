@@ -48,7 +48,11 @@ from kacore.pipelines.enhanced_recall_prompts import (
     parse_plan_lite,
     parse_synth_check,
 )
-from kacore.pipelines.evidence_session import current_evidence_session, evidence_request
+from kacore.pipelines.evidence_session import (
+    cached_document_labels,
+    current_evidence_session,
+    evidence_request,
+)
 from kacore.pipelines.llm_json import JSON_RETRY_SUFFIX, est_tokens, llm_json_call
 from kacore.pipelines.prompt_language import prompt_lang
 
@@ -223,13 +227,9 @@ class EnhancedRecallOrchestrator:
         _progress("enhanced_corrective", 78, live_detail("round", checklist, trace))
         corpus_task = self._retrieve_many(collection, corrective, scope)
         doc_task = retrieve_doc_searches(self._retrieval, collection, doc_searches, top_k=4)
-        corpus_outcomes, (doc_outcomes, top_doc_hits) = await asyncio.gather(
-            corpus_task, doc_task
-        )
+        corpus_outcomes, doc_outcomes = await asyncio.gather(corpus_task, doc_task)
         query_outcomes.extend(corpus_outcomes)
         query_outcomes.extend(doc_outcomes)
-        if session is not None and top_doc_hits:
-            session.mark_doc_search_hits(top_doc_hits)
         # 首轮答案的 [n] 是按**纠正前**证据池编号的；重合成失败时必须连同证据池一起回滚，
         # 否则返回的答案与证据错位。v1.1.0 起 [n] 会被改写成含作者姓名的 Harvard 短引，
         # 错位不再只是「点错来源卡片」，而是正文明文把 A 的结论归给 B。
@@ -313,10 +313,7 @@ class EnhancedRecallOrchestrator:
     async def _labels(
         self, doc_ids: Iterable[str], cache: dict[str, str]
     ) -> dict[str, str]:
-        missing = [d for d in {x for x in doc_ids if x} if d not in cache]
-        if missing:
-            cache.update(await self._retrieval.document_labels(missing))
-        return cache
+        return await cached_document_labels(self._retrieval, doc_ids, cache)
 
     async def _rank_pool(
         self,
@@ -332,19 +329,15 @@ class EnhancedRecallOrchestrator:
         if session is not None:
             # 传入的是累积列表，只吸收新增轮次；同轮的 seen 在 gather 后才变更。
             session.absorb(query_outcomes[len(session.outcomes):])
-            cache = labels_cache if labels_cache is not None else {}
-            doc_labels = await self._labels((c.doc_id for c in session.chunks.values()), cache)
-            store = getattr(self._retrieval, "_source_store", None)
-            final = await session.select(
-                self._reranker, limit=self._cfg.max_final_evidence,
+            final = await session.select_and_expand(
+                self._retrieval,
+                self._reranker,
+                limit=self._cfg.max_final_evidence,
                 weight=self._cfg.rerank_weight,
                 pinned=set(session.requested_reads),
                 prioritize_recent=prioritize_recent,
-                doc_labels=doc_labels,
-                source_store=store,
+                labels_cache=labels_cache,
             )
-            if store is not None:
-                final = await session.expand(final, store, limit=self._cfg.max_final_evidence)
             return final, [c.chunk_id for c in final]
         return await rank_agent_pool(
             query_outcomes,
