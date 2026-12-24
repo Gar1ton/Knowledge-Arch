@@ -98,6 +98,8 @@ export function FlowDiagram({
   onRefresh,
   onInstall,
   onRebuildIndex,
+  onRestartService,
+  restarting,
   onClearMilvusLock,
   clearingMilvusLock,
   onEditingChange,
@@ -125,6 +127,8 @@ export function FlowDiagram({
   onRefresh?: () => Promise<void>;
   onInstall: (dep: DependencyStatus) => void;
   onRebuildIndex: () => void;
+  onRestartService?: () => void;
+  restarting?: boolean;
   onClearMilvusLock?: () => void;
   clearingMilvusLock?: boolean;
   onClose?: () => void;
@@ -531,6 +535,8 @@ export function FlowDiagram({
                     onRefresh={onRefresh}
                     onInstall={onInstall}
                     onRebuildIndex={onRebuildIndex}
+                    onRestartService={onRestartService}
+                    restarting={restarting}
                     onClearMilvusLock={onClearMilvusLock}
                     clearingMilvusLock={clearingMilvusLock}
                     onClose={onClose}

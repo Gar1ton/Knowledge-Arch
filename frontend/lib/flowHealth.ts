@@ -27,3 +27,21 @@ export function deriveWorkflowStatus(caps: CapabilitiesData | null | undefined):
 function isReadyEnabled(stage: PipelineStage | undefined): boolean {
   return Boolean(stage && stage.configured === true && stage.status === "ready");
 }
+
+export type EmbeddingIssue = {
+  probeStatus: "timeout" | "failed" | "background_ready";
+  reason: string;
+};
+
+/** 已配置 Embedding 但启动探针超时/失败/后台就绪时返回摘要；未配置或就绪返回 null。 */
+export function extractEmbeddingIssue(caps: CapabilitiesData | null | undefined): EmbeddingIssue | null {
+  if (!caps) return null;
+  const stage = caps.pipeline.find((item) => item.id === "embedding");
+  if (!stage || stage.configured !== true || stage.status === "ready") return null;
+  const rawStatus = String(stage.detail?.probe_status ?? "");
+  if (rawStatus !== "timeout" && rawStatus !== "failed" && rawStatus !== "background_ready") {
+    return null;
+  }
+  const reason = typeof stage.detail?.reason === "string" ? stage.detail.reason.trim() : "";
+  return { probeStatus: rawStatus, reason };
+}

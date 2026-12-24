@@ -1,12 +1,18 @@
 "use client";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useConsole } from "@/lib/ConsoleContext";
 import { Button } from "@/components/ds/Button";
 import { Icon } from "@/components/ds/Icon";
+import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/lib/i18n";
 import { getCapabilities, getModelRuntime } from "@/lib/api";
-import { deriveWorkflowStatus, type WorkflowStatus } from "@/lib/flowHealth";
+import {
+  deriveWorkflowStatus,
+  extractEmbeddingIssue,
+  type EmbeddingIssue,
+  type WorkflowStatus,
+} from "@/lib/flowHealth";
 import { deriveModelStatus, type ModelStatus } from "@/lib/modelHealth";
 import { Z } from "@/lib/zLayers";
 import { useShellPlatform, WindowControls } from "./WindowControls";
@@ -44,7 +50,20 @@ function useVisiblePoll<T>(fetchStatus: () => Promise<T>, intervalMs: number, in
   return value;
 }
 
-const fetchWorkflowStatus = async (): Promise<WorkflowStatus> => deriveWorkflowStatus(await getCapabilities());
+type WorkflowHealthSnapshot = {
+  status: WorkflowStatus;
+  embeddingIssue: EmbeddingIssue | null;
+};
+
+const INITIAL_WORKFLOW: WorkflowHealthSnapshot = { status: "red", embeddingIssue: null };
+
+const fetchWorkflowHealth = async (): Promise<WorkflowHealthSnapshot> => {
+  const caps = await getCapabilities();
+  return {
+    status: deriveWorkflowStatus(caps),
+    embeddingIssue: extractEmbeddingIssue(caps),
+  };
+};
 // 模型驻留态单独轮询：节奏比能力探测慢一档，且这个端点绝不触发模型加载。
 const fetchModelStatus = async (): Promise<ModelStatus> => deriveModelStatus(await getModelRuntime());
 
@@ -52,8 +71,27 @@ export function TopBar() {
   const platform = useShellPlatform();
   const { view, setView, openPrefs } = useConsole();
   const { t } = useI18n();
-  const wfStatus = useVisiblePoll(fetchWorkflowStatus, 5000, "red", "red");
+  const { toast } = useToast();
+  const wfHealth = useVisiblePoll(fetchWorkflowHealth, 5000, INITIAL_WORKFLOW, INITIAL_WORKFLOW);
+  const wfStatus = wfHealth.status;
+  const embeddingIssue = wfHealth.embeddingIssue;
   const modelStatus = useVisiblePoll(fetchModelStatus, 8000, "green", "red");
+  const toastedIssueRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!embeddingIssue || embeddingIssue.probeStatus === "background_ready") {
+      toastedIssueRef.current = null;
+      return;
+    }
+    const key = `${embeddingIssue.probeStatus}:${embeddingIssue.reason}`;
+    if (toastedIssueRef.current === key) return;
+    toastedIssueRef.current = key;
+    toast(t("toast_embedding_degraded"), "error");
+  }, [embeddingIssue, t, toast]);
+
+  const flowButtonTitle = embeddingIssue
+    ? `${t("topbar_embedding_degraded")}${embeddingIssue.reason ? `\n${embeddingIssue.reason}` : ""}`
+    : undefined;
 
   // 桌面壳没有系统标题栏：顶栏空白处可拖动窗口、双击最大化（data-tauri-drag-region）。
   // macOS 的红绿灯嵌在左侧（tauri.macos.conf.json），这里给它们让出位置。
@@ -114,6 +152,7 @@ export function TopBar() {
             variant="tab"
             size="sm"
             active={view === "flow"}
+            title={flowButtonTitle}
             style={{ height: 30, gap: 6 }}
             onClick={() => setView("flow")}
           >

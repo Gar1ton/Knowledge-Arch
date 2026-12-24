@@ -31,6 +31,7 @@ from engine.search.milvus_build import (
 if TYPE_CHECKING:
     from engine.extras.manager import ExtrasManager
     from engine.search.embedding.base import EmbeddingProvider
+    from engine.search.embedding.probe import EmbeddingProbeState
     from engine.search.index_compatibility import IndexCompatibilityStore
     from engine.search.milvus_build import MilvusBuildJob
     from engine.search.vector_store.base import VectorStore
@@ -52,6 +53,7 @@ class CapabilitiesApiMixin:
     _vector_store: VectorStore | None
     _vector_store_init_error: str | None
     _embedding_provider: EmbeddingProvider | None
+    _embedding_probe_state: EmbeddingProbeState | None
     _index_compatibility: IndexCompatibilityStore | None
     _embedding_fingerprint: str | None
     _zotero_pipeline: ZoteroSyncPipeline | None
@@ -66,6 +68,7 @@ class CapabilitiesApiMixin:
         # 检索模式能力表（retrieval_modes.MODES）：对话栏据此决定可选项与联网补充是否适用。
         data["ask_modes"] = [spec.public() for spec in MODES.values()]
         await self._overlay_milvus_runtime_health(data)
+        self._overlay_embedding_runtime_status(data)
         self._overlay_zotero_config_state(data)
         self._overlay_reranker_runtime_status(data)
         return data
@@ -104,9 +107,47 @@ class CapabilitiesApiMixin:
         # 检索模式能力表（retrieval_modes.MODES）：对话栏据此决定可选项与联网补充是否适用。
         data["ask_modes"] = [spec.public() for spec in MODES.values()]
         await self._overlay_milvus_runtime_health(data)
+        self._overlay_embedding_runtime_status(data)
         self._overlay_zotero_config_state(data)
         self._overlay_reranker_runtime_status(data)
         return data
+
+    def _overlay_embedding_runtime_status(self, data: dict[str, Any]) -> None:
+        """把启动期 Embedding 探针运行态叠加到 embedding 与 vector_store 节点。"""
+        state = getattr(self, "_embedding_probe_state", None)
+        snapshot: dict[str, Any] | None = state.to_dict() if state is not None else None
+        probe_status = ""
+        for stage in data.get("pipeline", []):
+            if not isinstance(stage, dict) or stage.get("id") != "embedding":
+                continue
+            detail = stage.setdefault("detail", {})
+            if not isinstance(detail, dict):
+                detail = {}
+                stage["detail"] = detail
+            if snapshot is not None:
+                detail.update(snapshot)
+                probe_status = str(snapshot.get("probe_status") or "")
+            else:
+                dim = detail.get("actual_dimension")
+                probe_status = (
+                    "ready"
+                    if isinstance(dim, int) and dim > 0
+                    else ("unconfigured" if not stage.get("configured") else "failed")
+                )
+                detail["probe_status"] = probe_status
+                detail.setdefault("reason", "")
+                detail.setdefault("background_active", False)
+            break
+
+        if not probe_status:
+            return
+        for stage in data.get("pipeline", []):
+            if not isinstance(stage, dict) or stage.get("id") != "vector_store":
+                continue
+            detail = stage.setdefault("detail", {})
+            if isinstance(detail, dict):
+                detail["embedding_probe_status"] = probe_status
+            break
 
     def _overlay_reranker_runtime_status(self, data: dict[str, Any]) -> None:
         orchestrator = getattr(self, "_deep_thinking_orchestrator", None)

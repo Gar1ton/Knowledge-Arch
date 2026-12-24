@@ -4,6 +4,8 @@
 
 ## 当前工作
 
+- [x] P59 · 修复模型 API 端点无响应导致应用无法启动：新增 `engine/search/embedding/probe.py` 将启动期 Embedding 探针与本地 180s 加载超时解耦（外部端点 10s 短超时并取消挂起请求、本地启动阻塞上限 30s 且保留后台下载），在 `/api/capabilities` 与前端数据流页/顶栏透出降级原因与重试入口（120+155 项测试、4 组架构守卫、ruff/mypy、前端 lint/tsc/build 全绿）。
+
 - [x] P58 · 移除 `legacy_import` 与 pre-2.0.0 兼容 + 全仓死代码清理 + 防退化架构守卫（用户 12-24 批准）。
   - [x] 批次 1：移除 `engine/legacy_import/`、`engine/settings/legacy_keys.py`、`runtime_config.json` / `portable_config.json` 兼容、简化欢迎页为 `language → assistant`、收紧 `test_no_legacy_host_references.py` 与文档（保留 `wipe.rs`/`hooks.nsh` 的 `.legacy_import` 清理条目）。
   - [x] 批次 2：全仓死代码清理（`engine/api.py` 50 个私有透传与 2 个零引用属性、`text_chunks.py` 聊天分页、`GraphService._is_milvus_build_running` 与 4 个死常量、`i18n.ts` 380 孤立键与 `i18nDesktop.ts` 孤立键、14 个全局死 CSS 类、前端死类型与 16 处多余 `export`）。

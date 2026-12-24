@@ -180,6 +180,7 @@ class KnowledgeRepositoryApi(
         vector_store: VectorStore | None = None,
         vector_store_init_error: str | None = None,
         embedding_provider: EmbeddingProvider | None = None,
+        embedding_probe_state: Any | None = None,
         retrieval_orchestrator: RetrievalOrchestrator | None = None,
         deep_thinking_orchestrator: DeepThinkingOrchestrator | None = None,
         enhanced_recall_orchestrator: EnhancedRecallOrchestrator | None = None,
@@ -208,6 +209,7 @@ class KnowledgeRepositoryApi(
         self._provider_registry = provider_registry
         self._managed_documents_dir = managed_documents_dir
         self._vector_store_init_error = vector_store_init_error
+        self._embedding_probe_state = embedding_probe_state
         self._retrieval_orchestrator = retrieval_orchestrator
         self._deep_thinking_orchestrator = deep_thinking_orchestrator
         self._enhanced_recall_orchestrator = enhanced_recall_orchestrator
