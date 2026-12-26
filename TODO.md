@@ -4,6 +4,10 @@
 
 ## 当前工作
 
+- [x] P61 · 认出「作者 - 标题 (年份)」文件名的作者和年份（用户 12-26 批准；要求规则谨慎、不能纯靠正则）。文件名只出候选，`engine/documents/author_evidence.py` 用论文内容核对，四种证据至少一种才采信。
+  - 用户库 185 篇实测：把标题词当作者的 592 个反例全部拒绝；「名 姓」全名 47 篇，加 PDF 作者信息全部认出，只看正文认出 32 篇；只写姓的 141 篇认出 56 篇。
+  - 已知限制：没有任何证据的保持未识别；「被研究的人 - 标题」按设计不认。
+
 - [x] P60 · 引用印刷页码 + 扫描页自动 OCR（用户 12-26 批准；并入未发布的 `cleaning-v7`，不另升版本号）。
   - [x] ① 印刷页码：`engine/documents/page_labels.py` 从逐页原文的页眉页脚推断，PDF 页码标签只作补充；写进 `pages.json` 与 chunk 的 `page_labels`；引用显示印刷页码，推不出时写「PDF p. X」；跳转仍用 PDF 页序。
   - [x] ② 扫描页 OCR：`engine/documents/ocr.py`（PyMuPDF 内置 Tesseract + 随包 `tessdata/eng.traineddata`）+ `ocr_service.py` 后台任务；普通论文先入库，识别结果存 `ocr.json`，中断后续跑、重抽时复用。

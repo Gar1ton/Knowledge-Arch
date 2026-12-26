@@ -6,6 +6,8 @@
 
 ### 增强 (Added & Improved)
 
+- **认出「作者 - 标题 (年份)」文件名里的作者和年份，经论文内容证实才采信（P61）**（新增 `engine/documents/author_evidence.py`；`engine/domain/filename_biblio.py`、`ingest_manager.py`）。这种写法与「主标题 - 副标题 (年份)」分不开，所以文件名只提出候选，还要有一条证据：PDF 自带作者信息、版权行、标题下方单独成行的署名、「姓, 名首字母 … 标题」形式的书目；都没有就保持「未识别作者」。每次抽取后核对，扫描件在 OCR 出字后补上；用户或 Zotero 已填的不动。缺年份的占位写法 `作者 (----) - 标题` 也能认出作者。测试：新增 `test_author_evidence.py`，补充 `test_filename_biblio.py`。
+
 - **引用印刷页码 + 扫描页自动 OCR（P60，并入 `cleaning-v7`：升级后首次启动随旧文档重抽一并生效）。**
   - *印刷页码*（新增 `engine/documents/page_labels.py`；`markdown_extractor.py`、`pdf_dict_extractor.py`、`ingest_manager.py`、`engine/domain/citation.py`、`citation_rendering.py`）：引用此前写的是 PDF 第几张。现在从逐页原文的页眉页脚推断纸面页码（全篇动态规划，能处理插页、JSTOR 章封面、字间加空、Frontiers / MDPI 页脚、同页两套编号），PDF 页码标签只补空，与纸面冲突时不采信。`PageSpan.label` 写进 `pages.json`，chunk 元数据新增与 `pages` 对齐的 `page_labels`；`pages` / `page_number` 仍是 PDF 页序，跳转不变。推不出的写 `PDF p. X`。提示词里的页码标注、来源卡片、分块列表、AI 助手 skill 同步。
   - *扫描页 OCR*（新增 `engine/documents/ocr.py`、`ocr_service.py`、`tessdata/eng.traineddata`（Apache-2.0，4 MB）；`app_initializer.py` 接线，`GET /api/documents/ocr/active`）：用 PyMuPDF 自带的 Tesseract 在解析子进程里识别没有文字层的页，不调模型、不联网。文档先照常入库，后台再补字：有论文在处理时让路，页数少的先做；每批写进制品包的 `ocr.json`，中断后续跑、重抽时复用，原件换过则作废；倒放的页先转正；失败的一篇本次运行不再重试。

@@ -9,6 +9,9 @@
 是否调用、调用后如何与权威数据（Zotero 镜像 / 用户手填）合并，由调用方（pipelines/managers 层）
 决定——和 `citation.py` 一样，domain 层零依赖、对上层数据形态保持无知。
 
+`作者 - 标题 (年份)` 另行处理：它与「主标题 - 副标题 (年份)」写法相同，本模块只切成三段
+（`parse_filename_candidate`），是不是作者由 `engine.documents.author_evidence` 拿论文内容核对。
+
 已知限制：
 ① `et al.` 会被直接截断，只保留其前面已列出的姓氏——文件名本身没写全部作者，本模块无法凭空补全，
    渲染出的 `X (Year)` 会比原始意图少一个「等」的语义，这是信息源的限制而非解析 bug。
@@ -27,8 +30,9 @@ from pathlib import Path
 # Zotero「文件名已存在」去重时会在前面加 `<序号>_`，如 `16_Norden Ch.37 (n.d.) - ...`。
 _DEDUP_PREFIX_RE = re.compile(r"^\d+_")
 
-# 年份 token：四位数字（可带连字符区间）或字面 `n.d.`（大小写、加不加点、中间加不加空格均可）。
-_YEAR_TOKEN = r"(?:\d{4}(?:[-–]\d{2,4})?|n\.?\s*d\.?)"
+# 年份 token：四位数字（可带连字符区间）、字面 `n.d.`（大小写、加不加点、中间加不加空格均可），
+# 或重命名工具在缺年份时填的占位 `----`。
+_YEAR_TOKEN = r"(?:\d{4}(?:[-–]\d{2,4})?|n\.?\s*d\.?|-{2,4})"
 
 # 主格式：`Author(s) (Year) - Title`。authors 非贪婪，交给年份 token 的强约束去定位分界。
 _PATTERN_PAREN = re.compile(
@@ -38,6 +42,12 @@ _PATTERN_PAREN = re.compile(
 # 变体：`Author(s) - Year - Title`（Zotero「按创建者-年份-标题」重命名模板的常见输出）。
 _PATTERN_DASH = re.compile(
     rf"^(?P<authors>.+?)\s*-\s*(?P<year>{_YEAR_TOKEN})\s*-\s*(?P<title>.+)$",
+    re.IGNORECASE,
+)
+
+# 候选格式：`Author(s) - Title (Year)`。与「主标题 - 副标题 (年份)」写法相同，必须另有证据才能采信。
+_PATTERN_YEAR_LAST = re.compile(
+    rf"^(?P<authors>.+?)\s+[-–—]\s+(?P<title>.+?)\s*\((?P<year>{_YEAR_TOKEN})\)$",
     re.IGNORECASE,
 )
 
@@ -95,4 +105,37 @@ def parse_filename_biblio(filename: str) -> FilenameBiblio | None:
     return FilenameBiblio(authors=authors, year=_extract_year(match.group("year")), title=title)
 
 
-__all__ = ["FilenameBiblio", "parse_filename_biblio"]
+@dataclass(frozen=True)
+class FilenameCandidate:
+    """`X - Y (年份)`：X **可能**是作者，也可能是主标题。`authors` 是未拆分的原文。"""
+
+    authors: str
+    year: str
+    title: str
+
+
+def parse_filename_candidate(filename: str) -> FilenameCandidate | None:
+    """取出 `X - Y (年份)` 的三段；只负责切分，不判断 X 是不是人名。
+
+    调用方必须用论文内容核对后才能当作者用（`engine.documents.author_evidence`）。
+    已被 `parse_filename_biblio` 认出的格式返回 None。
+    """
+    if parse_filename_biblio(filename) is not None:
+        return None
+    stem = _DEDUP_PREFIX_RE.sub("", re.sub(r"\.pdf$", "", filename, flags=re.IGNORECASE)).strip()
+    match = _PATTERN_YEAR_LAST.match(stem)
+    if match is None:
+        return None
+    authors = _ET_AL_RE.sub("", match.group("authors")).strip(" ,")
+    title = match.group("title").strip()
+    if not authors or not title:
+        return None
+    return FilenameCandidate(authors, _extract_year(match.group("year")), title)
+
+
+__all__ = [
+    "FilenameBiblio",
+    "FilenameCandidate",
+    "parse_filename_biblio",
+    "parse_filename_candidate",
+]

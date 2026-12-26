@@ -16,6 +16,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import sys
@@ -35,6 +36,7 @@ from engine.documents.artifact_provenance import (
     read_provenance_version,
     save_provenance,
 )
+from engine.documents.author_evidence import confirm_filename_biblio
 from engine.documents.base import BaseIngestManager
 from engine.documents.chunk_token_limits import limit_chunk_spans
 from engine.documents.chunking import (
@@ -455,7 +457,7 @@ class IngestManager(BaseIngestManager):
             len(artifact.scanned_pages),
         )
         self._announce_scanned_pages(artifact)
-        return doc
+        return await self._fill_biblio_from_filename(doc, artifact)
 
     @serialized_processing
     async def rebuild_document_chunks_from_artifact(self, document_id: str) -> int:
@@ -585,6 +587,9 @@ class IngestManager(BaseIngestManager):
             "Re-extracted %s → %d chunks, converter_version=%s",
             doc_id, len(chunks), artifact.converter_version,
         )
+        latest = await self._source_store.get_document(doc_id)
+        if latest is not None:
+            await self._fill_biblio_from_filename(latest, artifact)
         self._announce_scanned_pages(artifact)
         return {"chunk_count": len(chunks), "converter_version": artifact.converter_version}
 
@@ -819,6 +824,31 @@ class IngestManager(BaseIngestManager):
 
     def bundle_dir(self, doc_id: str) -> Path:
         return self._library_dir / doc_id
+
+    async def _fill_biblio_from_filename(
+        self, doc: SourceDocument, artifact: MarkdownArtifact
+    ) -> SourceDocument:
+        """还没有作者的文档：文件名是「作者 - 标题 (年份)」且被论文内容证实时，补上作者和年份。
+
+        每次抽取后都看一遍——扫描件要等 OCR 出字之后才有内容可核对。已有的作者、年份不动；
+        标题只在它还是原始文件名时换成去掉作者和年份的写法。
+        """
+        if doc.local_meta.get("creators"):
+            return doc
+        pdf_author = str(artifact.pdf_metadata.get("author") or "")
+        for name in dict.fromkeys((doc.title, re.split(r"[\\/]", doc.file_path)[-1])):
+            found = await asyncio.to_thread(
+                confirm_filename_biblio, name, artifact.raw_pages, pdf_author
+            )
+            if found is None:
+                continue
+            doc.local_meta = {**doc.local_meta, "creators": list(found.creators),
+                              "year": doc.local_meta.get("year") or found.year}
+            if doc.title == name:
+                doc.title = found.title
+            await self._source_store.update_document(doc)
+            break
+        return doc
 
     def _announce_scanned_pages(self, artifact: MarkdownArtifact) -> None:
         """刚入库的文档还有没认过字的扫描页时，叫醒后台 OCR（由组合根接上）。"""

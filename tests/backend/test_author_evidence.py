@@ -1,0 +1,160 @@
+"""文件名里的作者必须由论文自己的内容证实（P61）：宁可认不出，也不给引用编作者。"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import fitz
+import pytest
+
+from engine.documents.author_evidence import confirm_filename_biblio
+from engine.documents.ingest_manager import IngestManager
+from engine.settings.config import SourceStoreConfig
+from engine.storage.memory import InMemorySourceDocumentStore
+
+HALDEN = "Mira Halden - The Quiet Geometry of Rivers (2004).pdf"
+TITLE = "The Quiet Geometry of Rivers"
+
+
+def _creators(filename: str, *pages: str, author: str = "") -> tuple[str, ...] | None:
+    found = confirm_filename_biblio(filename, pages, author)
+    return found.creators if found else None
+
+
+# ── 四种证据，各自单独就够 ────────────────────────────────────
+
+
+@pytest.mark.parametrize("page", [
+    f"{TITLE}\n\nMira Halden\n\nNorthgate University Press",  # 书名页署名
+    "# THE QUIET GEOMETRY\n# OF RIVERS\n**MIRA HALDEN**1",  # 标题折行、带角标
+    "© Mira Halden, 2004\nNorthgate University Press Ltd",  # 版权行
+    "Copyright © 2004 by Mira Halden. All rights reserved.",
+    f"Halden, M. (2004) {TITLE}. Northgate: NUP.",  # 书目
+])
+def test_one_piece_of_evidence_is_enough(page: str) -> None:
+    found = confirm_filename_biblio(HALDEN, [page])
+    assert found is not None
+    assert (found.creators, found.year, found.title) == (("Halden, Mira",), "2004", TITLE)
+
+
+@pytest.mark.parametrize("author", ["Mira Halden", "Halden, Mira", "Jane Doe; Mira Halden"])
+def test_pdf_author_field_counts(author: str) -> None:
+    assert _creators(HALDEN, "no text about it", author=author) == ("Halden, Mira",)
+
+
+# ── 没有证据就不认 ────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("page", [
+    "",
+    "Mira Halden is mentioned here, and so are rivers.",
+    "As Halden, M. (2010) argues in The Weight of Snow, water circulates.",
+    f"{TITLE}\nMira Halden argues that rivers shape valleys.",  # 以名字开头的正文句子
+])
+def test_a_mere_mention_is_not_evidence(page: str) -> None:
+    assert _creators(HALDEN, page) is None
+
+
+def test_main_title_and_subtitle_are_not_taken_for_an_author() -> None:
+    page = ("Harbour Economies\nCritical Perspectives\nEdited by Jane Doe\n"
+            "© 2019 Harbour Economies Research Group\n"
+            "Critical Perspectives\nHarbour Economies")
+    assert _creators("Harbour Economies - Critical Perspectives (2019).pdf", page) is None
+
+
+def test_the_person_a_book_is_about_is_not_its_author() -> None:
+    page = ("Henri Morvan\nKey Ideas\nEdited by Martin Grell\n"
+            "Morvan, H. (1984) Gradients. Morvan, Henri (1990) The Logic of Tides.")
+    name = "Henri Morvan - Key Ideas (2014).pdf"
+    assert _creators(name, page) is None
+    assert _creators(name, page, author="Martin Grell") is None
+
+
+def test_title_with_a_comma_is_not_read_as_surname_first() -> None:
+    page = "Salt, Rope and Timber\nOtto Keller\nSalt, Rope and Timber was read in 1865."
+    assert _creators("Salt, Rope - and Timber (1865).pdf", page) is None
+
+
+def test_a_lone_word_needs_metadata_or_a_citation() -> None:
+    name = "文献丙 - What Do the Old Trees Remember (1974).pdf"
+    assert _creators(name, "What Do the Old Trees Remember\n文献丙") is None
+    assert _creators(name, "文献丙, T. (1974). What do the old trees remember? 12(3)") == ("文献丙",)
+    assert _creators(name, "", author="Tove Berglund") == ("文献丙",)
+
+
+def test_chapter_numbers_are_never_authors() -> None:
+    assert _creators("04 - Delta Theory (2011).pdf", "Network Theory\n04", author="04") is None
+
+
+# ── 名字的写法 ────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(("raw", "creators"), [
+    ("Halden, Mira", ("Halden, Mira",)),
+    ("Mira Halden, Jane Doe", ("Halden, Mira", "Doe, Jane")),
+    ("Mira Halden and Jane Doe", ("Halden, Mira", "Doe, Jane")),
+    ("Mira Halden & Jan van der Berg", ("Halden, Mira", "van der Berg, Jan")),
+])
+def test_author_lists(raw: str, creators: tuple[str, ...]) -> None:
+    assert _creators(f"{raw} - {TITLE} (2004).pdf", f"{TITLE}\nMira Halden") == creators
+
+
+def test_compound_surname_follows_the_paper_itself() -> None:
+    page = "Growing Up Coastal\nMaría García Márquez\nGarcía Márquez, M. (2020)."
+    assert _creators("María García Márquez - Growing Up Coastal (2020).pdf", page) == (
+        "García Márquez, María",)
+
+
+def test_chinese_author_line() -> None:
+    page = "情感的文化政治 导论\n汪民安\n北京大学出版社"
+    assert _creators("汪民安 - 情感的文化政治 导论 (2012).pdf", page) == ("汪民安",)
+
+
+# ── 接进入库与重抽 ────────────────────────────────────────────
+
+
+def _pdf(path: Path, *lines: str) -> Path:
+    doc = fitz.open()
+    page = doc.new_page()
+    for n, line in enumerate(lines):
+        page.insert_text((72, 100 + 40 * n), line, fontsize=12)
+    doc.save(str(path))
+    doc.close()
+    return path
+
+
+async def _upload(tmp_path: Path, *lines: str):
+    store = InMemorySourceDocumentStore()
+    manager = IngestManager(source_store=store, config=SourceStoreConfig(), data_dir=tmp_path / "d")
+    pdf = _pdf(tmp_path / "book.pdf", *lines)
+    doc_id = await manager.ingest(title=HALDEN, file_path=str(pdf), content_type="application/pdf",
+                                  size_bytes=pdf.stat().st_size, collection="default")
+    return store, manager, doc_id
+
+
+async def test_import_fills_author_year_and_clean_title(tmp_path: Path) -> None:
+    store, _, doc_id = await _upload(tmp_path, TITLE, "Mira Halden", "Northgate University Press")
+    doc = await store.get_document(doc_id)
+    assert doc.title == TITLE
+    assert doc.local_meta["creators"] == ["Halden, Mira"] and doc.local_meta["year"] == "2004"
+
+
+async def test_unconfirmed_name_stays_unknown_and_keeps_the_file_name(tmp_path: Path) -> None:
+    store, _, doc_id = await _upload(tmp_path, "A page that says nothing about its author.")
+    doc = await store.get_document(doc_id)
+    assert doc.title == HALDEN and "creators" not in doc.local_meta
+
+
+async def test_reextraction_confirms_later_but_never_replaces_user_edits(tmp_path: Path) -> None:
+    """扫描件入库时没有字，OCR 之后重抽才有内容可核对；用户填过的不动。"""
+    store, manager, doc_id = await _upload(tmp_path, "Nothing readable yet.")
+    _pdf(manager.bundle_dir(doc_id) / "original.pdf", TITLE, "Mira Halden")
+    await manager.reextract_document(doc_id)
+    doc = await store.get_document(doc_id)
+    assert doc.title == TITLE and doc.local_meta["creators"] == ["Halden, Mira"]
+    assert doc.needs_reindex
+
+    doc.title, doc.local_meta["creators"] = "My title", ["Halden, M. (ed.)"]
+    await store.update_document(doc)
+    await manager.reextract_document(doc_id)
+    doc = await store.get_document(doc_id)
+    assert doc.title == "My title" and doc.local_meta["creators"] == ["Halden, M. (ed.)"]
