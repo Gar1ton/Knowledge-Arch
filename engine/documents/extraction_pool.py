@@ -6,7 +6,7 @@
 
 做法：spawn 方式的进程池，默认最多 3 个进程，可由设置项调整上限（且给系统留一个核）；
 每个进程只做一篇，做完就退出，不留常驻进程占内存。解析函数与原来是同一个
-（`ingest_manager.extract_artifact`），输出不变。
+（`pdf_extraction.extract_artifact`），输出不变。
 某个子进程崩溃（如 MuPDF 读坏文件）只让这一篇失败；进程池随之作废，下一篇换新池。
 
 子进程不能比后端活得久（P55）：后端退出时 teardown 调 `shutdown()` 收走进程池；后端被直接结束

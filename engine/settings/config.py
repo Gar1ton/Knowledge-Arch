@@ -110,6 +110,7 @@ class SourceStoreConfig:
     db_filename: str = "knowledge_repository.db"
     default_collection: str = "default"
     import_concurrency: int = 3
+    ocr_enabled: bool = True
 
 
 TOOLS_SECTION = "external_tools"
@@ -688,6 +689,7 @@ class Config:
             import_concurrency=max(
                 1, int(s.get("import_concurrency", SourceStoreConfig.import_concurrency))
             ),
+            ocr_enabled=bool(s.get("ocr_enabled", SourceStoreConfig.ocr_enabled)),
         )
 
     def get_r2_sync_config(self) -> R2SyncConfig:

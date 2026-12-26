@@ -27,6 +27,7 @@ from engine.backup.service import BackupService
 from engine.capabilities.api_capabilities import CapabilitiesApiMixin
 from engine.common.processing_lock import ProcessingLock
 from engine.common.runtime_events import RuntimeEventRecorder
+from engine.documents.ocr_service import OcrApiMixin
 from engine.documents.service import (  # noqa: F401
     SYSTEM_COLLECTION_UNCATEGORIZED,
     DocumentService,
@@ -154,6 +155,7 @@ class KnowledgeRepositoryApi(
     CapabilitiesApiMixin,
     ExternalApiMixin,
     LibraryIoApiMixin,
+    OcrApiMixin,
     ProvidersApiMixin,
     RuntimeModelsApiMixin,
     SettingsApiMixin,

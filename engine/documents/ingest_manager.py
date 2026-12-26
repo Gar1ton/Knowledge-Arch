@@ -15,11 +15,11 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-import logging
 import os
 import secrets
 import shutil
-from dataclasses import asdict, dataclass
+import sys
+from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -43,20 +43,24 @@ from engine.documents.chunking import (
     normalize_anchor_label,
 )
 from engine.documents.extraction_pool import run_in_subprocess, worker_count
-from engine.documents.figure_detection import collect_logo_digests, detect_figures_in_file
 from engine.documents.glyph_repair import repair_raw_pages
 from engine.documents.markdown_extractor import (
     MarkdownArtifact,
     PageSpan,
     build_pdf_artifact,
-    build_single_page_artifact,
     clean_raw_pages,
-    extract_pdf_markdown,
-    extract_pdf_raw_pages,
     join_cleaned_markdown_pages,
     post_clean_markdown_pages,
+    with_ocr_pages,
 )
-from engine.documents.pdf_dict_extractor import compute_pdf_header_map
+from engine.documents.ocr import load_ocr_text
+from engine.documents.pdf_extraction import (
+    SHARD_MIN_PAGES,
+    SHARD_TARGET_PAGES,
+    extract_or_plan_artifact,
+    extract_pdf_shard,
+    is_pdf_file,
+)
 from engine.domain.figures import (
     CHUNK_KIND_BODY,
     CHUNK_KIND_FIGURE,
@@ -74,9 +78,17 @@ from engine.domain.models import (
     ZoteroItem,
     ZoteroLibrary,
 )
+from engine.domain.processing_meta import (
+    META_FIGURE_COUNT,
+    META_OCR_PAGES,
+    META_PAGE_COUNT,
+    META_SCANNED_PAGES,
+    META_TEXT_EMPTY,
+)
 
 if TYPE_CHECKING:
-    from engine.documents.figure_detection import FigureScan
+    from collections.abc import Callable
+
     from engine.settings.config import SourceStoreConfig
     from engine.storage.base import SourceDocumentStore
 
@@ -93,35 +105,12 @@ _ARTIFACT_PAGES = "pages.json"
 _ARTIFACT_META = "meta.json"
 _CHUNK_SCHEMA = CHUNK_SCHEMA
 
-# local_meta 键：正文为空（扫描件）、扫描页页码、图空位数量。
-META_TEXT_EMPTY = "text_empty"
-META_SCANNED_PAGES = "scanned_pages"
-META_FIGURE_COUNT = "figure_count"
-
-
-# PDF 文件头可能前置少量垃圾字节（PDF 规范允许阅读器在前 1024 字节内找 `%PDF-`）。
-_PDF_MAGIC = b"%PDF-"
-_PDF_MAGIC_WINDOW = 1024
-
-
-def _is_pdf_file(path: Path) -> bool:
-    """按内容判断原件是不是 PDF：上传的原件一律存为 `original.pdf`，后缀不可信，
-    文本上传（.md / .txt）的副本也叫这个名字。读不了的文件按非 PDF 处理。"""
-    try:
-        with path.open("rb") as fh:
-            return _PDF_MAGIC in fh.read(_PDF_MAGIC_WINDOW)
-    except OSError:
-        return False
-
 
 def _is_declared_pdf(doc: SourceDocument) -> bool:
     """文档元数据或后缀声明为 PDF（用于判断缺原件时是否需保留待重抽状态）。"""
     return doc.content_type == "application/pdf" or (
         not doc.content_type and doc.file_path.lower().endswith(".pdf")
     )
-
-
-_logger = logging.getLogger("IngestManager")
 
 
 def _write_text_atomic(path: Path, text: str) -> None:
@@ -132,19 +121,22 @@ def _write_text_atomic(path: Path, text: str) -> None:
 
 
 def _write_pages_json(path: Path, artifact: MarkdownArtifact) -> None:
-    """把每页在 clean.md 里的字符区间原子写进 pages.json。"""
+    """把每页的印刷页码与在 clean.md 里的字符区间原子写进 pages.json。"""
     payload = [
-        {"page": s.page, "markdown_start_char": s.start, "markdown_end_char": s.end}
+        {"page": s.page, "label": s.label,
+         "markdown_start_char": s.start, "markdown_end_char": s.end}
         for s in artifact.page_spans
     ]
     _write_text_atomic(path, json.dumps(payload, ensure_ascii=False, indent=2))
 
 
 def _artifact_meta(artifact: MarkdownArtifact) -> dict[str, Any]:
-    """随文档处理写进 local_meta 的找图摘要（界面提示「N 页没有文字层」用）。"""
+    """随文档处理写进 local_meta 的摘要（找图数量；哪些扫描页还没认字，供 OCR 排队与界面显示）。"""
     return {
         META_TEXT_EMPTY: not artifact.clean_markdown.strip(),
         META_SCANNED_PAGES: list(artifact.scanned_pages),
+        META_OCR_PAGES: list(artifact.ocr_pages),
+        META_PAGE_COUNT: len(artifact.page_spans),
         META_FIGURE_COUNT: len(artifact.figures),
     }
 
@@ -175,91 +167,6 @@ def resolve_filename_biblio_hint(filename: str) -> tuple[str | None, dict[str, A
     return parsed.title, hint
 
 
-# 至少这么多页才在子进程池里按页切段并行；短文档一次子进程完成，不额外起进程。
-SHARD_MIN_PAGES = 24
-SHARD_TARGET_PAGES = 12
-
-
-@dataclass
-class _PdfShardPlan:
-    """长 PDF 的轻量全局侦察结果（跨页 logo 哈希 + 标题字号表），供分片子进程共享。"""
-
-    page_count: int
-    logos: set[bytes]
-    hdr_info: Any
-
-
-def _detect_figures_safely(
-    path: Path,
-    doc_id: str,
-    *,
-    pages: list[int] | None = None,
-    logos: set[bytes] | None = None,
-) -> FigureScan | None:
-    try:
-        return detect_figures_in_file(str(path), doc_id, pages=pages, logos=logos)
-    except Exception as exc:
-        _logger.warning("Figure detection failed for %s: %s", doc_id or path.name, exc)
-        return None
-
-
-def extract_artifact(path: Path, doc_id: str = "") -> MarkdownArtifact:
-    """PDF → PyMuPDF 抽取清洗 + 本地找图；其余按 UTF-8 文本 → 单页纯文本制品。
-
-    模块级纯函数：在解析子进程里运行（参数与返回值可 pickle）。
-    是不是 PDF 只看原件内容（`_is_pdf_file`）：原件统一存为 `original.pdf`，
-    按后缀或声明的 content_type 判断会把 .md / .txt 送进 PDF 抽取器（中文正文全丢）。
-    """
-    if not _is_pdf_file(path):
-        return build_single_page_artifact(path.read_text(encoding="utf-8", errors="replace"))
-    # 先找图：图内文字的位置要在抽正文前遮掉（L2），找图失败则照旧抽正文、没有空位。
-    scan = _detect_figures_safely(path, doc_id)
-    artifact = extract_pdf_markdown(str(path), figure_scan=scan)
-    if scan is not None:
-        artifact.figures = scan.figures
-        artifact.scanned_pages = scan.scanned_pages
-    return artifact
-
-
-def _extract_or_plan_artifact(
-    path: Path, doc_id: str, shard_min_pages: int
-) -> MarkdownArtifact | _PdfShardPlan:
-    """短文档 / 非 PDF 直接返回完整制品；长 PDF 只算一次全局 logo 与字号表后按页分片。"""
-    if shard_min_pages > 0 and _is_pdf_file(path):
-        import pymupdf
-
-        with pymupdf.open(str(path)) as doc:
-            page_count = len(doc)
-            if page_count >= shard_min_pages:
-                return _PdfShardPlan(
-                    page_count=page_count,
-                    logos=collect_logo_digests(doc),
-                    hdr_info=compute_pdf_header_map(doc),
-                )
-    return extract_artifact(path, doc_id)
-
-
-def _extract_pdf_shard(
-    path: Path,
-    doc_id: str,
-    page_indices: list[int],
-    logos: set[bytes],
-    hdr_info: Any,
-) -> tuple[list[int], list[str], dict[str, Any], list[DocumentFigure], list[int]]:
-    """在干净子进程里解析长 PDF 的一段页码（先找图、后遮罩并抽原始页 Markdown）。"""
-    scan = _detect_figures_safely(path, doc_id, pages=page_indices, logos=logos)
-    page_numbers, raw_pages, pdf_metadata = extract_pdf_raw_pages(
-        str(path), figure_scan=scan, pages=page_indices, hdr_info=hdr_info
-    )
-    return (
-        page_numbers,
-        raw_pages,
-        pdf_metadata,
-        scan.figures if scan is not None else [],
-        scan.scanned_pages if scan is not None else [],
-    )
-
-
 class IngestManager(BaseIngestManager):
     """具体的文档摄入与切块管理器（制品包 + clean.md offset 分块）。"""
 
@@ -278,6 +185,12 @@ class IngestManager(BaseIngestManager):
         # 制品包根目录：每文档一子目录 library/<document_id>/。
         self._library_dir = self._data_dir / "library"
         self._library_dir.mkdir(parents=True, exist_ok=True)
+        # 组合根接到后台 OCR：入库的文档有还没认字的扫描页时调用。
+        self.on_scanned_pages: Callable[[], None] | None = None
+
+    def busy(self) -> bool:
+        """正在入库、重抽或建索引；后台 OCR 据此让路。"""
+        return self._processing_lock.locked()
 
     def set_import_concurrency(self, value: int) -> None:
         """设置页热更新解析并行数（不重启立即生效）。"""
@@ -541,6 +454,7 @@ class IngestManager(BaseIngestManager):
             len(artifact.figures),
             len(artifact.scanned_pages),
         )
+        self._announce_scanned_pages(artifact)
         return doc
 
     @serialized_processing
@@ -671,6 +585,7 @@ class IngestManager(BaseIngestManager):
             "Re-extracted %s → %d chunks, converter_version=%s",
             doc_id, len(chunks), artifact.converter_version,
         )
+        self._announce_scanned_pages(artifact)
         return {"chunk_count": len(chunks), "converter_version": artifact.converter_version}
 
     @serialized_processing
@@ -692,6 +607,7 @@ class IngestManager(BaseIngestManager):
             doc_id, await self._source_store.list_document_figures(doc_id), revision, len(body),
             item_key=doc.zotero_item_key if doc.library_id != LOCAL_LIBRARY_ID else "",
             attachment_key=doc.attachment_key,
+            labels={s.page: s.label for s in self._load_page_spans(doc, sys.maxsize)},
         )
         await self._source_store.replace_chunks(doc_id, body + figure_chunks)
         doc.needs_reindex = True
@@ -701,7 +617,7 @@ class IngestManager(BaseIngestManager):
     def source_pdf_path(self, doc: SourceDocument) -> Path | None:
         """识图现渲染用的原 PDF（不是 PDF 的文档返回 None）。"""
         source = self._source_pdf(doc)
-        return source if source is not None and _is_pdf_file(source) else None
+        return source if source is not None and is_pdf_file(source) else None
 
     def _source_pdf(self, doc: SourceDocument) -> Path | None:
         """原件 PDF：制品包内 original.pdf 优先，其次 Zotero linked 模式的外部路径。"""
@@ -724,7 +640,7 @@ class IngestManager(BaseIngestManager):
             return False
         source = self._source_pdf(doc)
         # 文本上传的副本也叫 original.pdf：只认真正的 PDF
-        return source is not None and _is_pdf_file(source)
+        return source is not None and is_pdf_file(source)
 
     def _resolve_artifact_path(self, doc: SourceDocument, rel_path: str) -> Path | None:
         candidates = [
@@ -746,7 +662,8 @@ class IngestManager(BaseIngestManager):
             # 清洗规则升级（如去图表污染）：从保存的原始页重洗，不需要原 PDF。
             original_pages = repair_raw_pages(original_pages)
             clean_markdown, spans, footnotes = clean_raw_pages(
-                [span.page for span in page_spans], original_pages
+                [span.page for span in page_spans], original_pages,
+                [span.label for span in page_spans],
             )
             return MarkdownArtifact(
                 clean_markdown, spans, raw_pages=original_pages, footnotes=footnotes,
@@ -785,7 +702,8 @@ class IngestManager(BaseIngestManager):
                 end = int(item.get("markdown_end_char", 0))
                 page = int(item.get("page", len(spans) + 1))
                 if 0 <= start <= end <= text_len:
-                    spans.append(PageSpan(page=page, start=start, end=end))
+                    label = str(item.get("label") or "")
+                    spans.append(PageSpan(page=page, start=start, end=end, label=label))
         return spans or [PageSpan(page=1, start=0, end=text_len)]
 
     @staticmethod
@@ -846,10 +764,10 @@ class IngestManager(BaseIngestManager):
         workers = worker_count(configured)
         min_pages = SHARD_MIN_PAGES if workers > 1 else 0
         first = await run_in_subprocess(
-            _extract_or_plan_artifact, path, doc_id, min_pages, max_workers=workers
+            extract_or_plan_artifact, path, doc_id, min_pages, max_workers=workers
         )
         if isinstance(first, MarkdownArtifact):
-            return first
+            return await self._with_saved_ocr(first, path, doc_id)
 
         n_shards = min(workers, max(1, first.page_count // SHARD_TARGET_PAGES))
         shards = [
@@ -858,7 +776,7 @@ class IngestManager(BaseIngestManager):
         ]
         results = await asyncio.gather(*(
             run_in_subprocess(
-                _extract_pdf_shard,
+                extract_pdf_shard,
                 path,
                 doc_id,
                 shard,
@@ -880,7 +798,7 @@ class IngestManager(BaseIngestManager):
                 pdf_metadata = meta
             figures.extend(figs)
             scanned_pages.extend(scanned)
-        return await asyncio.to_thread(
+        artifact = await asyncio.to_thread(
             build_pdf_artifact,
             page_numbers,
             raw_pages,
@@ -888,6 +806,26 @@ class IngestManager(BaseIngestManager):
             figures=figures,
             scanned_pages=scanned_pages,
         )
+        return await self._with_saved_ocr(artifact, path, doc_id)
+
+    async def _with_saved_ocr(
+        self, artifact: MarkdownArtifact, source: Path, doc_id: str
+    ) -> MarkdownArtifact:
+        """扫描页补上以前识别好的文字（同一份原件才算数）；没有识别过就原样返回。"""
+        if not artifact.scanned_pages or not doc_id:
+            return artifact
+        saved = await asyncio.to_thread(load_ocr_text, self.bundle_dir(doc_id), source)
+        return await asyncio.to_thread(with_ocr_pages, artifact, saved) if saved else artifact
+
+    def bundle_dir(self, doc_id: str) -> Path:
+        return self._library_dir / doc_id
+
+    def _announce_scanned_pages(self, artifact: MarkdownArtifact) -> None:
+        """刚入库的文档还有没认过字的扫描页时，叫醒后台 OCR（由组合根接上）。"""
+        if self.on_scanned_pages is not None and set(artifact.scanned_pages) - set(
+            artifact.ocr_pages
+        ):
+            self.on_scanned_pages()
 
     # ── clean.md 字符区间分块 ─────────────────────────────────────
 
@@ -918,11 +856,13 @@ class IngestManager(BaseIngestManager):
             cs = chunk_span.start
             ce = chunk_span.end
             text = md[cs:ce]
-            pages = [s.page for s in artifact.page_spans if s.start < ce and s.end > cs]
+            covered = [s for s in artifact.page_spans if s.start < ce and s.end > cs]
+            pages = [s.page for s in covered]
             page_number = pages[0] if pages else 1
             metadata: dict[str, Any] = {
                 **chunk_span.metadata,
                 "pages": pages,
+                "page_labels": [s.label for s in covered],
                 "page_number": page_number,
                 "start_char": cs,
                 "end_char": ce,
@@ -957,6 +897,7 @@ class IngestManager(BaseIngestManager):
         chunks.extend(self._figure_chunks(
             document_id, figures or [], revision, len(chunks),
             item_key=item_key if is_zotero else "", attachment_key=attachment_key,
+            labels={s.page: s.label for s in artifact.page_spans},
         ))
         return chunks
 
@@ -970,6 +911,7 @@ class IngestManager(BaseIngestManager):
         *,
         item_key: str = "",
         attachment_key: str = "",
+        labels: dict[int, str],
     ) -> list[DocumentChunk]:
         """图块：排在正文块之后，标题 + 模型描述 + 图内文字。不在 clean.md 上，没有正文偏移。
 
@@ -988,6 +930,7 @@ class IngestManager(BaseIngestManager):
                 "figure_status": fig.status,
                 "figure_bbox": list(fig.bbox),
                 "pages": [fig.page],
+                "page_labels": [labels.get(fig.page, "")],
                 "page_number": fig.page,
                 "locator": f"page_{fig.page}_{fig.figure_id}",
                 "anchor_labels": [anchor] if anchor else [],

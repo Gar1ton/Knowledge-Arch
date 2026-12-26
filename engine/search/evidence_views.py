@@ -197,6 +197,7 @@ async def build_evidence_views(
                 "doc_id": root.doc_id,
                 "revision_id": root.metadata.get("revision_id", ""),
                 "pages": root.metadata.get("pages", []),
+                "page_labels": root.metadata.get("page_labels", []),
                 "start_char": root.metadata.get("start_char"),
                 "end_char": root.metadata.get("end_char"),
             }
@@ -276,6 +277,7 @@ async def build_evidence_views(
                     "doc_id": neighbor.doc_id,
                     "revision_id": neighbor.metadata.get("revision_id"),
                     "pages": neighbor.metadata.get("pages", []),
+                    "page_labels": neighbor.metadata.get("page_labels", []),
                     "start_char": neighbor.metadata.get("start_char", 0)
                     + (len(neighbor.text) - len(addition) if direction < 0 else 0),
                     "end_char": neighbor.metadata.get("start_char", 0)

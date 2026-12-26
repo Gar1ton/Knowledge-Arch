@@ -30,6 +30,7 @@ from engine.common.runtime_probe import module_available as _module_available
 from engine.documents import extraction_pool
 from engine.documents.category_manager import CategoryManager
 from engine.documents.ingest_manager import IngestManager
+from engine.documents.ocr_service import start_ocr
 from engine.domain.models import Collection, SyncTargetKind
 from engine.search.embedding.probe import (
     EmbeddingProbeState,
@@ -86,6 +87,7 @@ class AppInitializer:
         self._zotero_sync_task: asyncio.Task[Any] | None = None
         self._notion_sync_task: asyncio.Task[Any] | None = None
         self._auto_reindex_task: asyncio.Task[Any] | None = None
+        self._ocr_task: asyncio.Task[Any] | None = None
         # 已有 Milvus 集合换索引（如 FLAT → HNSW）的一次性后台任务；见 MilvusLiteVectorStore。
         self._vector_index_task: asyncio.Task[Any] | None = None
         # 向量缓存旧格式（JSON 文本）转二进制的一次性后台任务；见 CachedEmbeddingProvider。
@@ -758,6 +760,11 @@ class AppInitializer:
 
         if self.source_store is not None:
             self._notion_sync_task = asyncio.create_task(self._periodic_notion_sync())
+            assert self.ingest_manager is not None
+            self._ocr_task = start_ocr(
+                self.api, self.source_store, self.ingest_manager,
+                self._config.get_source_store_config,
+            )
 
         if self.vector_store is not None and getattr(
             self.vector_store, "index_migration_pending", False
@@ -1007,6 +1014,11 @@ class AppInitializer:
                 pass
             self._auto_reindex_task = None
             self.auto_reindex_scheduler = None
+
+        if self._ocr_task is not None:
+            self._ocr_task.cancel()
+            await asyncio.gather(self._ocr_task, return_exceptions=True)
+            self._ocr_task = None
 
         # 后台探针：取消任务本身（不等待）。底层模型下载线程无法中断，会继续跑完写入
         # HuggingFace 缓存——这正是我们要的：下次 initialize 直接命中缓存。

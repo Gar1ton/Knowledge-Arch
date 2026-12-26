@@ -37,7 +37,7 @@ from engine.answers.retrieval_modes import (
     MODE_GRAPH_ONLY,
 )
 from engine.common.text_chunks import clip_at_sentence
-from engine.domain.citation import source_label
+from engine.domain.citation import metadata_pages, source_label
 from engine.domain.llm_generation import STATUS_CONTENT_FILTER, STATUS_LENGTH
 from engine.domain.prompt_language import prompt_lang
 
@@ -202,8 +202,8 @@ class AnswerModesMixin:
                 chunk, n, doc_cache, meta_cache
             )
             sources.append(source)
-            has_page = chunk.metadata and "page_number" in chunk.metadata
-            page_info = f" (Page {chunk.metadata['page_number']})" if has_page else ""
+            pages = metadata_pages(chunk.metadata or {})
+            page_info = f" ({pages})" if pages else ""
             context_parts.append(f"[{n}] {source['title']}{page_info}\n{chunk.text}")
 
         stored_mode = (

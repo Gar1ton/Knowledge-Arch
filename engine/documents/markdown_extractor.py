@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -27,7 +27,8 @@ from engine.documents.marginal_noise import (
     publication_footer_indices,
     remove_inline_access_stamps,
 )
-from engine.documents.pdf_dict_extractor import extract_pages_from_doc
+from engine.documents.page_labels import infer_page_labels
+from engine.documents.pdf_dict_extractor import PDF_LABELS_KEY, extract_pages_from_doc
 from engine.documents.structural_protection import protected_line_mask
 from engine.domain.figures import DocumentFigure
 from engine.domain.footnotes import FootnoteBlock
@@ -68,11 +69,13 @@ class PageSpan:
 
     契约：start/end 是写盘归一化（LF）后 clean.md 的 Python str 字符偏移；
     相邻页 end_i == start_{i+1}（连续半开区间），故任一字符都能映射回某一页。
+    `page` 是 PDF 页序（从 1 起，阅读器跳转用）；`label` 是纸面上印的页码（引用用），推不出为空串。
     """
 
     page: int
     start: int
     end: int
+    label: str = ""
 
 
 @dataclass
@@ -89,6 +92,10 @@ class MarkdownArtifact:
     # 找图结果（仅 PDF）：图空位与没有文字层的扫描页页码。
     figures: list[DocumentFigure] = field(default_factory=list)
     scanned_pages: list[int] = field(default_factory=list)
+    # 上述扫描页里已经做过 OCR 的（认不出字的空白页也算做过）；这些页的文字在 raw_pages 里。
+    ocr_pages: list[int] = field(default_factory=list)
+    # PDF 自带的页码标签，逐页对齐；OCR 补字后重新清洗时还要用。
+    pdf_labels: list[str] = field(default_factory=list)
 
 
 def installed_pymupdf_version() -> str:
@@ -353,9 +360,9 @@ def join_cleaned_markdown_pages(
 
 
 def clean_raw_pages(
-    page_numbers: list[int], raw_page_texts: list[str]
+    page_numbers: list[int], raw_page_texts: list[str], pdf_labels: Sequence[str] = ()
 ) -> tuple[str, list[PageSpan], list[FootnoteBlock]]:
-    """逐页原始 Markdown → clean.md + 页区间 + 脚注。
+    """逐页原始 Markdown → clean.md + 页区间（含印刷页码）+ 脚注。
 
     抽取与「从 provenance 原始页重洗」共用同一条路径，保证两者结果一致。
     图表污染（L1）先以等长空格抹掉，脚注的原始页偏移因此不受影响。
@@ -376,6 +383,10 @@ def clean_raw_pages(
         for note in link_footnotes(body, [n for n in footnotes if n.page == page_no])
     ]
     clean_markdown, spans = join_cleaned_markdown_pages(cleaned_pages, page_numbers)
+    # 印刷页码要看清洗前的原文：页眉页脚在上面已经删掉了。
+    labels = infer_page_labels(page_numbers, raw_page_texts, pdf_labels)
+    for span, label in zip(spans, labels):
+        span.label = label
     return clean_markdown, spans, footnotes
 
 
@@ -427,7 +438,9 @@ def build_pdf_artifact(
 ) -> MarkdownArtifact:
     """把逐页原始 Markdown 汇总清洗为完整制品（跨页页眉页脚、段落拼接、脚注与偏移）。"""
     raw_page_texts = repair_raw_pages(raw_page_texts)
-    clean_markdown, spans, footnotes = clean_raw_pages(page_numbers, raw_page_texts)
+    pdf_metadata = dict(pdf_metadata)
+    pdf_labels = list(pdf_metadata.pop(PDF_LABELS_KEY, ()))
+    clean_markdown, spans, footnotes = clean_raw_pages(page_numbers, raw_page_texts, pdf_labels)
     return MarkdownArtifact(
         clean_markdown=clean_markdown,
         page_spans=spans,
@@ -438,7 +451,33 @@ def build_pdf_artifact(
         footnotes=footnotes,
         figures=list(figures) if figures is not None else [],
         scanned_pages=list(scanned_pages) if scanned_pages is not None else [],
+        pdf_labels=pdf_labels,
     )
+
+
+def with_ocr_pages(artifact: MarkdownArtifact, ocr_text: Mapping[int, str]) -> MarkdownArtifact:
+    """把扫描页的 OCR 文字填进制品并重新清洗；没有扫描页或没有识别结果时原样返回。
+
+    只填 `scanned_pages` 里的页：有文字层的页永远用 PDF 自己的文字。
+    """
+    done = [page for page in artifact.scanned_pages if page in ocr_text]
+    if not done:
+        return artifact
+    page_numbers = [span.page for span in artifact.page_spans]
+    filled = set(done)
+    raw_pages = [
+        ocr_text[page] if page in filled else raw
+        for page, raw in zip(page_numbers, artifact.raw_pages)
+    ]
+    merged = build_pdf_artifact(
+        page_numbers,
+        raw_pages,
+        {**artifact.pdf_metadata, PDF_LABELS_KEY: artifact.pdf_labels},
+        figures=artifact.figures,
+        scanned_pages=artifact.scanned_pages,
+    )
+    merged.ocr_pages = done
+    return merged
 
 
 def extract_pdf_markdown(
@@ -464,7 +503,7 @@ def build_single_page_artifact(text: str) -> MarkdownArtifact:
     clean = _normalize_newlines(text)
     return MarkdownArtifact(
         clean_markdown=clean,
-        page_spans=[PageSpan(page=1, start=0, end=len(clean))],
+        page_spans=[PageSpan(page=1, start=0, end=len(clean), label="1")],
         pdf_metadata={},
         converter="plaintext",
         converter_version="",
@@ -481,6 +520,7 @@ __all__ = [
     "clean_raw_pages",
     "extract_pdf_raw_pages",
     "build_pdf_artifact",
+    "with_ocr_pages",
     "extract_pdf_markdown",
     "build_single_page_artifact",
 ]

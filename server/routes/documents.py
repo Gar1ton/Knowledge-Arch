@@ -522,6 +522,12 @@ async def handle_ingest_active(request: web.Request) -> web.Response:
 
 
 
+async def handle_ocr_active(request: web.Request) -> web.Response:
+    # 统一进度面板轮询：后台识别扫描页的进度（没有任务 → null）。
+    return web.json_response({"job": _api(request).get_active_ocr_job()})
+
+
+
 async def handle_pending_reindex_count(request: web.Request) -> web.Response:
     count = await _api(request).get_pending_reindex_count()
     return web.json_response({"count": count})
@@ -559,6 +565,7 @@ def register_document_routes(app: web.Application) -> None:
     app.router.add_post("/api/documents/rebuild-index", handle_rebuild_index_pending)
     app.router.add_get("/api/documents/rebuild-index/active", handle_milvus_build_active)
     app.router.add_get("/api/documents/ingest/active", handle_ingest_active)
+    app.router.add_get("/api/documents/ocr/active", handle_ocr_active)
     app.router.add_get("/api/documents/pending-reindex-count", handle_pending_reindex_count)
 
 

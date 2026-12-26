@@ -1311,6 +1311,7 @@ async def test_document_reader_routes(tmp_path: Path) -> None:
                 "ordinal": 0,
                 "text": "source text",
                 "page": 3,
+                "page_label": "",
                 "metadata": {"page_number": 3, "locator": "page_3_p1"},
             }
         ]

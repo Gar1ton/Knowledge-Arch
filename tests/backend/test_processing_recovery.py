@@ -392,3 +392,29 @@ async def test_stale_provenance_self_heals_previously_false_upgraded_pdf(tmp_pat
     assert json.loads((bundle / PROVENANCE_FILE).read_text(encoding="utf-8"))[
         "processing_version"
     ] == PROCESSING_VERSION
+
+
+@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+async def test_reextraction_refreshes_scan_facts_and_keeps_user_fields(tmp_path, backend):
+    """重抽后扫描页、是否有字等结论必须更新：旧值不改的话，扫描件永远排不进后台 OCR。"""
+    async with aiosqlite.connect(tmp_path / "db") as db:
+        await run_migrations(db)
+        store = InMemorySourceDocumentStore() if backend == "memory" else (
+            SQLiteSourceDocumentStore(db))
+        await seed(store, tmp_path)
+        manager = IngestManager(source_store=store, config=SourceStoreConfig(), data_dir=tmp_path)
+
+        def scanned(*_args):
+            return MarkdownArtifact("", [PageSpan(1, 0, 0)], raw_pages=[""], scanned_pages=[1])
+
+        manager._extract_artifact = _async(scanned)
+        await manager.reextract_document("legacy")
+        meta = (await store.get_document("legacy")).local_meta
+        assert meta["scanned_pages"] == [1] and meta["ocr_pages"] == []
+        assert meta["text_empty"] is True and meta["page_count"] == 1
+        assert meta["user_note"] == "keep"
+
+        manager._extract_artifact = _async(extraction)
+        await manager.reextract_document("legacy")
+        meta = (await store.get_document("legacy")).local_meta
+        assert meta["scanned_pages"] == [] and meta["text_empty"] is False

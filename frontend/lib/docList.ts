@@ -78,10 +78,30 @@ export function sortDocs(docs: KrDocument[], key: SortKey): KrDocument[] {
   return indexed.map((x) => x.doc);
 }
 
-export type DocIssue = "no_text" | "pending_index" | null;
+export type DocIssue = "no_text" | "pending_index" | "ocr_off" | "ocr_failed" | null;
+
+/** 扫描页还没变成文字、而且影响到能不能被问答搜到的论文；只有封面是扫描图的书不算。 */
+function scanState(doc: KrDocument) {
+  return doc.ocr && (doc.chunks === 0 || doc.ocr.whole) ? doc.ocr.state : null;
+}
+
+/** 正在处理、不需要用户管的扫描件：等识别，或正在识别。 */
+export function ocrActivity(doc: KrDocument): "queued" | "running" | null {
+  const state = scanState(doc);
+  return state === "queued" || state === "running" ? state : null;
+}
+
+/** 正文主要由 OCR 得来：界面标「OCR」，提醒引用前核对原文。 */
+export function isOcrText(doc: KrDocument): boolean {
+  return doc.ocr?.state === "done" && doc.ocr.whole && (doc.chunks ?? 0) > 0;
+}
 
 /** 只有出问题的论文才有标记；字段都来自现有的 /api/documents。 */
 export function docIssue(doc: KrDocument): DocIssue {
+  if (ocrActivity(doc)) return null; // 后台会处理完，不是问题
+  const scan = scanState(doc);
+  if (scan === "off") return "ocr_off";
+  if (scan === "failed") return "ocr_failed";
   if (doc.chunks !== undefined && doc.chunks === 0) return "no_text"; // 没切出文字：问答搜不到
   if (doc.needs_reindex || doc.milvus_covered === false) return "pending_index"; // 等重建向量
   return null;

@@ -4,6 +4,14 @@
 
 ## 当前工作
 
+- [x] P60 · 引用印刷页码 + 扫描页自动 OCR（用户 12-26 批准；并入未发布的 `cleaning-v7`，不另升版本号）。
+  - [x] ① 印刷页码：`engine/documents/page_labels.py` 从逐页原文的页眉页脚推断，PDF 页码标签只作补充；写进 `pages.json` 与 chunk 的 `page_labels`；引用显示印刷页码，推不出时写「PDF p. X」；跳转仍用 PDF 页序。
+  - [x] ② 扫描页 OCR：`engine/documents/ocr.py`（PyMuPDF 内置 Tesseract + 随包 `tessdata/eng.traineddata`）+ `ocr_service.py` 后台任务；普通论文先入库，识别结果存 `ocr.json`，中断后续跑、重抽时复用。
+  - [x] ③ 开关 `flow.import.ocr.enabled`（导入节点，默认打开，用户 12-26 要求）：关掉不删已识别文字，重新打开自动补上之前跳过的扫描件。
+  - [x] ④ 界面：进度栏与文档行显示识别进度、整篇由 OCR 得来的论文标「OCR」、来源卡片与分块显示印刷页码。
+  - [x] ⑤ 验证：用户库 185 篇全量抽取，1.7 万页中 81% 得到印刷页码，与可信 PDF 标签 4,538 页一致（不一致的 423 页中 422 页集中在 4 篇，抽看均为标签错）；真实后端跑通一本扫描书（230 页、半数倒放 → 513 块，约 4.5 分钟）、中途关 / 开开关续跑、重启后待处理 0 篇；Windows 安装版自带 Python 可直接识别；后端 5 段 1,909 passed，ruff / mypy / 前端 lint+tsc+build 全绿。
+  - 已知限制：只带英文数据；扫描页引用能跳到页，不能高亮到句；没有印刷页码的 PDF（多为 SAGE Handbook 分章下载）写「PDF p. X」。
+
 - [x] P59 · 修复模型 API 端点无响应导致应用无法启动：新增 `engine/search/embedding/probe.py` 将启动期 Embedding 探针与本地 180s 加载超时解耦（外部端点 10s 短超时并取消挂起请求、本地启动阻塞上限 30s 且保留后台下载），在 `/api/capabilities` 与前端数据流页/顶栏透出降级原因与重试入口（120+155 项测试、4 组架构守卫、ruff/mypy、前端 lint/tsc/build 全绿）。
 
 - [x] P58 · 移除 `legacy_import` 与 pre-2.0.0 兼容 + 全仓死代码清理 + 防退化架构守卫（用户 12-24 批准）。

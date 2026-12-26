@@ -19,6 +19,7 @@ from engine.domain.citation import (
 def _ref(**kwargs: object) -> CitationRef:
     base: dict[str, object] = {"source_n": 1, "doc_id": "d1"}
     base.update(kwargs)
+    base.setdefault("page_labels", tuple(str(page) for page in base.get("pages", ())))
     return CitationRef(**base)  # type: ignore[arg-type]
 
 
@@ -70,16 +71,38 @@ def test_normalize_creators_keeps_order_and_pairs_stay_aligned() -> None:
         ([], ""),
         ([0], ""),
         (["x"], ""),
-        ([3], "p. 3"),
-        ([3, 4, 5], "pp. 3-5"),
-        ([5, 3, 4], "pp. 3-5"),
-        ([3, 7], "pp. 3, 7"),
-        ([3, 3], "p. 3"),
-        (["4", 3], "pp. 3-4"),
+        ([3], "PDF p. 3"),
+        ([3, 4, 5], "PDF pp. 3-5"),
+        ([5, 3, 4], "PDF pp. 3-5"),
+        ([3, 7], "PDF pp. 3, 7"),
+        ([3, 3], "PDF p. 3"),
+        (["4", 3], "PDF pp. 3-4"),
     ],
 )
-def test_format_pages(pages: list, expected: str) -> None:
+def test_format_pages_without_printed_numbers_says_pdf(pages: list, expected: str) -> None:
     assert format_pages(pages) == expected
+
+
+@pytest.mark.parametrize(
+    ("pages", "labels", "expected"),
+    [
+        ([1], ["141"], "p. 141"),
+        ([1, 2, 3], ["141", "142", "143"], "pp. 141-143"),
+        ([2, 1], ["142", "141"], "pp. 141-142"),
+        ([3, 9], ["13", "19"], "pp. 13, 19"),
+        # 中间隔了一张没编号的插页：印刷页码仍连续。
+        ([30, 31, 32], ["16", "", "17"], "pp. 16-17"),
+        # 部分页推不出时只写推得出的，不混写两种页码。
+        ([1, 2], ["", "141"], "p. 141"),
+        ([9, 10], ["xi", "xii"], "pp. xi-xii"),
+        ([4, 5], ["S12", "S13"], "pp. S12-S13"),
+        ([1, 2], ["", ""], "PDF pp. 1-2"),
+    ],
+)
+def test_format_pages_prefers_printed_numbers(
+    pages: list, labels: list[str], expected: str
+) -> None:
+    assert format_pages(pages, labels) == expected
 
 
 # ── in-text ───────────────────────────────────────────────────

@@ -619,16 +619,16 @@ async def test_markdown_upload_keeps_english_hyphenation(tmp_path: Path) -> None
 
 
 async def test_pdf_detection_reads_content_not_suffix(temp_pdf: Path, tmp_path: Path) -> None:
-    from engine.documents.ingest_manager import _is_pdf_file
+    from engine.documents.pdf_extraction import is_pdf_file
 
     text_named_pdf = tmp_path / "original.pdf"
     text_named_pdf.write_text("# Notes\n\nplain text", encoding="utf-8")
-    assert _is_pdf_file(text_named_pdf) is False
+    assert is_pdf_file(text_named_pdf) is False
     # PDF 规范允许文件头前有少量垃圾字节：前 1024 字节内的 %PDF- 仍算 PDF。
     padded = tmp_path / "padded.bin"
     padded.write_bytes(b"\x00" * 100 + temp_pdf.read_bytes())
-    assert _is_pdf_file(padded) is True
-    assert _is_pdf_file(tmp_path / "missing.pdf") is False
+    assert is_pdf_file(padded) is True
+    assert is_pdf_file(tmp_path / "missing.pdf") is False
 
 
 async def test_manual_reextract_recovers_text_document_extracted_as_pdf(tmp_path: Path) -> None:

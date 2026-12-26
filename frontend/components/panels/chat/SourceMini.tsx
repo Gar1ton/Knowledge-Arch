@@ -3,10 +3,12 @@ import React from "react";
 import { Badge } from "@/components/ds/Badge";
 import { Icon } from "@/components/ds/Icon";
 import type { AskSource } from "@/lib/api";
+import { pageText } from "@/lib/pageText";
 
 // ─── SourceMini card ──────────────────────────────────────────
 
 export function SourceMini({ s, onClick }: { s: AskSource; onClick: () => void }) {
+  const page = pageText(s.pages, s.page_labels);
   return (
     <div
       onClick={onClick}
@@ -66,13 +68,13 @@ export function SourceMini({ s, onClick }: { s: AskSource; onClick: () => void }
             >
               <Icon name="image" size={10} />
               {s.metadata.figure_label || "Figure"}
-              {s.pages?.[0] != null ? ` · p.${s.pages[0]}` : ""}
+              {page && ` · ${page}`}
             </span>
           )}
           {s.origin === "external" && (
             // 3.0.0 外部来源：点它打开来源栏（没有库内原文可跳）；标出给出原文的工具与位置。
             <Badge tone="info">
-              <Icon name="globe" size={9} /> {s.source_id} · {s.tool}{s.pages?.[0] != null ? ` · p.${s.pages[0]}` : ""}
+              <Icon name="globe" size={9} /> {s.source_id} · {s.tool}{page && ` · ${page}`}
             </Badge>
           )}
           {s.rrf_score != null && (

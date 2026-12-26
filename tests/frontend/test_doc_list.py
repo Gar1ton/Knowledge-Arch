@@ -136,3 +136,30 @@ def test_group_by_subcollection_follows_tree_order_and_places_each_doc_once() ->
         ("T", ["Theories"], ["t1"]),
     ]
     assert sum(len(g["docs"]) for g in groups) == len(docs)
+
+
+# ── 扫描件与 OCR 状态（P60）────────────────────────────────────
+
+
+def _scan(state: str, *, chunks: int = 0, whole: bool = True) -> dict[str, Any]:
+    return {"doc_id": "s", "collection": "", "tags": [], "chunks": chunks, "milvus_covered": True,
+            "ocr": {"state": state, "done": 0, "total": 230, "whole": whole}}
+
+
+@pytest.mark.parametrize(("state", "issue", "activity"), [
+    ("running", None, "running"),
+    ("queued", None, "queued"),
+    ("off", "ocr_off", None),
+    ("failed", "ocr_failed", None),
+    ("done", "no_text", None),  # 认过了但一个字也没有
+])
+def test_scanned_paper_states(state: str, issue: str | None, activity: str | None) -> None:
+    assert call("docIssue", _scan(state)) == issue
+    assert call("ocrActivity", _scan(state)) == activity
+
+
+def test_book_with_only_a_scanned_cover_is_not_flagged() -> None:
+    doc = _scan("off", chunks=300, whole=False)
+    assert call("docIssue", doc) is None
+    assert call("isOcrText", _scan("done", chunks=300, whole=False)) is False
+    assert call("isOcrText", _scan("done", chunks=300)) is True

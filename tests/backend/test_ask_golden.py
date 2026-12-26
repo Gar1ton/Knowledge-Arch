@@ -175,7 +175,7 @@ async def _build(tmp_path: Path, spec: dict[str, Any], external: bool):
                                             "application/pdf", 1, "h2", "c1"))
     await store.set_lightrag_index_status("d1", "c1", "indexed")
     chunks = [DocumentChunk("k1", "d1", 0, "situations shape traits", "h1",
-                            metadata={"page_number": 3}),
+                            metadata={"page_number": 3, "page_labels": ["3"]}),
               DocumentChunk("k2", "d2", 0, "traits vary across situations", "h2")]
     if spec.get("history"):
         await store.add_chat_message("conv", "user", "What are traits?")

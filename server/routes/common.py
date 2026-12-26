@@ -212,6 +212,7 @@ async def _document_dict(api: KnowledgeRepositoryApi, d: object) -> dict:
         "attachment_key": getattr(d, "attachment_key", ""),
         "last_synced_at": last_synced_iso,
         "milvus_covered": milvus_covered,
+        "ocr": api.document_ocr_state(d),  # type: ignore[arg-type]
         # 全部归属的集合键：父集合的列表按它分到子集合。
         "collection_keys": list(getattr(d, "collection_keys", []) or []),
     }
@@ -232,6 +233,7 @@ def _chunk_dict(c: object) -> dict:
         "ordinal": c.ordinal,  # type: ignore[attr-defined]
         "text": c.text,  # type: ignore[attr-defined]
         "page": metadata.get("page_number") or metadata.get("page"),
+        "page_label": next(iter(metadata.get("page_labels") or ()), ""),
         "metadata": metadata,
     }
 

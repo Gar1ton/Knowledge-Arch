@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### 增强 (Added & Improved)
+
+- **引用印刷页码 + 扫描页自动 OCR（P60，并入 `cleaning-v7`：升级后首次启动随旧文档重抽一并生效）。**
+  - *印刷页码*（新增 `engine/documents/page_labels.py`；`markdown_extractor.py`、`pdf_dict_extractor.py`、`ingest_manager.py`、`engine/domain/citation.py`、`citation_rendering.py`）：引用此前写的是 PDF 第几张。现在从逐页原文的页眉页脚推断纸面页码（全篇动态规划，能处理插页、JSTOR 章封面、字间加空、Frontiers / MDPI 页脚、同页两套编号），PDF 页码标签只补空，与纸面冲突时不采信。`PageSpan.label` 写进 `pages.json`，chunk 元数据新增与 `pages` 对齐的 `page_labels`；`pages` / `page_number` 仍是 PDF 页序，跳转不变。推不出的写 `PDF p. X`。提示词里的页码标注、来源卡片、分块列表、AI 助手 skill 同步。
+  - *扫描页 OCR*（新增 `engine/documents/ocr.py`、`ocr_service.py`、`tessdata/eng.traineddata`（Apache-2.0，4 MB）；`app_initializer.py` 接线，`GET /api/documents/ocr/active`）：用 PyMuPDF 自带的 Tesseract 在解析子进程里识别没有文字层的页，不调模型、不联网。文档先照常入库，后台再补字：有论文在处理时让路，页数少的先做；每批写进制品包的 `ocr.json`，中断后续跑、重抽时复用，原件换过则作废；倒放的页先转正；失败的一篇本次运行不再重试。
+  - *开关* `flow.import.ocr.enabled`（导入节点，默认打开）：关掉后不再识别新的扫描页，已识别的文字保留；重新打开自动补上之前跳过的。
+  - *界面*（新增 `frontend/lib/ocrApi.ts`、`pageText.ts`、`components/progress/RowButton.tsx`；`ProgressDock.tsx`、`DocList.tsx`、`docList.ts`、`SourceMini.tsx`、`DocumentsPanel.tsx`）：进度栏与文档行显示「正在识别扫描页 40/230」，正文主要来自 OCR 的论文标「OCR」。
+  - *拆分*：`ingest_manager.py` 的解析函数移到 `engine/documents/pdf_extraction.py`；处理结果字段集中到 `engine/domain/processing_meta.py`。
+  - 测试：新增 `test_page_labels.py`、`test_ocr.py`（含真实识别与倒放页），补充 `test_processing_recovery.py`、`test_harvard_citation.py`、`test_citation_rendering.py`、`tests/frontend/test_doc_list.py`。
+
 ### 移除与清理 (Removed & Cleaned)
 
 - **移除 `legacy_import` 与 pre-2.0.0 兼容、全仓死代码清理并建立防退化架构守卫（P58，净删 3,400+ 行）。**
@@ -23,6 +33,8 @@
   - *文档治理*：删除过时子目录模板 README，重写 `ARCHITECTURE.md`、`CONVENTIONS.md`、`CLAUDE.md`、`engine/README.md`，修正中英文 README 与子目录文档路径，将 `TODO.md` 的 P0–P56 历史记录归档至 `docs/TODO_ARCHIVE.md`。
 
 ### 修复 (Fixed)
+
+- **重抽后扫描页、是否有字等结论不更新（P60）**（`engine/storage/processing.py`、`memory.py`）：存储层只写回两个版本字段，旧值一直留着，早期导入的扫描件因此从不被认成扫描件。改为按 `PROCESSING_META_KEYS` 统一写回，用户手填字段仍保留。
 
 - **模型 API 端点无响应时应用无法启动，并透出前端降级原因（P59）。**
   - *根因*：此前 `AppInitializer.initialize()` 在打印 `KA_READY` 前同步等待 Embedding 维度探针，且外部 `openai_compatible` 端点复用了本地模型 180s 的 `load_timeout_seconds`（叠加 `ExternalEmbeddingProvider` 60s×2 次重试共 121s），超过 Tauri 桌面壳 60s `READY_TIMEOUT` 后被直接强杀（无探测超时日志与 shutdown 日志）。

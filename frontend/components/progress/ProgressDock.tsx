@@ -3,7 +3,7 @@
 // 统一进度面板（左下角浮动停靠）。识图（2.1.0）也在这里显示，可取消。
 //
 // 为什么存在：Milvus 构建、LightRAG 图谱、Zotero 同步、文档摄入原本各自散落（FilePanel 内卡片、
-// 未挂载的 BuildWidget、纯 spinner）。本组件聚合四类后台任务的 `/active` 轮询，统一成一个可收起/展开、
+// 未挂载的 BuildWidget、纯 spinner）。本组件聚合各类后台任务的 `/active` 轮询，统一成一个可收起/展开、
 // 空闲时完全隐藏、优先于 Modal（低于 Toast）的浮动停靠面板。泛化自 `components/build/BuildWidget.tsx`。
 
 import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -22,10 +22,13 @@ import {
 import { I18nContext, type TFunc } from "@/lib/i18n";
 import { getUploadBatch } from "@/lib/uploadBatch";
 import { cancelVisionBuild, getActiveVisionJob } from "@/lib/visionApi";
+import { getActiveOcrJob, publishOcrJob, type OcrJob } from "@/lib/ocrApi";
+import { notifyDocumentsChanged } from "@/lib/documentEvents";
 import { useConsole } from "@/lib/ConsoleContext";
 import { Z } from "@/lib/zLayers";
 import { useToast } from "@/components/ui/Toast";
 import { notifyDesktop } from "@/lib/backend";
+import { RowButton } from "@/components/progress/RowButton";
 
 // ─── 归一化模型 ───────────────────────────────────────────────
 
@@ -35,7 +38,8 @@ type DockKind =
   | "milvus_build"
   | "graph_build"
   | "ingest"
-  | "vision_build";
+  | "vision_build"
+  | "ocr";
 
 interface DockJob {
   key: string;
@@ -85,7 +89,16 @@ function ingestDetail(job: IngestJob, t: TFunc): string {
   return parts.join(" · ");
 }
 
-// ─── 轮询 hook：四源并行拉取并归一化 ──────────────────────────
+/** OCR 行：第 X/Y 页 · 后面还有几篇；结束后改报总数。 */
+function ocrDetail(job: OcrJob, t: TFunc): string {
+  if (job.status !== "running") {
+    return t("progress_dock_ocr_total", { docs: job.finished_docs, pages: job.recognized_pages });
+  }
+  const pages = t("progress_dock_ocr_pages", { done: job.done_pages, total: job.total_pages });
+  return job.waiting_docs ? `${pages} · ${t("progress_dock_ocr_waiting", { n: job.waiting_docs })}` : pages;
+}
+
+// ─── 轮询 hook：各源并行拉取并归一化 ──────────────────────────
 
 function useProgressJobs(): DockJob[] {
   const { t } = useContext(I18nContext);
@@ -102,6 +115,9 @@ function useProgressJobs(): DockJob[] {
   const notifiedZoteroRef = useRef<Set<string>>(new Set());
   const notifiedNotionRef = useRef<Set<string>>(new Set());
   const notifiedVisionRef = useRef<Set<string>>(new Set());
+  const notifiedOcrRef = useRef<Set<string>>(new Set());
+  // 上次看到的「任务 + 正在识别的文档 + 状态」：变了就说明有一篇做完或换了一篇，列表要重新加载。
+  const ocrMarkRef = useRef("");
   // 单次轮询请求超时/网络抖动不代表任务已结束：失败的那一路沿用上次成功值，
   // 避免后端短暂阻塞（如同步期间的 PDF 解析）把整个面板闪没。
   const lastRef = useRef<{
@@ -111,10 +127,11 @@ function useProgressJobs(): DockJob[] {
     graph: Awaited<ReturnType<typeof getActiveBuildJob>>;
     ingest: Awaited<ReturnType<typeof getActiveIngestJob>>;
     vision: Awaited<ReturnType<typeof getActiveVisionJob>>;
-  }>({ zotero: null, notion: null, milvus: null, graph: null, ingest: null, vision: null });
+    ocr: Awaited<ReturnType<typeof getActiveOcrJob>>;
+  }>({ zotero: null, notion: null, milvus: null, graph: null, ingest: null, vision: null, ocr: null });
 
   const poll = useCallback(async () => {
-    const [zoteroResult, notionResult, milvusResult, graphResult, ingestResult, visionResult] =
+    const [zoteroResult, notionResult, milvusResult, graphResult, ingestResult, visionResult, ocrResult] =
       await Promise.allSettled([
         getActiveZoteroSyncJob(),
         getActiveNotionSyncJob(),
@@ -122,6 +139,7 @@ function useProgressJobs(): DockJob[] {
         getActiveBuildJob(),
         getActiveIngestJob(),
         getActiveVisionJob(),
+        getActiveOcrJob(),
       ]);
     const last = lastRef.current;
     const zotero = zoteroResult.status === "fulfilled" ? zoteroResult.value : last.zotero;
@@ -130,7 +148,8 @@ function useProgressJobs(): DockJob[] {
     const graph = graphResult.status === "fulfilled" ? graphResult.value : last.graph;
     const ingest = ingestResult.status === "fulfilled" ? ingestResult.value : last.ingest;
     const vision = visionResult.status === "fulfilled" ? visionResult.value : last.vision;
-    lastRef.current = { zotero, notion, milvus, graph, ingest, vision };
+    const ocr = ocrResult.status === "fulfilled" ? ocrResult.value : last.ocr;
+    lastRef.current = { zotero, notion, milvus, graph, ingest, vision, ocr };
     const next: DockJob[] = [];
 
     if (zotero) {
@@ -286,6 +305,35 @@ function useProgressJobs(): DockJob[] {
         paused: false,
         recentError: vision.recent_error || "",
         collection: vision.collection,
+      });
+    }
+
+    publishOcrJob(ocr);
+    if (ocr) {
+      const mark = `${ocr.job_id}:${ocr.doc_id}:${ocr.status}`;
+      if (mark !== ocrMarkRef.current) {
+        ocrMarkRef.current = mark;
+        notifyDocumentsChanged();
+      }
+      if (ocr.status !== "running" && !notifiedOcrRef.current.has(ocr.job_id)) {
+        notifiedOcrRef.current.add(ocr.job_id);
+        if (ocr.status === "success") announce(ocrDetail(ocr, t), "ok");
+        else if (ocr.status === "cancelled") announce(t("ocr_stopped"), "info");
+        else announce(ocr.recent_error || t("doclist_issue_ocr_failed"), "error");
+      }
+      next.push({
+        key: `ocr:${ocr.job_id}`,
+        kind: "ocr",
+        jobId: ocr.job_id,
+        label: t("progress_dock_ocr"),
+        sub: ocr.title,
+        pct: pctOf(ocr.progress_percent),
+        detail: ocrDetail(ocr, t),
+        status: ocr.status === "cancelled" ? "success" : ocr.status,
+        active: ocr.status === "running",
+        paused: false,
+        recentError: ocr.recent_error || "",
+        collection: "",
       });
     }
 
@@ -531,34 +579,5 @@ function ProgressRow({
         </div>
       )}
     </div>
-  );
-}
-
-function RowButton({
-  onClick,
-  label,
-  primary,
-  disabled,
-}: {
-  onClick: () => void;
-  label: string;
-  primary?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      style={{
-        flex: 1, padding: "3px 0", fontSize: 11, fontWeight: primary ? 600 : 500,
-        background: primary ? "var(--accent)" : "transparent",
-        color: primary ? "var(--accent-fg)" : "var(--fg-muted)",
-        border: primary ? "none" : "1px solid var(--border)",
-        borderRadius: 999, cursor: disabled ? "default" : "pointer",
-        opacity: disabled ? 0.6 : 1,
-      }}
-    >
-      {label}
-    </button>
   );
 }

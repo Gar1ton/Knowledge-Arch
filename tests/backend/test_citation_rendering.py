@@ -22,6 +22,8 @@ def _source(n: int, **kwargs: Any) -> dict[str, Any]:
         "pages": [],
     }
     src.update(kwargs)
+    # 默认印刷页码与 PDF 页序相同；要测两者不同或没有印刷页码时显式传 page_labels。
+    src.setdefault("page_labels", [str(page) for page in src["pages"]])
     return src
 
 
@@ -47,6 +49,19 @@ def test_build_citation_refs_maps_by_n_and_reads_metadata() -> None:
 def test_build_citation_refs_falls_back_to_page_number_in_metadata() -> None:
     src = _source(1, pages=[], metadata={"page_number": 12})
     assert build_citation_refs([src])[1].pages == (12,)
+
+
+def test_citation_shows_the_printed_page_and_keeps_pdf_pages_for_jumping() -> None:
+    src = _source(1, creators=["Tolland, T"], year="2006", pages=[2, 1], page_labels=["142", "141"])
+    ref = build_citation_refs([src])[1]
+    assert ref.pages == (1, 2)
+    assert rewrite_citations("X [1]", {1: ref}) == "X (文献乙, 2006, pp. 141-142)"
+
+
+def test_citation_without_a_printed_page_says_it_is_the_pdf_page() -> None:
+    # 只有 chunk 元数据、没有推断出印刷页码的来源（含联网读到的 PDF）。
+    src = _source(1, creators=["Li, L"], year="2025", metadata={"page_number": 9})
+    assert rewrite_citations("X [1]", build_citation_refs([src])) == "X (Li, 2025, PDF p. 9)"
 
 
 def test_build_citation_refs_skips_invalid_n() -> None:

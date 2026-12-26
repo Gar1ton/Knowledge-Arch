@@ -2685,12 +2685,12 @@ async def test_ask_enriches_local_document_from_local_meta() -> None:
     source = result["sources"][0]
     assert source["creators"] == ["Vaswani, Ashish", "Shazeer, Noam"]
     assert source["year"] == "2017"
-    assert source["harvard_in_text"] == "Vaswani and Shazeer, 2017, p. 4"
+    assert source["harvard_in_text"] == "Vaswani and Shazeer, 2017, PDF p. 4"
     # venue/doi 曾被读出后直接丢弃，现在必须进到参考文献条目里。
     assert result["references"] == [
         "Vaswani, A. and Shazeer, N. (2017) '本地讲义', NeurIPS. doi: 10.5555/aaa."
     ]
-    assert "(Vaswani and Shazeer, 2017, p. 4)" in result["answer"]
+    assert "(Vaswani and Shazeer, 2017, PDF p. 4)" in result["answer"]
     assert "[1]" not in result["answer"]
 
 
@@ -2746,7 +2746,7 @@ async def test_ask_enriches_zotero_document_with_full_bibliography() -> None:
     result = await api.ask(question="relevant", collection="kb1")
 
     # 正文内 4 位作者缩写为 et al.，参考文献表仍列全。
-    assert "(Vaswani et al., 2017, pp. 3-4)" in result["answer"]
+    assert "(Vaswani et al., 2017, PDF pp. 3-4)" in result["answer"]
     assert result["references"] == [
         "Vaswani, A., Shazeer, N., Parmar, N. and Uszkoreit, J. (2017) "
         "'Attention is all you need', NeurIPS. doi: 10.5555/bbb."
@@ -2780,7 +2780,7 @@ async def test_ask_falls_back_to_filename_hint_when_zotero_item_missing() -> Non
 
     result = await api.ask(question="relevant", collection="kb1")
 
-    assert "(Smith, 2020, p. 1)" in result["answer"]
+    assert "(Smith, 2020, PDF p. 1)" in result["answer"]
     assert "Anon." not in result["answer"]
     assert result["references"] == ["Smith (2020) A Standalone Paper."]
 
@@ -2821,7 +2821,7 @@ async def test_ask_prefers_real_zotero_creators_over_filename_hint() -> None:
 
     result = await api.ask(question="relevant", collection="kb1")
 
-    assert "(Vaswani, 2017, p. 1)" in result["answer"]
+    assert "(Vaswani, 2017, PDF p. 1)" in result["answer"]
     assert "Decoy" not in result["answer"]
 
 
@@ -2889,13 +2889,13 @@ async def test_ask_answer_raw_keeps_markers_aligned_with_sources() -> None:
 
     assert result["answer_raw"] == "甲成立 [1]。乙也成立 [2]。"
     assert [s["n"] for s in result["sources"]] == [1, 2]
-    assert result["answer"].count("(Li, 2020, p. 2)") == 2
+    assert result["answer"].count("(Li, 2020, PDF p. 2)") == 2
     assert "[1]" not in result["answer"] and "[2]" not in result["answer"]
     assert len(result["references"]) == 1
     # 存库记录仍是 Harvard 版，不带原标记。
     history = await store.get_chat_messages(result["conversation_id"])
     stored = [m for m in history if m["role"] == "assistant"][-1]["content"]
-    assert "[1]" not in stored and "(Li, 2020, p. 2)" in stored
+    assert "[1]" not in stored and "(Li, 2020, PDF p. 2)" in stored
 
 
 async def test_ask_answer_raw_equals_answer_when_not_citable() -> None:
@@ -2945,7 +2945,7 @@ async def test_agent_evidence_carries_harvard_strings() -> None:
     )
 
     item = result["evidence"][0]
-    assert item["harvard_in_text"] == "Li, 2025, p. 9"
+    assert item["harvard_in_text"] == "Li, 2025, PDF p. 9"
     assert item["harvard_reference"] == "Li, M. (2025) 讲义."
 
 

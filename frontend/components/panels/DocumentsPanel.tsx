@@ -47,6 +47,7 @@ interface ChunkItem {
   chunk_id: string;
   ordinal: number;
   page?: number;
+  page_label?: string;
   text: string;
 }
 
@@ -348,7 +349,9 @@ function ReadingView({
               </span>
               {c.page != null && (
                 <span style={{ fontSize: 10, color: "var(--fg-subtle)" }}>
-                  {t("documents_page_label", { page: c.page })} · {c.chunk_id}
+                  {c.page_label
+                    ? t("documents_page_label", { page: c.page_label })
+                    : t("documents_pdf_page_label", { page: c.page })} · {c.chunk_id}
                 </span>
               )}
             </div>

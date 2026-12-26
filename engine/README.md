@@ -15,7 +15,7 @@
 | `storage/` | 持久化抽象（`base.py`）、SQLite/Memory 分表仓储、迁移执行器、Milvus Lite 向量库与嵌入缓存。 |
 | `extras/` | `uv` 按需安装可选组件（本地模型 / LightRAG / R2）到数据目录 `extras/<pack>/`。 |
 | `llm/` | 模型供应商注册表、`ModelRouter`、OpenAI/Anthropic 聊天客户端、嵌入客户端、JSON 契约与 Provider API。 |
-| `documents/` | PDF/Markdown 抽取、阅读顺序/连字/脚注清洗、分块、产物溯源与 `DocumentService`。 |
+| `documents/` | PDF/Markdown 抽取、阅读顺序/连字/脚注清洗、印刷页码推断、扫描页后台 OCR（`ocr_service.py`，语言数据在 `tessdata/`）、分块、产物溯源与 `DocumentService`。 |
 | `search/` | 词法 FTS5 + 向量 + 结构锚点混合召回、本地/远程重排与 `IndexService`。 |
 | `papers/` | 外部学术文献检索（Crossref / arXiv / OpenAlex / Semantic Scholar 等）、PDF 解析与自动入库。 |
 | `answers/` | 默认 / 增强 / 深度思考 / 全文 / 图谱问答流水线、引文格式、证据会话与 `ChatService`。 |

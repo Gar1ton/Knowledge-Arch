@@ -35,6 +35,9 @@ from engine.domain.figures import BBox
 # 真表格判定（找图与正文抽取共用）：单元格有字的最低比例；离表标题的距离见 pdf_reading_order。
 TABLE_MIN_FILLED_RATIO = 0.5
 
+# 逐页的 PDF 页码标签随元数据一起交出去（分片解析时只有第一片带元数据）。
+PDF_LABELS_KEY = "page_labels"
+
 _BODY_MIN_FONT_SIZE = 12
 _MAX_HEADER_LEVELS = 6
 _BOLD_LINE_MAX_CHARS = 120
@@ -394,6 +397,25 @@ def find_captioned_tables(
     return regions, markdown_tables
 
 
+def _pdf_page_labels(doc: Any) -> list[str]:
+    """逐页的 PDF 页码标签；没有标签返回空列表。
+
+    标签表常有毛病（如不从第一页开始，PyMuPDF 会越界报错）：读不出的页记空串，绝不能让抽取失败。
+    """
+    try:
+        if not doc.get_page_labels():
+            return []
+    except Exception:  # noqa: BLE001 - 标签只是补充信息
+        return []
+    labels: list[str] = []
+    for index in range(len(doc)):
+        try:
+            labels.append(str(doc[index].get_label() or ""))
+        except Exception:  # noqa: BLE001
+            labels.append("")
+    return labels
+
+
 def extract_pages_from_doc(
     doc: Any,
     *,
@@ -412,6 +434,7 @@ def extract_pages_from_doc(
         raw_meta = doc.metadata or {}
         pdf_metadata = {k: v for k, v in raw_meta.items() if v}
         pdf_metadata["page_count"] = len(doc)
+        pdf_metadata[PDF_LABELS_KEY] = _pdf_page_labels(doc)
 
     flags = text_flags()
     checked = table_checked_pages or set()
@@ -488,6 +511,7 @@ __all__ = [
     "TABLE_CAPTION_RE",
     "TABLE_MIN_FILLED_RATIO",
     "compute_pdf_header_map",
+    "PDF_LABELS_KEY",
     "extract_pages_from_doc",
     "find_captioned_tables",
     "format_table_rows",

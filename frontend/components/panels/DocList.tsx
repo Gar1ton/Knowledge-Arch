@@ -4,12 +4,14 @@
  * 数据、查找词、排序、折叠的组都来自 `useCollectionDocs`，两处显示的是同一份。
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Badge } from "@/components/ds/Badge";
 import { Icon } from "@/components/ds/Icon";
 import { IconButton } from "@/components/ds/IconButton";
 import { Select } from "@/components/ds/Select";
 import type { KrDocument } from "@/lib/api";
-import { bylineOf, docIssue, type DocIssue, type SortKey } from "@/lib/docList";
+import { bylineOf, docIssue, isOcrText, ocrActivity, type DocIssue, type SortKey } from "@/lib/docList";
 import { useI18n, type I18nKey } from "@/lib/i18n";
+import { useOcrProgress } from "@/lib/ocrApi";
 import type { CollectionDocsModel } from "@/lib/useCollectionDocs";
 
 export type DocListDensity = "two-line" | "one-line";
@@ -17,6 +19,8 @@ export type DocListDensity = "two-line" | "one-line";
 const ISSUE_TEXT: Record<Exclude<DocIssue, null>, I18nKey> = {
   no_text: "doclist_issue_no_text",
   pending_index: "doclist_issue_pending_index",
+  ocr_off: "doclist_issue_ocr_off",
+  ocr_failed: "doclist_issue_ocr_failed",
 };
 
 const SORT_LABEL: Record<SortKey, I18nKey> = {
@@ -131,6 +135,14 @@ export function DocListToolbar({
 
 // ─── Rows ─────────────────────────────────────────────────────
 
+/** 扫描件的识别状态文字：识别中（带页数）或排队中；其余为 null。 */
+function useOcrStatusText(doc: KrDocument): string | null {
+  const { t } = useI18n();
+  const progress = useOcrProgress(doc.doc_id);
+  if (progress && (doc.chunks === 0 || doc.ocr?.whole)) return t("doclist_ocr_running", { progress });
+  return ocrActivity(doc) ? t("doclist_ocr_queued") : null;
+}
+
 const DocRowTwoLine = React.memo(function DocRowTwoLine({
   doc,
   active,
@@ -146,7 +158,8 @@ const DocRowTwoLine = React.memo(function DocRowTwoLine({
 }) {
   const { t } = useI18n();
   const byline = bylineOf(doc);
-  const issue = docIssue(doc);
+  const ocrStatus = useOcrStatusText(doc);
+  const issue = ocrStatus ? null : docIssue(doc);
   const title = doc.title || doc.filename || t("panel_untitled");
   return (
     <div
@@ -192,8 +205,21 @@ const DocRowTwoLine = React.memo(function DocRowTwoLine({
         >
           {byline ?? t("doclist_unknown_author")}
         </span>
+        {isOcrText(doc) && (
+          <span title={t("doclist_ocr_badge_hint", { n: doc.ocr?.total ?? 0 })} style={{ flexShrink: 0, display: "inline-flex" }}>
+            <Badge style={{ fontSize: 10, padding: "0 5px" }}>OCR</Badge>
+          </span>
+        )}
+        {ocrStatus && (
+          <span style={{ flexShrink: 0, color: active ? "var(--select-muted)" : "var(--fg-muted)", fontVariantNumeric: "tabular-nums" }}>
+            {ocrStatus}
+          </span>
+        )}
         {issue && (
-          <span style={{ flexShrink: 0, color: "var(--warn)", display: "inline-flex", alignItems: "center", gap: 4 }}>
+          <span
+            title={(issue === "ocr_failed" && doc.ocr?.error) || undefined}
+            style={{ flexShrink: 0, color: "var(--warn)", display: "inline-flex", alignItems: "center", gap: 4 }}
+          >
             <span aria-hidden>⚠</span>
             {t(ISSUE_TEXT[issue])}
           </span>
@@ -234,7 +260,8 @@ const DocRowOneLine = React.memo(function DocRowOneLine({
 }) {
   const { t } = useI18n();
   const byline = bylineOf(doc);
-  const issue = docIssue(doc);
+  const ocrStatus = useOcrStatusText(doc);
+  const issue = ocrStatus ? null : docIssue(doc);
   const title = doc.title || doc.filename || t("panel_untitled");
   return (
     <div
@@ -243,7 +270,7 @@ const DocRowOneLine = React.memo(function DocRowOneLine({
       data-doc-id={doc.doc_id}
       className={active ? "doc-row doc-row--one doc-row--active" : "doc-row doc-row--one"}
       onClick={() => onOpen(doc)}
-      title={[title, byline, issue ? t(ISSUE_TEXT[issue]) : null].filter(Boolean).join("\n")}
+      title={[title, byline, issue ? t(ISSUE_TEXT[issue]) : ocrStatus].filter(Boolean).join("\n")}
       style={{
         display: "flex",
         alignItems: "center",

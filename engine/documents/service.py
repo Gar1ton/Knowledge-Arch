@@ -911,6 +911,7 @@ class DocumentService:
             "text": "",
             "metadata": {},
             "pages": [],
+            "page_labels": [],
             "origin": doc.origin.value if doc else "local",
             # 书目字段对 Zotero 与本地文档一视同仁（v1.1.0 前只有 Zotero 文档能拿到）。
             # abstract 刻意不带出——每行 chat_history 都会被它撑大。
@@ -948,6 +949,7 @@ class DocumentService:
         source["text"] = chunk.text
         source["metadata"] = meta
         source["pages"] = meta.get("pages", [])
+        source["page_labels"] = meta.get("page_labels", [])
         doc = doc_cache.get(doc_id)
         if doc and doc.origin is DocumentOrigin.ZOTERO:
             source["zotero_item_uri"] = meta.get("zotero_item_uri", "")

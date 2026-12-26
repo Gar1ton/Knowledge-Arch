@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from engine.common.text_chunks import clip_at_sentence
+from engine.domain.citation import metadata_pages
 from engine.domain.llm_generation import STATUS_CONTENT_FILTER, STATUS_LENGTH, STATUS_REASONING_ONLY
 from engine.domain.prompt_language import prompt_lang, uses_chinese
 from engine.search.retrieval_orchestrator import RetrievalScope, build_scope
@@ -117,8 +118,8 @@ def excerpt_answer(sources: list[dict], answer_language: str, question: str) -> 
     """
     excerpts = []
     for s in sources:
-        meta = s.get("metadata") or {}
-        page_info = f" (p. {meta['page_number']})" if meta.get("page_number") else ""
+        pages = metadata_pages(s.get("metadata") or {})
+        page_info = f" ({pages})" if pages else ""
         excerpts.append(
             f"**[{s['n']}] {s['title']}**{page_info}\n{clip_at_sentence(s['text'], 300)}"
         )

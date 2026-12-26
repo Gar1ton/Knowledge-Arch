@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+from engine.domain.processing_meta import PROCESSING_META_KEYS
+
 from .search_index import index_chunks
 
 if TYPE_CHECKING:
@@ -24,7 +26,7 @@ async def commit_processing(
     if row is None:
         raise FileNotFoundError(document.doc_id)
     metadata = json.loads(row[0] or "{}")
-    for key in ("chunk_schema", "processing_version"):
+    for key in PROCESSING_META_KEYS:
         if key in document.local_meta:
             metadata[key] = document.local_meta[key]
     metadata.pop("processing_pending", None)

@@ -9,6 +9,7 @@ import copy
 from typing import TYPE_CHECKING
 
 from engine.domain.models import DocumentLifecycle
+from engine.domain.processing_meta import PROCESSING_META_KEYS
 from engine.storage.base import SourceDocumentStore
 from engine.storage.chat_notes_memory import InMemoryChatNotesMixin
 from engine.storage.external_memory import InMemoryToolLedgerMixin
@@ -302,7 +303,7 @@ class InMemorySourceDocumentStore(
         updated.converter = document.converter
         updated.converter_version = document.converter_version
         updated.needs_reindex = True
-        for key in ("chunk_schema", "processing_version"):
+        for key in PROCESSING_META_KEYS:
             if key in document.local_meta:
                 updated.local_meta[key] = document.local_meta[key]
         updated.local_meta.pop("processing_pending", None)

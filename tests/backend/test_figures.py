@@ -7,7 +7,7 @@ import aiosqlite
 import pytest
 
 from engine.documents.figure_detection import detect_figures_in_file, render_figure_png
-from engine.documents.ingest_manager import META_SCANNED_PAGES, IngestManager
+from engine.documents.ingest_manager import IngestManager
 from engine.domain.figures import (
     FIGURE_DONE,
     FIGURE_FAILED,
@@ -18,6 +18,7 @@ from engine.domain.figures import (
     figure_id_for,
     merge_figure_descriptions,
 )
+from engine.domain.processing_meta import META_SCANNED_PAGES
 from engine.settings.config import SourceStoreConfig
 from engine.storage.memory import InMemorySourceDocumentStore
 from engine.storage.migration_runner import run_migrations

@@ -59,6 +59,7 @@ export interface KrDocument {
   attachment_key?: string;
   last_synced_at?: string | null;
   milvus_covered?: boolean;
+  ocr?: import("@/lib/ocrApi").OcrDocState | null;
   zotero_meta?: ZoteroMeta;
 }
 
@@ -303,7 +304,8 @@ export interface AskSource {
   venue?: string;
   doi?: string;
   url?: string;
-  pages?: number[];
+  pages?: number[]; // PDF 页序（跳转用）
+  page_labels?: string[]; // 与 pages 对齐的印刷页码；空串＝没有
   // chunk 元数据的一小部分：图块（2.1.0 识图）带 chunk_kind="figure" 与 figure_label。
   metadata?: { chunk_kind?: string; figure_label?: string; [key: string]: unknown };
   // 后端渲染好的 Harvard 串。harvard_in_text 是正文里出现的**内层**串（不含括号），
@@ -1434,6 +1436,7 @@ export interface DocumentChunk {
   doc_id?: string;
   ordinal: number;
   page?: number;
+  page_label?: string;
   text: string;
   metadata?: Record<string, unknown>;
 }

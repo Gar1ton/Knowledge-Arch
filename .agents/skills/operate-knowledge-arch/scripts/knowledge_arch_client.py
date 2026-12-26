@@ -137,6 +137,7 @@ CONFIG_POLICIES: dict[str, dict[str, str]] = {
     "source_store": {
         "default_collection": "restart",
         "import_concurrency": "none",
+        "ocr_enabled": "none",
     },
     "vector_db": {
         "auto_index_enabled": "restart",
@@ -935,6 +936,13 @@ def chunk_context(
     }
 
 
+def _chunk_page_labels(chunk: dict[str, Any]) -> list[str]:
+    """Printed page numbers of a chunk ("" where the sheet has none), aligned with its pages."""
+    meta = chunk.get("metadata") if isinstance(chunk.get("metadata"), dict) else {}
+    labels = meta.get("page_labels")
+    return [str(label or "") for label in labels] if isinstance(labels, list) else []
+
+
 def _chunk_pages(chunk: dict[str, Any]) -> list[int]:
     pages: list[int] = []
     meta = chunk.get("metadata") if isinstance(chunk.get("metadata"), dict) else {}
@@ -1022,6 +1030,7 @@ def doc_outline(
                     "heading": heading,
                     "first_page": first_p,
                     "last_page": last_p,
+                    "first_page_label": next(iter(_chunk_page_labels(chunk)), ""),
                     "first_ordinal": ordinal,
                     "last_ordinal": ordinal,
                     "chunk_count": 1,
@@ -1073,6 +1082,7 @@ def read_pages(
                     "ordinal": int(chunk.get("ordinal") or 0),
                     "page": pages[0] if pages else chunk.get("page"),
                     "pages": pages,
+                    "page_labels": _chunk_page_labels(chunk),
                     "chunk_kind": str(meta.get("chunk_kind") or "body"),
                     "text": str(chunk.get("text") or ""),
                 }

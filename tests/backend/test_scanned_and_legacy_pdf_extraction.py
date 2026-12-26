@@ -13,13 +13,13 @@ import fitz
 from engine.documents.chunk_token_limits import limit_chunk_spans
 from engine.documents.chunking import ChunkSpan
 from engine.documents.figure_detection import detect_figures_in_file
-from engine.documents.ingest_manager import extract_artifact
 from engine.documents.markdown_extractor import (
     _detect_repeated_marginal_headers,
     _remove_marginal_noise,
     extract_pdf_markdown,
 )
 from engine.documents.pdf_dict_extractor import text_flags
+from engine.documents.pdf_extraction import extract_artifact
 
 _BODY = [
     "The old harbour is what makes the winter ferry route really difficult today.",

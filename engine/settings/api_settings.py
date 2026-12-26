@@ -36,7 +36,8 @@ class SettingsApiMixin:
     _settings_store: SettingsStore | None
     _config: Config | None
     # 另依赖 KnowledgeRepositoryApi 提供的 _invalidate_embedding_indexes /
-    # _apply_rerank_runtime_config / _notify_auto_reindex / _check_zotero_access_mode_switch。
+    # _apply_rerank_runtime_config / _notify_auto_reindex / _check_zotero_access_mode_switch /
+    # notify_ocr。
 
     def _require_settings(self) -> SettingsStore:
         if self._settings_store is None:
@@ -99,6 +100,8 @@ class SettingsApiMixin:
             self._apply_rerank_runtime_config()
         if change.changed and key == "flow.vector_store.auto_rebuild" and value:
             self._notify_auto_reindex()
+        if change.changed and key == "flow.import.ocr.enabled" and value:
+            self.notify_ocr(retry_failed=True)
         if change.changed and key == "flow.import.max_concurrency":
             manager = getattr(self, "_ingest_manager", None)
             updater = getattr(manager, "set_import_concurrency", None)

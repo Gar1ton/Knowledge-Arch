@@ -45,7 +45,8 @@ class CitationRef:
     契约：
         - `surnames` 与 `initials` 等长同序；机构名/单名的 initial 为空串。
         - `initials` 只存缩写（`A.` / `A.K.` / `J.-P.`），不存完整 given name。
-        - `pages` 为该 chunk 覆盖的页码，升序去重；空元组表示无页码定位。
+        - `pages` 为该 chunk 覆盖的 PDF 页序，升序去重；空元组表示无页码定位。
+        - `page_labels` 与 `pages` 逐项对齐，是纸面上印的页码；空串表示没推断出来。
         - `source_n` 不参与任何格式化，仅供上层回填点击态。
         - 所有字符串字段缺失时用空串而非 None，渲染函数负责降级为 `Anon.` / `n.d.`。
     """
@@ -57,6 +58,7 @@ class CitationRef:
     initials: tuple[str, ...] = ()
     year: str = ""
     pages: tuple[int, ...] = ()
+    page_labels: tuple[str, ...] = ()
     venue: str = ""
     doi: str = ""
     url: str = ""
@@ -130,28 +132,50 @@ def normalize_creators(raw: object) -> tuple[tuple[str, ...], tuple[str, ...]]:
 # ── 页码 ──────────────────────────────────────────────────────
 
 
-def format_pages(pages: Sequence[int]) -> str:
-    """把页码序列渲染为 Harvard 页码段：`p. 3` / `pp. 3-5` / `pp. 3, 7`；无有效页码返回空串。
+def _page_span(marks: list[str], *, contiguous: bool) -> str:
+    if len(marks) == 1:
+        return f"p. {marks[0]}"
+    return f"pp. {marks[0]}-{marks[-1]}" if contiguous else "pp. " + ", ".join(marks)
 
-    连续区间压缩为 `起-止`，不连续则逐页列出。非数字与非正数页码静默丢弃（chunk 元数据里
-    偶有 0 或字符串页码）。
+
+def format_pages(pages: Sequence[int], labels: Sequence[str] = ()) -> str:
+    """把页码渲染为 Harvard 页码段：`p. 141` / `pp. 141-143` / `pp. 3, 7`；无有效页码返回空串。
+
+    `pages` 是 PDF 页序，`labels` 与它逐项对齐，是纸面上印的页码（空串＝没推断出来）。
+    有印刷页码就只写印刷页码；一个都没有时写 `PDF p. 5`，不让读者把 PDF 页序当成书刊页码。
+    连续区间压缩为 `起-止`，不连续则逐页列出。
+    非数字与非正数的 PDF 页序静默丢弃（chunk 元数据里偶有 0 或字符串页码）。
     """
-    nums: list[int] = []
-    for page in pages or ():
+    by_page: dict[int, str] = {}
+    for idx, page in enumerate(pages or ()):
         try:
             value = int(page)
         except (TypeError, ValueError):
             continue
         if value > 0:
-            nums.append(value)
-    ordered = sorted(set(nums))
-    if not ordered:
+            label = str(labels[idx]).strip() if idx < len(labels) else ""
+            by_page[value] = label or by_page.get(value, "")
+    if not by_page:
         return ""
-    if len(ordered) == 1:
-        return f"p. {ordered[0]}"
-    if ordered[-1] - ordered[0] == len(ordered) - 1:
-        return f"pp. {ordered[0]}-{ordered[-1]}"
-    return "pp. " + ", ".join(str(n) for n in ordered)
+    printed = [(page, by_page[page]) for page in sorted(by_page) if by_page[page]]
+    if not printed:
+        ordered = sorted(by_page)
+        contiguous = ordered[-1] - ordered[0] == len(ordered) - 1
+        return "PDF " + _page_span([str(page) for page in ordered], contiguous=contiguous)
+    marks = list(dict.fromkeys(label for _, label in printed))
+    if all(mark.isdigit() for mark in marks):
+        numbers = [int(mark) for mark in marks]
+        contiguous = numbers == list(range(numbers[0], numbers[0] + len(numbers)))
+    else:  # 罗马数字、S12 之类比不出大小：PDF 里相邻就算连续
+        contiguous = printed[-1][0] - printed[0][0] == len(printed) - 1
+    return _page_span(marks, contiguous=contiguous)
+
+
+def metadata_pages(metadata: Mapping[str, Any]) -> str:
+    """分块起始页的页码段，供提示词与摘录标注（一段常跨页，标第一页就够定位）。"""
+    page = metadata.get("page_number")
+    labels = metadata.get("page_labels") or ()
+    return format_pages([page], labels[:1]) if page is not None else ""
 
 
 # ── 渲染 ──────────────────────────────────────────────────────
@@ -192,7 +216,7 @@ def harvard_in_text(ref: CitationRef, *, with_page: bool = True) -> str:
     """
     parts = [_authors_in_text(ref), ref.year.strip() or NO_DATE]
     if with_page:
-        pages = format_pages(ref.pages)
+        pages = format_pages(ref.pages, ref.page_labels)
         if pages:
             parts.append(pages)
     return ", ".join(parts)
@@ -271,6 +295,7 @@ __all__ = [
     "harvard_in_text",
     "harvard_in_text_group",
     "harvard_reference",
+    "metadata_pages",
     "normalize_creators",
     "reference_sort_key",
     "source_label",

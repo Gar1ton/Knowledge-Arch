@@ -105,12 +105,17 @@ def build_citation_refs(sources: Sequence[Mapping[str, Any]]) -> dict[int, Citat
         if not pages_raw and isinstance(metadata, dict):
             page_number = metadata.get("page_number")
             pages_raw = [page_number] if page_number is not None else []
-        pages: list[int] = []
-        for page in pages_raw or ():
+        labels_raw = source.get("page_labels")
+        if not labels_raw and isinstance(metadata, dict):
+            labels_raw = metadata.get("page_labels")
+        labels = [str(label or "") for label in labels_raw or ()]
+        by_page: dict[int, str] = {}
+        for idx, page in enumerate(pages_raw or ()):
             try:
-                pages.append(int(page))
+                by_page[int(page)] = labels[idx] if idx < len(labels) else ""
             except (TypeError, ValueError):
                 continue
+        pages = sorted(page for page in by_page if page > 0)
         refs[n] = CitationRef(
             source_n=n,
             doc_id=str(source.get("doc_id") or source.get("document_id") or ""),
@@ -118,7 +123,8 @@ def build_citation_refs(sources: Sequence[Mapping[str, Any]]) -> dict[int, Citat
             surnames=surnames,
             initials=initials,
             year=year,
-            pages=tuple(sorted({p for p in pages if p > 0})),
+            pages=tuple(pages),
+            page_labels=tuple(by_page[page] for page in pages),
             venue=_first_str(source, "venue"),
             doi=_first_str(source, "doi"),
             url=_first_str(source, "url"),
