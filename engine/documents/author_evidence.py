@@ -1,4 +1,4 @@
-"""用论文自己的内容核对「文件名里的这一段是不是作者」。
+"""用论文自己的内容核对作者：文件名里的候选，或 PDF 自带的作者信息。
 
 为什么存在：`作者 - 标题 (年份)` 与 `标题 - 副标题 (年份)` 写法完全一样，只看文件名分不出来，
 猜错就会给引用编出一个不存在的作者。所以文件名只提出候选，至少有一条下面的证据才采信，
@@ -12,6 +12,10 @@
 
 刻意不用的证据：正文里出现过「Morvan, H.」。研究某人的书里到处都是那个人的名字，
 《Henri Morvan: Key Ideas》并不是 Morvan 写的。
+
+文件名里没有作者时改用 PDF 自带的作者信息（`confirm_pdf_author`）。它同样不能直接信：
+常是制作者的电脑用户名（如 Usuario），分章 PDF 里则可能是整本书的编者。
+所以第一位作者必须印在标题旁边或版权行里。
 """
 
 from __future__ import annotations
@@ -30,6 +34,8 @@ _MIN_TITLE_WORDS = 2
 _FRONT_PAGES = 5
 # 标题与署名之间可能隔着副标题、版次。
 _BYLINE_LINES = 4
+# 作者印在标题上方时紧挨着标题（中间至多一行系列名）。
+_BYLINE_LINES_ABOVE = 2
 # 书目里名字与标题之间隔着年份、合著者。
 _CITATION_CHARS = 220
 _CITATION_GAP_WORDS = 14
@@ -37,6 +43,9 @@ _CITATION_GAP_WORDS = 14
 _WORD_RE = re.compile(r"[^\W\d_]+")
 _METADATA_SPLIT_RE = re.compile(r"\s*(?:;|&|\band\b)\s*|,\s*(?=\S+\s+\S)", re.IGNORECASE)
 _NAME_SPLIT_RE = re.compile(r"\s*(?:;|&|\band\b)\s*", re.IGNORECASE)
+# PDF 作者栏里混进的单位、邮箱、编者说明。
+_NOT_A_NAME_RE = re.compile(r"[\d()\[\]:/@|_]|\bby\b", re.IGNORECASE)
+_MAX_NAME_WORDS = 5
 
 
 @dataclass(frozen=True)
@@ -116,7 +125,10 @@ def _is_name_line(line: str, name: str) -> bool:
     ) is not None
 
 
-def _in_byline(name: str, title: Sequence[str], pages: Sequence[str]) -> bool:
+def _in_byline(
+    name: str, title: Sequence[str], pages: Sequence[str], *, above: bool = False
+) -> bool:
+    """标题之后几行内有单独成行的名字；`above` 时标题上方紧挨着的也算。"""
     for page in pages:
         lines = [line for line in page.split("\n") if _words(line)]
         words = [(word, idx) for idx, line in enumerate(lines) for word in _words(line)]
@@ -124,9 +136,11 @@ def _in_byline(name: str, title: Sequence[str], pages: Sequence[str]) -> bool:
         for start in range(len(plain) - len(title) + 1):
             if plain[start:start + len(title)] != title:
                 continue
-            end_line = words[start + len(title) - 1][1]
-            if any(_is_name_line(line, name)
-                   for line in lines[end_line + 1:end_line + 1 + _BYLINE_LINES]):
+            first_line, end_line = words[start][1], words[start + len(title) - 1][1]
+            nearby = lines[end_line + 1:end_line + 1 + _BYLINE_LINES]
+            if above:
+                nearby = lines[max(0, first_line - _BYLINE_LINES_ABOVE):first_line] + nearby
+            if any(_is_name_line(line, name) for line in nearby):
                 return True
     return False
 
@@ -190,6 +204,29 @@ def _surname_first(name: str, text: str) -> str:
     return f"{' '.join(parts[split:])}, {' '.join(parts[:split])}"
 
 
+def confirm_pdf_author(
+    pdf_author: str, titles: Sequence[str], pages: Sequence[str]
+) -> tuple[str, ...] | None:
+    """PDF 自带的作者信息，第一位作者经论文内容证实才返回「姓, 名」列表，否则返回 None。
+
+    `titles` 是可能的标题（文件名、PDF 自带标题），用来找署名的位置，哪个对得上用哪个。
+    只核对第一位：正文引用用的是他；书目里紧挨标题的往往是最后一位作者，所以不拿书目当证据。
+    """
+    names = [" ".join(name.split()) for name in _split_names(pdf_author)]
+    if not names or any(
+        not 2 <= len(name.split()) <= _MAX_NAME_WORDS or _NOT_A_NAME_RE.search(name)
+        for name in names
+    ):
+        return None  # 单个词（用户名）、带单位或「Edited by」的，一律不用
+    text = "\n".join(pages)
+    front = [page for page in pages if page.strip()][:_FRONT_PAGES]
+    confirmed = _in_copyright_line(names[0], text) or any(
+        len(title) >= _MIN_TITLE_WORDS and _in_byline(names[0], title, front, above=True)
+        for title in (_words(raw)[:_TITLE_WORDS] for raw in titles)
+    )
+    return tuple(_surname_first(name, text) for name in names) if confirmed else None
+
+
 def confirm_filename_biblio(
     filename: str, pages: Sequence[str], pdf_author: str = ""
 ) -> ConfirmedBiblio | None:
@@ -211,4 +248,4 @@ def confirm_filename_biblio(
     )
 
 
-__all__ = ["ConfirmedBiblio", "confirm_filename_biblio"]
+__all__ = ["ConfirmedBiblio", "confirm_filename_biblio", "confirm_pdf_author"]

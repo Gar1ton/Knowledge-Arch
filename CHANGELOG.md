@@ -6,6 +6,7 @@
 
 ### 增强 (Added & Improved)
 
+- **文件名里没有作者时，改用 PDF 自带的作者信息，同样要论文内容证实（P62）**（`engine/documents/author_evidence.py`、`ingest_manager.py`）。PDF 作者栏常是制作者的电脑用户名，分章 PDF 里可能是整本书的编者，所以第一位作者必须印在标题旁边或版权行里；单个词、带单位或「Edited by」的不用。只补作者，不拿 PDF 制作日期当年份；不联网。
 - **认出「作者 - 标题 (年份)」文件名里的作者和年份，经论文内容证实才采信（P61）**（新增 `engine/documents/author_evidence.py`；`engine/domain/filename_biblio.py`、`ingest_manager.py`）。这种写法与「主标题 - 副标题 (年份)」分不开，所以文件名只提出候选，还要有一条证据：PDF 自带作者信息、版权行、标题下方单独成行的署名、「姓, 名首字母 … 标题」形式的书目；都没有就保持「未识别作者」。每次抽取后核对，扫描件在 OCR 出字后补上；用户或 Zotero 已填的不动。缺年份的占位写法 `作者 (----) - 标题` 也能认出作者。测试：新增 `test_author_evidence.py`，补充 `test_filename_biblio.py`。
 
 - **引用印刷页码 + 扫描页自动 OCR（P60，并入 `cleaning-v7`：升级后首次启动随旧文档重抽一并生效）。**
@@ -35,6 +36,8 @@
   - *文档治理*：删除过时子目录模板 README，重写 `ARCHITECTURE.md`、`CONVENTIONS.md`、`CLAUDE.md`、`engine/README.md`，修正中英文 README 与子目录文档路径，将 `TODO.md` 的 P0–P56 历史记录归档至 `docs/TODO_ARCHIVE.md`。
 
 ### 修复 (Fixed)
+
+- **出版社的文件编号不再被拆成作者和年份（P62）**（`engine/domain/filename_biblio.py`）：`s99999-000-1234-5.pdf` 曾被认成作者「s99999-000」、年份 2649、标题「2」，ISBN、ISSN、SSRN 编号同理。连字符紧贴的写法现在要求作者段不含数字、年份是真实年份、标题是文字。
 
 - **重抽后扫描页、是否有字等结论不更新（P60）**（`engine/storage/processing.py`、`memory.py`）：存储层只写回两个版本字段，旧值一直留着，早期导入的扫描件因此从不被认成扫描件。改为按 `PROCESSING_META_KEYS` 统一写回，用户手填字段仍保留。
 

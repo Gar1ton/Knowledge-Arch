@@ -124,3 +124,20 @@ def test_other_shapes_are_not_candidates(filename: str) -> None:
 def test_missing_year_placeholder_still_gives_the_author() -> None:
     found = parse_filename_biblio("Tarrant (----) - TideWork.pdf")
     assert found == FilenameBiblio(authors=("Tarrant",), year="", title="TideWork")
+
+
+@pytest.mark.parametrize("filename", [
+    "s99999-000-1234-5.pdf",  # Nature：曾被拆成作者「s99999-000」、年份 2649、标题「2」
+    "978-1-4039-8765-4.pdf",  # ISBN
+    "0162-2439-2019-44-3.pdf",  # ISSN + 年卷期
+    "ssrn-1234-5678.pdf",
+    "nihms-1234-suppl.pdf",
+    "2020-1234-5678.pdf",
+])
+def test_publisher_file_numbers_are_not_author_and_year(filename: str) -> None:
+    assert parse_filename_biblio(filename) is None
+
+
+def test_tight_dashes_still_work_for_a_real_name_and_year() -> None:
+    assert parse_filename_biblio("Halden-2004-The Quiet Geometry of Rivers.pdf") == (
+        FilenameBiblio(("Halden",), "2004", "The Quiet Geometry of Rivers"))

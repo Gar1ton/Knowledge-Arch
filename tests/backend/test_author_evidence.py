@@ -6,7 +6,7 @@ from pathlib import Path
 import fitz
 import pytest
 
-from engine.documents.author_evidence import confirm_filename_biblio
+from engine.documents.author_evidence import confirm_filename_biblio, confirm_pdf_author
 from engine.documents.ingest_manager import IngestManager
 from engine.settings.config import SourceStoreConfig
 from engine.storage.memory import InMemorySourceDocumentStore
@@ -109,11 +109,60 @@ def test_chinese_author_line() -> None:
     assert _creators("汪民安 - 情感的文化政治 导论 (2012).pdf", page) == ("汪民安",)
 
 
+# ── 文件名里没有作者：PDF 自带的作者信息（P62）──────────────────
+
+HARBOURS = "Harbour Economies"
+
+
+@pytest.mark.parametrize(("author", "page", "creators"), [
+    ("Varnek, Tom;", f"{HARBOURS}\nTom Varnek\nnorthgate", ("Varnek, Tom",)),
+    ("Tom Varnek", "Copyright © Tom Varnek 2017", ("Varnek, Tom",)),
+    ("Otto Keller", f"##### Otto Keller\n# {HARBOURS}", ("Keller, Otto",)),  # 作者印在标题上方
+    ("Mao Li; Frederick G. Conrad", f"{HARBOURS}\nMao Li1, Frederick G. Conrad2",
+     ("Li, Mao", "Conrad, Frederick G.")),
+])
+def test_pdf_author_is_used_when_the_paper_prints_it(
+    author: str, page: str, creators: tuple[str, ...]
+) -> None:
+    assert confirm_pdf_author(author, [HARBOURS], [page]) == creators
+
+
+@pytest.mark.parametrize("author", [
+    "Kiko", "Usuario", "Barnacle",  # 制作者的电脑用户名（真实案例）
+    "", "Microsoft Office User", "user@example.com",
+    "Edited by Ines Falkner and Glen Garrow",
+    "Lidia Brandvold (Northgate University, Norway), Taro Kamiya (Tokyo)",
+])
+def test_account_names_and_notes_in_the_author_field_are_ignored(author: str) -> None:
+    page = f"{HARBOURS}\nTom Varnek\n{author} opened this file."
+    assert confirm_pdf_author(author, [HARBOURS], [page]) is None
+
+
+def test_volume_editors_are_not_the_chapter_author() -> None:
+    page = ("Performing Tidal Music\nStella Sund\nNorthgate University\n"
+            "In: Norway's Contemporary Harbour Culture, edited by Martin Rask, Haruki Yonemura")
+    assert confirm_pdf_author("Martin Rask; Haruki Yonemura",
+                              ["Performing Tidal Music"], [page]) is None
+
+
+def test_a_later_mention_in_the_front_pages_is_not_enough() -> None:
+    page = f"{HARBOURS}\nAcknowledgements\nI thank Jane Doe for reading the draft."
+    assert confirm_pdf_author("Jane Doe", [HARBOURS], [page]) is None
+
+
+def test_the_pdf_title_locates_the_byline_when_the_file_name_is_meaningless() -> None:
+    page = "Shared Boats and the Commons\nYara Benholt\nNorthgate University"
+    titles = ["1-s2.0-S0000000000000001-main", "Shared Boats and the Commons"]
+    assert confirm_pdf_author("Yara Benholt", titles, [page]) == ("Benholt, Yara",)
+    assert confirm_pdf_author("Yara Benholt", titles[:1], [page]) is None
+
+
 # ── 接进入库与重抽 ────────────────────────────────────────────
 
 
-def _pdf(path: Path, *lines: str) -> Path:
+def _pdf(path: Path, *lines: str, author: str = "") -> Path:
     doc = fitz.open()
+    doc.set_metadata({"author": author})
     page = doc.new_page()
     for n, line in enumerate(lines):
         page.insert_text((72, 100 + 40 * n), line, fontsize=12)
@@ -122,11 +171,11 @@ def _pdf(path: Path, *lines: str) -> Path:
     return path
 
 
-async def _upload(tmp_path: Path, *lines: str):
+async def _upload(tmp_path: Path, *lines: str, name: str = HALDEN, author: str = ""):
     store = InMemorySourceDocumentStore()
     manager = IngestManager(source_store=store, config=SourceStoreConfig(), data_dir=tmp_path / "d")
-    pdf = _pdf(tmp_path / "book.pdf", *lines)
-    doc_id = await manager.ingest(title=HALDEN, file_path=str(pdf), content_type="application/pdf",
+    pdf = _pdf(tmp_path / "book.pdf", *lines, author=author)
+    doc_id = await manager.ingest(title=name, file_path=str(pdf), content_type="application/pdf",
                                   size_bytes=pdf.stat().st_size, collection="default")
     return store, manager, doc_id
 
@@ -158,3 +207,20 @@ async def test_reextraction_confirms_later_but_never_replaces_user_edits(tmp_pat
     await manager.reextract_document(doc_id)
     doc = await store.get_document(doc_id)
     assert doc.title == "My title" and doc.local_meta["creators"] == ["Halden, M. (ed.)"]
+
+
+async def test_import_falls_back_to_the_pdf_author_field(tmp_path: Path) -> None:
+    store, _, doc_id = await _upload(tmp_path, HARBOURS, "Tom Varnek",
+                                     name="Harbour Economies.pdf", author="Varnek, Tom;")
+    doc = await store.get_document(doc_id)
+    assert doc.title == HARBOURS and doc.local_meta["creators"] == ["Varnek, Tom"]
+    assert not doc.local_meta.get("year")  # PDF 的制作日期不是出版年份，不拿来充数
+
+
+async def test_a_surname_from_the_file_name_is_not_replaced_by_the_pdf_field(
+    tmp_path: Path,
+) -> None:
+    store, _, doc_id = await _upload(tmp_path, HARBOURS, "Tom Varnek",
+                                     name="Smith (2017) - Harbour Economies.pdf",
+                                     author="Tom Varnek")
+    assert (await store.get_document(doc_id)).local_meta["creators"] == ["Smith"]

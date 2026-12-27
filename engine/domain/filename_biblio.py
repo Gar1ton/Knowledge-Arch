@@ -40,9 +40,15 @@ _PATTERN_PAREN = re.compile(
     re.IGNORECASE,
 )
 # 变体：`Author(s) - Year - Title`（Zotero「按创建者-年份-标题」重命名模板的常见输出）。
+# 连字符紧贴的写法（`Halden-2004-Title`）要求作者段不含数字、年份是真实年份：出版社的文件编号
+# 也是这个形状，`s99999-000-1234-5.pdf` 会被拆成作者「s99999-000」、年份 2649。
 _PATTERN_DASH = re.compile(
-    rf"^(?P<authors>.+?)\s*-\s*(?P<year>{_YEAR_TOKEN})\s*-\s*(?P<title>.+)$",
+    rf"^(?P<authors>.+?)\s+-\s+(?P<year>{_YEAR_TOKEN})\s+-\s+(?P<title>.+)$",
     re.IGNORECASE,
+)
+_PATTERN_TIGHT_DASH = re.compile(
+    r"^(?P<authors>[^\d]*[^\W\d_][^\d]*?)\s*-\s*(?P<year>(?:1[5-9]|20)\d{2})\s*-\s*"
+    r"(?P<title>.*[^\W\d_]{2}.*)$"
 )
 
 # 候选格式：`Author(s) - Title (Year)`。与「主标题 - 副标题 (年份)」写法相同，必须另有证据才能采信。
@@ -95,7 +101,11 @@ def parse_filename_biblio(filename: str) -> FilenameBiblio | None:
     stem = _DEDUP_PREFIX_RE.sub("", Path(filename).stem).strip()
     if not stem:
         return None
-    match = _PATTERN_PAREN.match(stem) or _PATTERN_DASH.match(stem)
+    match = (
+        _PATTERN_PAREN.match(stem)
+        or _PATTERN_DASH.match(stem)
+        or _PATTERN_TIGHT_DASH.match(stem)
+    )
     if match is None:
         return None
     authors = _split_authors(match.group("authors"))

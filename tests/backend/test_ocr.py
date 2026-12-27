@@ -278,8 +278,10 @@ async def test_import_wakes_the_background_loop(tmp_path, monkeypatch) -> None:
     try:
         await asyncio.sleep(0)
         doc_id = await _import(h.manager, _scan_pdf(tmp_path / "book.pdf", 2))
-        for _ in range(200):
-            if await h.store.list_chunks(doc_id):
+        # 分块先落库、任务后记数：等任务计数，不能一看到分块就检查。
+        for _ in range(500):
+            job = api.get_active_ocr_job()
+            if job is not None and job["finished_docs"]:
                 break
             await asyncio.sleep(0.02)
         assert await h.store.list_chunks(doc_id)
