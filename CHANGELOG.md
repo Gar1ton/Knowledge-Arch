@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [v3.2.0] — 2026-12-27
+
 ### 增强 (Added & Improved)
 
 - **修正印刷页码与作者识别的误认（P64）**（`engine/documents/page_labels.py`、`author_evidence.py`）。
