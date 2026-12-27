@@ -1,7 +1,7 @@
 /*
  * Knowledge Repository · Design System Tokens (合并版)
  * 消费方只需 import 本文件。
- * 字体由 next/font 在 app/layout.tsx 预加载；Google Fonts 作降级方案。
+ * 字体随应用自带（app/fonts/fonts.css，由 app/layout.tsx 引入）；这里不得再引用网络字体。
  *
  * ── 颜色架构：种子 + 派生（seed + derivation）────────────────
  * 6 套命名主题（venus/nox/juno/augustus/selune/folio）× 亮/暗双模式。
@@ -20,9 +20,6 @@
  * html 上的 data-theme 属性恒被设置（含默认 nox，由 app/layout.tsx 内联脚本保证）；
  * :root/.dark 的种子值 = nox，仅作兜底。
  */
-
-/* ─── 字体（Google Fonts 降级） ─────────────────────────────── */
-@import url('https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400;1,700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 /* ═══════════════════════════════════════════════════════════════
    颜色 tokens
@@ -308,7 +305,7 @@
 :root {
   /* Font families */
   /* 拉丁字符用 PT Sans；中文回落到各平台系统字体 */
-  --font-sans: var(--font-pt-sans), "PT Sans", -apple-system, "Segoe UI", "PingFang SC",
+  --font-sans: "PT Sans", "PT Sans Fallback", -apple-system, "Segoe UI", "PingFang SC",
     "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 

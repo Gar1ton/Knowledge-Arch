@@ -1,24 +1,9 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, PT_Sans } from "next/font/google";
 import localFont from "next/font/local";
 import { RootProvider } from "fumadocs-ui/provider/next";
+// PT Sans 与 JetBrains Mono：随仓库自带，不在构建时下载（原因见 fonts.css 开头）。
+import "./fonts/fonts.css";
 import "./globals.css";
-
-// PT Sans 只有 400 / 700 两档：500 / 600 由浏览器就近取档。
-const ptSans = PT_Sans({
-  variable: "--font-pt-sans",
-  subsets: ["latin", "latin-ext"],
-  weight: ["400", "700"],
-  style: ["normal", "italic"],
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-mono",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  display: "swap",
-});
 
 const bitcount = localFont({
   src: "./fonts/BitcountGridDouble_Cursive-Regular.ttf",
@@ -51,7 +36,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${ptSans.variable} ${jetbrainsMono.variable} ${bitcount.variable}`}
+      className={bitcount.variable}
     >
       <body>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />

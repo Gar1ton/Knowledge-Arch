@@ -37,6 +37,8 @@
 
 ### 修复 (Fixed)
 
+- **前端构建与启动不再依赖 Google Fonts（P63）**（`frontend/app/layout.tsx`、新增 `frontend/app/fonts/`、`frontend/styles/ds-tokens.css`）：`next/font/google` 在构建时现下载字体，Google 偶发返回无法解析的地址时整个构建失败（CI run 52028678771，同一提交重跑即绿）；样式里另有一行 `@import`，让应用每次启动都请求 Google。改为随仓库自带同一批字体文件（22 个，207 KB，逐字节相同），断网可构建，界面不变。新增 `tests/backend/test_frontend_offline.py` 防止再引回来。
+
 - **出版社的文件编号不再被拆成作者和年份（P62）**（`engine/domain/filename_biblio.py`）：`s99999-000-1234-5.pdf` 曾被认成作者「s99999-000」、年份 2649、标题「2」，ISBN、ISSN、SSRN 编号同理。连字符紧贴的写法现在要求作者段不含数字、年份是真实年份、标题是文字。
 
 - **重抽后扫描页、是否有字等结论不更新（P60）**（`engine/storage/processing.py`、`memory.py`）：存储层只写回两个版本字段，旧值一直留着，早期导入的扫描件因此从不被认成扫描件。改为按 `PROCESSING_META_KEYS` 统一写回，用户手填字段仍保留。
