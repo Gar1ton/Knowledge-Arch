@@ -21,6 +21,10 @@
   - *拆分*：`ingest_manager.py` 的解析函数移到 `engine/documents/pdf_extraction.py`；处理结果字段集中到 `engine/domain/processing_meta.py`。
   - 测试：新增 `test_page_labels.py`、`test_ocr.py`（含真实识别与倒放页），补充 `test_processing_recovery.py`、`test_harvard_citation.py`、`test_citation_rendering.py`、`tests/frontend/test_doc_list.py`。
 
+### 修复 (Fixed)
+
+- **Zotero 里改名或移动附件后，文档不再指着旧文件（P65）**（新增 `engine/zotero/zotero_rename.py`；`zotero_sync_pipeline.py` 接线）。增量同步靠版本号判断「没变」，而独立附件没有版本号，改名一直被跳过。现在比对文件名与路径，旧路径已失效的也会修好；内容没变时只换路径、标题、作者年份，不重新解析、不动向量。测试：新增 `test_zotero_rename.py`。
+
 ### 移除与清理 (Removed & Cleaned)
 
 - **移除 `legacy_import` 与 pre-2.0.0 兼容、全仓死代码清理并建立防退化架构守卫（P58，净删 3,400+ 行）。**

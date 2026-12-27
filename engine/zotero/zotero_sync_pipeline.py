@@ -20,6 +20,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -45,6 +46,7 @@ from engine.zotero.web_api import (
     current_key_identity,
 )
 from engine.zotero.zotero_push_claims import claim_document, push_claims
+from engine.zotero.zotero_rename import AttachmentRenames
 from engine.zotero.zotero_sync_job import (
     ZOTERO_STAGE_APPLYING_REMOVALS,
     ZOTERO_STAGE_FINALIZING,
@@ -277,6 +279,7 @@ class ZoteroSyncPipeline:
         if progress is not None:
             progress.items_total = len(snapshot.items)
             progress.set_stage(ZOTERO_STAGE_MIRRORING)
+        renames = await AttachmentRenames.before_mirror(self._store, snapshot.library.library_id)
         await self._mirror_tables(snapshot)
         claims = await push_claims(self._store)
         result.items_mirrored = len(snapshot.items)
@@ -295,7 +298,9 @@ class ZoteroSyncPipeline:
             progress=progress,
             web_fetch=web_fetch,
             claims=claims,
+            renames=renames,
         )
+        result.changed_document_ids.extend(renames.adopted)
 
         if progress is not None:
             progress.set_stage(ZOTERO_STAGE_APPLYING_REMOVALS)
@@ -396,6 +401,7 @@ class ZoteroSyncPipeline:
         *,
         incremental: bool,
         result: ZoteroSyncResult,
+        renames: AttachmentRenames,
         progress: ZoteroSyncJob | None = None,
         web_fetch: WebFileFetcher | None = None,
         claims: dict[str, str] | None = None,
@@ -454,7 +460,11 @@ class ZoteroSyncPipeline:
                 and not was_detached
                 and existing.zotero_version == version
             )
-            if incremental and unchanged:
+            if incremental and unchanged and await renames.up_to_date(
+                existing, att, item.title if item else "",
+                partial(self._resolve_source_path, att, link_root_override,
+                        zotmoov_resolver=zotmoov_resolver),
+            ):
                 # 增量未变更：直接跳过，且**绝不下载**（web 模式不再每次重下整库的关键）。
                 # 即便跳过清洗，也刷新多归属（覆盖迁移期临时归属，保证树形归属正确）。
                 await self._store.set_document_collections(document_id, coll_keys)

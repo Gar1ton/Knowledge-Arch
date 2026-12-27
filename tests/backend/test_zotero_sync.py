@@ -6,6 +6,7 @@ linked 存储模式（原件留外部）、zotmoov 存储模式（ZotMoov 目录
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import sqlite3
 from pathlib import Path
@@ -861,14 +862,15 @@ def test_probe_local_read_server_mode_is_skipped(tmp_path: Path) -> None:
 # ── 3.0.0 推送认领 ───────────────────────────────────────────────
 
 
-async def _pushed_local_doc(store, tmp_path: Path, att_key: str, status: str = "pushed"):
+async def _pushed_local_doc(store, pdf: Path, att_key: str, status: str = "pushed"):
     """一篇已推送的本地文档：文件已在 ZotMoov 目录，账本记着 Zotero 附件 key。"""
     from engine.domain.models import DocumentChunk, SourceDocument
     from engine.domain.paper_import import PushRecord
 
     doc = SourceDocument(
-        doc_id="LOCAL_PUSHED_DOC", title="Pushed", file_path=str(tmp_path / "zotmoov" / "p.pdf"),
-        content_type="application/pdf", size_bytes=1, content_hash="h", collection="Mine")
+        doc_id="LOCAL_PUSHED_DOC", title="Pushed", file_path=str(pdf),
+        content_type="application/pdf", size_bytes=1, collection="Mine",
+        content_hash=hashlib.sha256(pdf.read_bytes()).hexdigest() if pdf.is_file() else "h")
     await store.add_document(doc)
     await store.replace_chunks(doc.doc_id, [DocumentChunk("k1", doc.doc_id, 0, "kept", "h")])
     await store.save_push(PushRecord(doc.doc_id, LIB, "COLLAAAA", "tok", status=status,
@@ -887,7 +889,7 @@ async def test_pull_claims_a_pushed_document_instead_of_ingesting_it_again(
     store, pipeline, indexed, removed = _pipeline(
         tmp_path, data_dir, "strict_mirror", storage_mode="zotmoov",
         extra={"zotmoov_root": str(zroot)})
-    doc = await _pushed_local_doc(store, tmp_path, "ATTLNK01")
+    doc = await _pushed_local_doc(store, zroot / "sub" / "paper2.pdf", "ATTLNK01")
 
     result = await pipeline.pull()
 
@@ -911,7 +913,7 @@ async def test_pull_without_pushes_is_unchanged_and_a_deleted_attachment_still_g
     data_dir.mkdir()
     _build_zotero_db(data_dir)
     store, pipeline, _indexed, _removed = _pipeline(tmp_path, data_dir, "strict_mirror")
-    doc = await _pushed_local_doc(store, tmp_path, "GONE0001", status="claimed")
+    doc = await _pushed_local_doc(store, tmp_path / "gone.pdf", "GONE0001", status="claimed")
     doc.origin, doc.library_id = DocumentOrigin.ZOTERO, LIB
     await store.update_document(doc)
 
