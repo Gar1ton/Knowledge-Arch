@@ -19,8 +19,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from kacore.config import TOOLS_SECTION
-from kacore.settings.schema import SPECS_BY_TARGET
+from engine.settings.config import TOOLS_SECTION
+from engine.settings.schema import SPECS_BY_TARGET
 
 ROOT = Path(__file__).resolve().parents[2]
 CLIENT_PATH = (
@@ -589,7 +589,7 @@ def test_environment_override_needs_url_and_token(monkeypatch: pytest.MonkeyPatc
 
 def test_default_connection_file_matches_the_app(monkeypatch: pytest.MonkeyPatch,
                                                  tmp_path: Path, no_env_override: None) -> None:
-    from ka_server.agent_access import connection_file_for
+    from server.agent_access import connection_file_for
 
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))

@@ -6,6 +6,7 @@ linked 存储模式（原件留外部）、zotmoov 存储模式（ZotMoov 目录
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import sqlite3
 from pathlib import Path
@@ -13,13 +14,13 @@ from pathlib import Path
 import fitz
 import pytest
 
-from kacore.adapters.zotero.sqlite_reader import ZoteroSqliteReader
-from kacore.config import Config, SourceStoreConfig
-from kacore.domain.models import DocumentLifecycle, DocumentOrigin
-from kacore.managers.ingest_manager import IngestManager, make_document_id
-from kacore.pipelines.zotero_sync_pipeline import ZoteroSyncPipeline
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.zotero_sync_job import ZoteroSyncJob
+from engine.documents.ingest_manager import IngestManager, make_document_id
+from engine.domain.models import DocumentLifecycle, DocumentOrigin
+from engine.settings.config import Config, SourceStoreConfig
+from engine.storage.memory import InMemorySourceDocumentStore
+from engine.zotero.sqlite_reader import ZoteroSqliteReader
+from engine.zotero.zotero_sync_job import ZoteroSyncJob
+from engine.zotero.zotero_sync_pipeline import ZoteroSyncPipeline
 
 _pdf_available = importlib.util.find_spec("pymupdf") is not None
 pytestmark = pytest.mark.skipif(not _pdf_available, reason="pymupdf not installed")
@@ -746,7 +747,7 @@ async def test_pull_linked_resolves_attachments_subpath(tmp_path: Path) -> None:
 
 
 def test_probe_zotmoov_root_branches(tmp_path: Path) -> None:
-    from kacore.adapters.zotero import paths as zpaths
+    from engine.zotero import paths as zpaths
 
     unset = zpaths.probe_zotmoov_root("")
     assert unset["valid"] is False and "not configured" in str(unset["reason"])
@@ -842,9 +843,9 @@ def test_probe_local_read_missing_data_dir(tmp_path: Path) -> None:
 
 
 def test_probe_local_read_server_mode_is_skipped(tmp_path: Path) -> None:
-    from kacore.config import Config, SourceStoreConfig
-    from kacore.managers.ingest_manager import IngestManager
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.documents.ingest_manager import IngestManager
+    from engine.settings.config import Config, SourceStoreConfig
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     store = InMemorySourceDocumentStore()
     ingest = IngestManager(
@@ -861,14 +862,15 @@ def test_probe_local_read_server_mode_is_skipped(tmp_path: Path) -> None:
 # ── 3.0.0 推送认领 ───────────────────────────────────────────────
 
 
-async def _pushed_local_doc(store, tmp_path: Path, att_key: str, status: str = "pushed"):
+async def _pushed_local_doc(store, pdf: Path, att_key: str, status: str = "pushed"):
     """一篇已推送的本地文档：文件已在 ZotMoov 目录，账本记着 Zotero 附件 key。"""
-    from kacore.domain.models import DocumentChunk, SourceDocument
-    from kacore.domain.paper_import import PushRecord
+    from engine.domain.models import DocumentChunk, SourceDocument
+    from engine.domain.paper_import import PushRecord
 
     doc = SourceDocument(
-        doc_id="LOCAL_PUSHED_DOC", title="Pushed", file_path=str(tmp_path / "zotmoov" / "p.pdf"),
-        content_type="application/pdf", size_bytes=1, content_hash="h", collection="Mine")
+        doc_id="LOCAL_PUSHED_DOC", title="Pushed", file_path=str(pdf),
+        content_type="application/pdf", size_bytes=1, collection="Mine",
+        content_hash=hashlib.sha256(pdf.read_bytes()).hexdigest() if pdf.is_file() else "h")
     await store.add_document(doc)
     await store.replace_chunks(doc.doc_id, [DocumentChunk("k1", doc.doc_id, 0, "kept", "h")])
     await store.save_push(PushRecord(doc.doc_id, LIB, "COLLAAAA", "tok", status=status,
@@ -887,7 +889,7 @@ async def test_pull_claims_a_pushed_document_instead_of_ingesting_it_again(
     store, pipeline, indexed, removed = _pipeline(
         tmp_path, data_dir, "strict_mirror", storage_mode="zotmoov",
         extra={"zotmoov_root": str(zroot)})
-    doc = await _pushed_local_doc(store, tmp_path, "ATTLNK01")
+    doc = await _pushed_local_doc(store, zroot / "sub" / "paper2.pdf", "ATTLNK01")
 
     result = await pipeline.pull()
 
@@ -911,7 +913,7 @@ async def test_pull_without_pushes_is_unchanged_and_a_deleted_attachment_still_g
     data_dir.mkdir()
     _build_zotero_db(data_dir)
     store, pipeline, _indexed, _removed = _pipeline(tmp_path, data_dir, "strict_mirror")
-    doc = await _pushed_local_doc(store, tmp_path, "GONE0001", status="claimed")
+    doc = await _pushed_local_doc(store, tmp_path / "gone.pdf", "GONE0001", status="claimed")
     doc.origin, doc.library_id = DocumentOrigin.ZOTERO, LIB
     await store.update_document(doc)
 
@@ -919,3 +921,49 @@ async def test_pull_without_pushes_is_unchanged_and_a_deleted_attachment_still_g
 
     assert result.new_document_ids == [DOC_ID]
     assert result.removed_document_ids == [doc.doc_id]
+
+
+# ── 严格镜像：删除文档要连制品包一起删（P66）─────────────────────
+
+
+async def test_strict_removal_deletes_the_bundle_and_older_leftovers(tmp_path: Path) -> None:
+    data_dir = tmp_path / "Zotero"
+    data_dir.mkdir()
+    _build_zotero_db(data_dir)
+    store, pipeline, _, _ = _pipeline(tmp_path, data_dir, "strict_mirror")
+    await pipeline.pull()
+    library = tmp_path / "plugin" / "library"
+    assert (library / DOC_ID / "clean.md").exists()
+    for name in (f"{LIB}_OLD00001_OLD00001", "LOCAL_UPLOAD01", "2_OTHERLIB_ATT"):
+        (library / name).mkdir()
+
+    (data_dir / "zotero.sqlite").unlink()
+    _build_zotero_db(data_dir, with_attachment=False)
+    result = await pipeline.pull()
+
+    assert result.removed_document_ids == [DOC_ID]
+    # 本地上传的、别的 Zotero 库的目录不动
+    assert sorted(p.name for p in library.iterdir()) == ["2_OTHERLIB_ATT", "LOCAL_UPLOAD01"]
+    assert (data_dir / "storage" / ATT / "paper.pdf").exists()  # Zotero 里的原件不动
+
+
+async def test_strict_sync_keeps_bundles_of_current_documents(tmp_path: Path) -> None:
+    data_dir = tmp_path / "Zotero"
+    data_dir.mkdir()
+    _build_zotero_db(data_dir)
+    _, pipeline, _, _ = _pipeline(tmp_path, data_dir, "strict_mirror")
+    await pipeline.pull()
+    await pipeline.pull()
+    assert (tmp_path / "plugin" / "library" / DOC_ID / "clean.md").exists()
+
+
+async def test_conservative_sync_keeps_the_bundle_of_a_detached_document(tmp_path: Path) -> None:
+    data_dir = tmp_path / "Zotero"
+    data_dir.mkdir()
+    _build_zotero_db(data_dir)
+    _, pipeline, _, _ = _pipeline(tmp_path, data_dir, "conservative")
+    await pipeline.pull()
+    (data_dir / "zotero.sqlite").unlink()
+    _build_zotero_db(data_dir, with_attachment=False)
+    await pipeline.pull()
+    assert (tmp_path / "plugin" / "library" / DOC_ID / "clean.md").exists()

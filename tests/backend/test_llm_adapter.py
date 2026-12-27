@@ -5,8 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from kacore.adapters.llm import LLMAdapter
-from kacore.domain.llm_generation import (
+from engine.domain.llm_generation import (
     STATUS_CONTENT_FILTER,
     STATUS_EMPTY,
     STATUS_ERROR,
@@ -16,6 +15,7 @@ from kacore.domain.llm_generation import (
     STATUS_TIMEOUT,
     GenerationResult,
 )
+from engine.llm.adapter import LLMAdapter
 
 
 async def test_independent_endpoint_supports_json_contract_and_counts_http_retries():
@@ -24,9 +24,9 @@ async def test_independent_endpoint_supports_json_contract_and_counts_http_retri
     from aiohttp import web
     from aiohttp.test_utils import TestServer
 
-    from kacore.pipelines.llm_json import llm_json_call
-    from kacore.providers.openai_compat import OpenAICompatChat
-    from kacore.utils.usage_ledger import current_usage, usage_request
+    from engine.llm.llm_json import llm_json_call
+    from engine.llm.openai_compat import OpenAICompatChat
+    from engine.llm.usage_ledger import current_usage, usage_request
 
     attempts = 0
 

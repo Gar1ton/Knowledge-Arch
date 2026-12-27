@@ -9,17 +9,17 @@ from types import SimpleNamespace
 import aiosqlite
 import pytest
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.config import SourceStoreConfig
-from kacore.domain.models import Collection, DocumentChunk, PageChunk, SourceDocument
-from kacore.managers.artifact_provenance import PROCESSING_VERSION
-from kacore.managers.ingest_manager import IngestManager
-from kacore.managers.markdown_extractor import MarkdownArtifact, PageSpan
-from kacore.migration_runner import run_migrations
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.repository.source_store.sqlite import SQLiteSourceDocumentStore
-from kacore.repository.vector_store.memory import InMemoryVectorStore
-from kacore.utils.processing_lock import ProcessingLock, complete_thread_call
+from engine.api import KnowledgeRepositoryApi
+from engine.common.processing_lock import ProcessingLock, complete_thread_call
+from engine.documents.artifact_provenance import PROCESSING_VERSION
+from engine.documents.ingest_manager import IngestManager
+from engine.documents.markdown_extractor import MarkdownArtifact, PageSpan
+from engine.domain.models import Collection, DocumentChunk, PageChunk, SourceDocument
+from engine.search.vector_store.memory import InMemoryVectorStore
+from engine.settings.config import SourceStoreConfig
+from engine.storage.memory import InMemorySourceDocumentStore
+from engine.storage.migration_runner import run_migrations
+from engine.storage.sqlite import SQLiteSourceDocumentStore
 
 NEW_TEXT = "New body is much longer."
 
@@ -102,7 +102,7 @@ async def test_page_insert_failure_rolls_back_and_recovers_after_reopen(tmp_path
         with pytest.raises(RuntimeError, match="recovery required"):
             await api.get_document_footnotes("legacy")
         with pytest.raises(RuntimeError, match="recovery required"):
-            await api._clear_document_needs_reindex("legacy")
+            await api.index._clear_document_needs_reindex("legacy")
 
     # 关闭再打开数据库，模拟进程重启；索引入口必须先恢复抽取再消费 chunks。
     async with aiosqlite.connect(db_path) as db:
@@ -120,8 +120,8 @@ async def test_page_insert_failure_rolls_back_and_recovers_after_reopen(tmp_path
             source_store=store, ingest_manager=manager, vector_store=vectors,
             embedding_provider=SimpleNamespace(embed_documents=embed),
         )
-        await api._index_document_chunks_with_retry("legacy", "default", context="recovery")
-        await api._clear_document_needs_reindex("legacy")
+        await api.index._index_document_chunks_with_retry("legacy", "default", context="recovery")
+        await api.index._clear_document_needs_reindex("legacy")
         doc = await store.get_document("legacy")
         assert not doc.needs_reindex and "processing_pending" not in doc.local_meta
         assert (await store.list_page_chunks("legacy"))[0].markdown_end_char == len(NEW_TEXT)
@@ -183,7 +183,7 @@ async def test_missing_original_never_indexes_or_clears_pending(tmp_path):
         vector_store=InMemoryVectorStore(), embedding_provider=SimpleNamespace(),
     )
     with pytest.raises(FileNotFoundError, match="Original PDF"):
-        await api._index_document_chunks_with_retry("legacy", "default", context="recovery")
+        await api.index._index_document_chunks_with_retry("legacy", "default", context="recovery")
     assert (await store.get_document("legacy")).needs_reindex
 
 
@@ -310,7 +310,7 @@ async def test_missing_pdf_reclean_does_not_falsely_advance_version_and_recovers
     """原 PDF 暂时缺失时降级重洗旧文本：不得虚标为当前 processing_version，文件回来后自动重抽。"""
     import json
 
-    from kacore.managers.artifact_provenance import PROCESSING_VERSION, PROVENANCE_FILE
+    from engine.documents.artifact_provenance import PROCESSING_VERSION, PROVENANCE_FILE
 
     store = InMemorySourceDocumentStore()
     bundle = await seed(store, tmp_path)
@@ -345,7 +345,8 @@ async def test_missing_pdf_reclean_does_not_falsely_advance_version_and_recovers
     # 原 PDF 放回路径：启动扫描按 provenance 自动识别并触发真正重抽取。
     (tmp_path / "linked.pdf").write_bytes(b"%PDF-1.4 restored")
     assert await api.mark_stale_processing_documents_needs_reindex() == 1
-    await manager.rebuild_document_chunks_from_artifact("legacy")
+    # 走后台重建队列实际走的入口（直接调 manager 会绕过「要不要重做」的判断）。
+    await api.index._ensure_document_chunks_current("legacy")
     restored = await store.get_document("legacy")
     assert restored.local_meta.get("processing_version") == PROCESSING_VERSION
     assert json.loads((bundle / PROVENANCE_FILE).read_text(encoding="utf-8"))[
@@ -358,7 +359,7 @@ async def test_stale_provenance_self_heals_previously_false_upgraded_pdf(tmp_pat
     """历史已被假升级标成 cleaning-v6 但 provenance 仍是 v4 的文档：原 PDF 恢复后自动自愈。"""
     import json
 
-    from kacore.managers.artifact_provenance import PROCESSING_VERSION, PROVENANCE_FILE
+    from engine.documents.artifact_provenance import PROCESSING_VERSION, PROVENANCE_FILE
 
     store = InMemorySourceDocumentStore()
     bundle = await seed(store, tmp_path)
@@ -385,8 +386,35 @@ async def test_stale_provenance_self_heals_previously_false_upgraded_pdf(tmp_pat
     # 原 PDF 放回后：立即标进待重抽队列，重建时走真正 PDF 抽取并覆写 provenance。
     (tmp_path / "restored.pdf").write_bytes(b"%PDF-1.4 restored")
     assert await api.mark_stale_processing_documents_needs_reindex() == 1
-    await manager.rebuild_document_chunks_from_artifact("legacy")
+    # 走后台重建队列实际走的入口（直接调 manager 会绕过「要不要重做」的判断）。
+    await api.index._ensure_document_chunks_current("legacy")
     assert (await store.list_chunks("legacy"))[0].text == NEW_TEXT
     assert json.loads((bundle / PROVENANCE_FILE).read_text(encoding="utf-8"))[
         "processing_version"
     ] == PROCESSING_VERSION
+
+
+@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+async def test_reextraction_refreshes_scan_facts_and_keeps_user_fields(tmp_path, backend):
+    """重抽后扫描页、是否有字等结论必须更新：旧值不改的话，扫描件永远排不进后台 OCR。"""
+    async with aiosqlite.connect(tmp_path / "db") as db:
+        await run_migrations(db)
+        store = InMemorySourceDocumentStore() if backend == "memory" else (
+            SQLiteSourceDocumentStore(db))
+        await seed(store, tmp_path)
+        manager = IngestManager(source_store=store, config=SourceStoreConfig(), data_dir=tmp_path)
+
+        def scanned(*_args):
+            return MarkdownArtifact("", [PageSpan(1, 0, 0)], raw_pages=[""], scanned_pages=[1])
+
+        manager._extract_artifact = _async(scanned)
+        await manager.reextract_document("legacy")
+        meta = (await store.get_document("legacy")).local_meta
+        assert meta["scanned_pages"] == [1] and meta["ocr_pages"] == []
+        assert meta["text_empty"] is True and meta["page_count"] == 1
+        assert meta["user_note"] == "keep"
+
+        manager._extract_artifact = _async(extraction)
+        await manager.reextract_document("legacy")
+        meta = (await store.get_document("legacy")).local_meta
+        assert meta["scanned_pages"] == [] and meta["text_empty"] is False

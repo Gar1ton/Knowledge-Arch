@@ -2,7 +2,7 @@
 
 Knowledge Arch 把文章元数据（Articles 库）与问答记录（QA 库）**单向推送**到 Notion。
 桌面版直接调用 Notion 公开 REST API（`https://api.notion.com/v1`，`Notion-Version: 2026-03-11`），
-不需要 MCP server，也不需要 Node.js。实现见 `kacore/adapters/notion_rest.py`。
+不需要 MCP server，也不需要 Node.js。实现见 `engine/notion/rest_client.py`。
 
 ## 配置步骤
 

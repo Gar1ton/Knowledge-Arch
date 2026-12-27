@@ -6,16 +6,17 @@ import sqlite3
 
 import aiosqlite
 import pytest
-from settings_helpers import legacy_settings
 
-from kacore.app_initializer import AppInitializer
-from kacore.config import EmbeddingConfig
-from kacore.domain.models import Collection, DocumentChunk, SourceDocument
-from kacore.index_compatibility import IndexCompatibilityStore, embedding_fingerprint
-from kacore.managers.artifact_provenance import PROCESSING_VERSION
-from kacore.migration_runner import run_migrations
-from kacore.repository.source_store.sqlite import SQLiteSourceDocumentStore
-from kacore.repository.vector_store.milvus_lite import MilvusSchemaMismatchError
+from engine.app_initializer import AppInitializer
+from engine.documents.artifact_provenance import PROCESSING_VERSION
+from engine.domain.models import Collection, DocumentChunk, SourceDocument
+from engine.domain.providers import KIND_OPENAI_COMPATIBLE, ProviderProfile, api_key_ref_for
+from engine.search.index_compatibility import IndexCompatibilityStore, embedding_fingerprint
+from engine.search.vector_store.milvus_lite import MilvusSchemaMismatchError
+from engine.settings.config import EmbeddingConfig
+from engine.settings.store import SettingsStore
+from engine.storage.migration_runner import run_migrations
+from engine.storage.sqlite import SQLiteSourceDocumentStore
 from tests.backend.test_external_embedding_contract import http, response  # noqa: F401, F811
 
 
@@ -71,17 +72,28 @@ async def test_existing_source_and_index_survive_external_provider_upgrade(
             pass
 
     monkeypatch.setattr(
-        "kacore.repository.vector_store.milvus_lite.MilvusLiteVectorStore", ExistingMilvus,
+        "engine.search.vector_store.milvus_lite.MilvusLiteVectorStore", ExistingMilvus,
     )
-    monkeypatch.setattr("kacore.app_initializer.milvus_runtime_status", lambda: {"ready": True})
+    monkeypatch.setattr("engine.app_initializer.milvus_runtime_status", lambda: {"ready": True})
     http[0].append(response([[0.1] * 2048]))
-    raw = {
-        "embedding": {"provider": "external", "model": "alias", "base_url": embedding.base_url},
-        "vector_db": {"backend": "milvus", "auto_rebuild_enabled": False},
-        "graph": {"enabled": False},
-        "notion_sync": {"enabled": False}, "r2_sync": {"enabled": False},
-    }
-    initializer = AppInitializer(legacy_settings(raw), tmp_path)
+    store = SettingsStore.in_memory({
+        "flow.embedding.source": {"provider_id": "emb-test", "model": "alias"},
+        "flow.vector_store.backend": "milvus",
+        "flow.vector_store.auto_rebuild": False,
+        "flow.graph.enabled": False,
+        "flow.notion.enabled": False,
+        "flow.r2.enabled": False,
+    })
+    store.set_providers([
+        ProviderProfile(
+            id="emb-test",
+            kind=KIND_OPENAI_COMPATIBLE,
+            label="Test Embedding",
+            base_url=embedding.base_url,
+            api_key_ref=api_key_ref_for("emb-test"),
+        ).to_dict()
+    ])
+    initializer = AppInitializer(store, tmp_path)
     try:
         await initializer.initialize()
         assert initializer.embedding_dimension == 2048 and constructed == [2048]

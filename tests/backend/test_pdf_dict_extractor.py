@@ -6,13 +6,14 @@ from pathlib import Path
 import fitz
 import pytest
 
-from kacore.config import SourceStoreConfig
-from kacore.managers import extraction_pool
-from kacore.managers.figure_detection import detect_figures_in_file
-from kacore.managers.ingest_manager import SHARD_MIN_PAGES, IngestManager, extract_artifact
-from kacore.managers.markdown_extractor import extract_pdf_markdown
-from kacore.managers.pdf_dict_extractor import TABLE_CAPTION_RE
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.documents import extraction_pool
+from engine.documents.figure_detection import detect_figures_in_file
+from engine.documents.ingest_manager import IngestManager
+from engine.documents.markdown_extractor import extract_pdf_markdown
+from engine.documents.pdf_dict_extractor import TABLE_CAPTION_RE
+from engine.documents.pdf_extraction import SHARD_MIN_PAGES, extract_artifact
+from engine.settings.config import SourceStoreConfig
+from engine.storage.memory import InMemorySourceDocumentStore
 
 
 def test_two_column_with_full_width_title_orders_left_before_right(tmp_path: Path) -> None:

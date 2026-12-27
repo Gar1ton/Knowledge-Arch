@@ -15,7 +15,7 @@ pub const OWNED_MARKER: &str = ".knowledge-arch-owned";
 /// 壳配置目录里记录当前数据目录的文件（供卸载器读取）。
 pub const POINTER_FILE: &str = "data-dir.txt";
 
-/// 后端在数据目录根下创建的条目（`ka_server/paths.py`、`kacore` 各模块；含旧插件导入的 managed_docs）。
+/// 后端在数据目录根下创建的条目（`server/paths.py`、`engine/` 各模块；含历史残留 `.legacy_import` / `managed_docs`，保留以确保老用户删库/卸载能清干净）。
 pub const KNOWN_ENTRIES: &[&str] = &[
     OWNED_MARKER,
     ".ka_server.lock",

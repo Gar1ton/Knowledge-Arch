@@ -5,10 +5,10 @@ import time
 
 import pytest
 
-from kacore.repository.embedding.base import EmbeddingProvider
-from kacore.repository.embedding.cached import CachedEmbeddingProvider
-from kacore.repository.embedding.external import ExternalEmbeddingProvider
-from kacore.repository.embedding.local import LocalEmbeddingProvider
+from engine.search.embedding.base import EmbeddingProvider
+from engine.search.embedding.cached import CachedEmbeddingProvider
+from engine.search.embedding.external import ExternalEmbeddingProvider
+from engine.search.embedding.local import LocalEmbeddingProvider
 
 
 class MockEmbeddingProvider(EmbeddingProvider):

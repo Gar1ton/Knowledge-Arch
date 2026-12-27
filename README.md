@@ -8,7 +8,7 @@
 
 *PDF Originals · Zotero Sync · 6-Mode Cited Q&A · Harvard Citations · LightRAG Graph · Notion / R2*
 
-[![version](https://img.shields.io/badge/version-v3.1.0-blueviolet)](https://github.com/Gar1ton/Knowledge-Arch/releases)
+[![version](https://img.shields.io/badge/version-v3.2.0-blueviolet)](https://github.com/Gar1ton/Knowledge-Arch/releases)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
 [![zh](https://img.shields.io/badge/中文-README__ZH.md-red)](README_ZH.md)
 
@@ -16,7 +16,7 @@
 
 ---
 
-> **Origin**: Knowledge Arch is the standalone successor of the AstrBot plugin [**AstrBot KA v1.2.0**](https://github.com/Gar1ton/Astrbot_Knowledge_Repository/tree/8e6f1af). The whole implementation was carried over from that release and decoupled from the chat-bot host; plugin data can be imported on first launch.
+> **Origin**: Knowledge Arch is the standalone successor of the AstrBot plugin [**AstrBot KA v1.2.0**](https://github.com/Gar1ton/Astrbot_Knowledge_Repository/tree/8e6f1af). The whole implementation was carried over from that release and decoupled from the chat-bot host.
 
 Knowledge Arch manages research papers and sources around original files (such as PDFs): document ingestion and cleaning, collection trees and tags, Zotero mirroring, multi-mode retrieval Q&A with deterministic code-generated Harvard citations, LightRAG knowledge graphs, and Notion / Cloudflare R2 sync and backup. Everything runs in a standalone desktop app—your documents, indexes, and encrypted API keys stay on your machine, and only the model providers, Notion, and R2 endpoints you configure receive requests.
 
@@ -36,17 +36,12 @@ The installer bundles a standalone Python 3.12 runtime and all core dependencies
 
 1. **Local backend startup**: Launching the app starts the local backend service (listening only on `127.0.0.1` on an OS-assigned port, with a fresh 256-bit access token per launch) and opens the **Welcome** screen on an empty library.
 2. **Choose the interface language**: 中文 or English; change it later in **Preferences › General**.
-3. **Choose how to initialize your library**:
-   - **Start empty**: Begin with a blank library.
-   - **Import old plugin data**: Select the root directory of a v1 plugin installation (which contains `data/plugin_data/`). Knowledge Arch **copies** (never modifies or deletes) the SQLite database, original PDFs, vector index, graph workspaces, and secrets, rewrites absolute file paths, and migrates settings:
-     - **Keeps local Embedding**: Imported legacy configurations keep **Local model** (`local`) as the Embedding source by default (unless the old config explicitly used an external Embedding API). Install the **Local embedding & rerank** component in **Preferences › Components**, or switch to an online Embedding API (which will rebuild the vector index).
-     - **Switches to built-in Milvus Lite**: If the old config was set to SQLite keyword recall only, it is switched to the built-in Milvus Lite and listed under **Needs your attention** after import.
-4. **Set up with an AI assistant (recommended)**: the last welcome step shows a prompt to paste into Codex or Claude Code.
+3. **Set up with an AI assistant (recommended)**: the next welcome step shows a prompt to paste into Codex or Claude Code.
    The assistant asks which model services you use and whether to connect Zotero / Notion / R2, then configures the whole data flow; the page shows the connection and each node's progress live.
    - Copying the prompt turns on **Preferences › General › Allow AI assistants to connect**: the app writes its local address and a per-launch token to a connection file only your user can read, and deletes it when access is turned off or the app quits.
    - The assistant can only use configuration, retrieval and Q&A endpoints and **cannot write any API key or token**: when a key is needed, the app shows a field and you type it into the app yourself; the assistant never sees it.
    - You can also install the skill for Codex / Claude Code with one click in Preferences, then simply ask it to "set up Knowledge Arch".
-5. **Or configure models manually & start asking** (on the **Data Flow** page; choosing *Skip, I'll set it up myself* on the welcome page starts a step-by-step tutorial, which you can replay from Preferences › General):
+4. **Or configure models manually & start asking** (on the **Data Flow** page; choosing *Skip, I'll set it up myself* on the welcome page starts a step-by-step tutorial, which you can replay from Preferences › General):
    - Open the **Model providers** node and add at least one **OpenAI-compatible** connection (or Anthropic for chat/research/graph).
    - Open **Model assignment** to select your **Chat model** (and optionally separate **Research** and **Graph** models).
    - Open **Embedding** (and optionally **Retrieval orchestration** for Rerank) to select an OpenAI-compatible connection and model—or install the local component in **Preferences › Components**.
@@ -69,7 +64,7 @@ The top bar switches between **Workspace** and **Data Flow**. The Data Flow page
 | Node | Purpose & Key Behavior |
 |------|------------------------|
 | **Zotero library** | Mirror a local Zotero data directory or Zotero Web API (user ID + key); collection trees mirror into Knowledge Arch collections. Also where **push** is set up: pushing local papers back to Zotero needs the ZotMoov storage mode, the ZotMoov folder and a Web API key with write access; the **Zotero linked-attachment base folder** is worked out from existing attachments when left empty. |
-| **Upload / Chunk** | PDF cleaning (PyMuPDF), default collection, and chunking. Figures and charts are detected locally on upload (no model, no OCR) and their axis labels / legends are kept out of the body text; the **Figure recognition** switch here enables describing them with a vision model (see below). Scans that already carry an OCR text layer (JSTOR, searchable PDFs from scanning tools) are imported as body text; scanned pages without a text layer are detected and reported, and KA does no OCR itself. |
+| **Upload / Chunk** | PDF cleaning (PyMuPDF), default collection, and chunking. Figures and charts are detected locally on upload (no model, no OCR) and their axis labels / legends are kept out of the body text; the **Figure recognition** switch here enables describing them with a vision model (see below). Scans that already carry an OCR text layer (JSTOR, searchable PDFs from scanning tools) are imported as body text. Scanned pages without a text layer are recognized on this computer in the background (English, Tesseract; no model, no network); ordinary papers go first, and the **OCR** switch here turns it off. Citations use the page number printed on the page and say `PDF p. X` when there is none. |
 | **Embedding** | **Defaults to Online API**: select an OpenAI-compatible connection added in **Model providers** and an embedding model (e.g., `text-embedding-3-small`). Until a connection is selected, Embedding stays disabled and retrieval falls back to SQLite keyword recall. Local `sentence-transformers` is available after installing the optional component. |
 | **Vector store** | Uses **only the built-in Milvus Lite** (bundled with the app; not user-switchable). Before Embedding is configured, the node waits for Embedding and **retrieval automatically falls back to SQLite keyword recall**. Once Embedding is ready, Milvus Lite indexes automatically. |
 | **Retrieval orchestration** | Fuses Milvus Lite dense recall and SQLite lexical recall via RRF. **Rerank defaults to Online API (`remote`)**: select an OpenAI-compatible connection and model; compatible with **Cohere, Jina, SiliconFlow, and Voyage `/rerank`** endpoints (`results` and `data` response formats). Until a connection is selected, results are not reranked. If an online rerank call fails, only that query falls back to initial retrieval order. |
@@ -245,17 +240,17 @@ uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requi
 # 2. Local backend server (token passed via KA_TOKEN env var; --port 0 = OS-assigned)
 # --dev-origin http://localhost:3000 is required so browser dev write requests (POST / PATCH)
 # from next dev are allowed by CORS instead of being rejected with 403.
-KA_TOKEN=dev .venv/bin/python -m ka_server serve --port 26618 --data-dir .dev_data \
+KA_TOKEN=dev .venv/bin/python -m server serve --port 26618 --data-dir .dev_data \
   --dev-origin http://localhost:3000
 
 # 3. Frontend dev server (next dev proxies /api/* to port 26618 using NEXT_PUBLIC_KA_TOKEN)
-cd web/frontend && npm ci && NEXT_PUBLIC_KA_TOKEN=dev npm run dev
+cd frontend && npm ci && NEXT_PUBLIC_KA_TOKEN=dev npm run dev
 
 # 4. Desktop shell (requires Rust stable; see desktop/README.md)
 cd desktop && npm ci && npx tauri dev
 ```
 
-- Frontend & HTTP API docs: [`web/frontend/README.md`](./web/frontend/README.md), [`web/README.md`](./web/README.md).
+- Frontend & engine docs: [`frontend/README.md`](./frontend/README.md), [`engine/README.md`](./engine/README.md).
 - Desktop packaging & release process: [`desktop/README.md`](./desktop/README.md), [`docs/RELEASE.md`](./docs/RELEASE.md).
 - Release notes: [GitHub Releases](https://github.com/Gar1ton/Knowledge-Arch/releases).
 

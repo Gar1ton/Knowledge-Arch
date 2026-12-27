@@ -115,7 +115,7 @@ Read the threshold from `confirm_threshold_chars` in the response; never hardcod
 
 Cite in Harvard style. Every evidence item returned by `ask-evidence` carries two server-computed strings; use them verbatim and never hand-roll a citation format:
 
-- `harvard_in_text` — e.g. `Vaswani et al., 2017, p. 3`. Wrap it in parentheses and place it directly after the claim it supports: `(Vaswani et al., 2017, p. 3)`. Merge adjacent citations into one pair of parentheses separated by `; `. Note that page numbers reflect the **1-based PDF page index**, which may differ from printed book pagination when a PDF includes front matter.
+- `harvard_in_text` — e.g. `Vaswani et al., 2017, p. 3`. Wrap it in parentheses and place it directly after the claim it supports: `(Vaswani et al., 2017, p. 3)`. Merge adjacent citations into one pair of parentheses separated by `; `. Page numbers are the **printed** ones (`p. 141`). When a paper prints no usable number the citation says `PDF p. 12`; keep that wording, never rewrite it as `p. 12`. `read-pages` and `doc-outline` take and return 1-based PDF pages; `page_labels` / `first_page_label` beside them give the printed numbers.
 - `harvard_reference` — e.g. `Vaswani, A. et al. (2017) 'Attention is all you need', NeurIPS. doi: …`. Collect the distinct values, sort them alphabetically, and list them under a final `References` heading.
 
 Documents with no bibliographic metadata degrade to `Anon.` and `n.d.` — that is correct output, not an error. Do not substitute the `doc_id`, chunk id, or a bare `[n]` for a citation, and do not repair a degraded citation by guessing the author or year.

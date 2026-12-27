@@ -9,13 +9,13 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from kacore.domain.llm_generation import STATUS_OK
-from kacore.providers.anthropic import AnthropicChat
-from kacore.providers.base import ERROR_NO_IMAGE_INPUT, ERROR_NOT_FOUND, ProviderError
-from kacore.providers.openai_compat import OpenAICompatChat
-from kacore.providers.registry import ProviderRegistry
-from kacore.providers.router import ModelRouter
-from kacore.settings.store import SettingsStore
+from engine.domain.llm_generation import STATUS_OK
+from engine.llm.anthropic import AnthropicChat
+from engine.llm.base import ERROR_NO_IMAGE_INPUT, ERROR_NOT_FOUND, ProviderError
+from engine.llm.openai_compat import OpenAICompatChat
+from engine.llm.registry import ProviderRegistry
+from engine.llm.router import ModelRouter
+from engine.settings.store import SettingsStore
 
 PNG = b"\x89PNG\r\n\x1a\nfake"
 
@@ -132,7 +132,7 @@ async def test_vision_role_never_follows_chat() -> None:
 
 
 def test_base_client_rejects_images_by_default() -> None:
-    from kacore.providers.base import ProviderClient
+    from engine.llm.base import ProviderClient
 
     class TextOnly(ProviderClient):
         async def generate_result(self, prompt, system_prompt="", *, allow_mock=True):

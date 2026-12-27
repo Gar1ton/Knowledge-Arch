@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import pytest
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.api_runtime_models import KIND_EMBEDDING, KIND_RERANK, STATE_EXTERNAL
-from kacore.repository.embedding.base import EmbeddingProvider
-from kacore.repository.embedding.cached import CachedEmbeddingProvider
-from kacore.repository.reranker.base import Reranker, ScoredChunk
-from kacore.repository.reranker.noop import NoopReranker
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.api import KnowledgeRepositoryApi
+from engine.search.api_runtime_models import KIND_EMBEDDING, KIND_RERANK, STATE_EXTERNAL
+from engine.search.embedding.base import EmbeddingProvider
+from engine.search.embedding.cached import CachedEmbeddingProvider
+from engine.search.reranker.base import Reranker, ScoredChunk
+from engine.search.reranker.noop import NoopReranker
+from engine.storage.memory import InMemorySourceDocumentStore
 
 
 class _FakeLocalEmbedding(EmbeddingProvider):
@@ -228,7 +228,7 @@ async def test_unload_models_empty_selection_means_all(kinds) -> None:
 
 async def test_remote_reranker_is_reported_as_external() -> None:
     """线上 rerank 不占显存：面板显示「远端」，不计入驻留数（此前显示为「已卸载」的本地模型）。"""
-    from kacore.repository.reranker.remote import RemoteReranker
+    from engine.search.reranker.remote import RemoteReranker
 
     reranker = RemoteReranker(base_url="https://api.example.com/v1", model="cloud-rerank")
 
@@ -265,8 +265,8 @@ def test_cloud_or_noop_rerank_never_loads_sentence_transformers(
     import builtins
     import sys
 
-    from kacore.config import Config
-    from kacore.repository.reranker import build_reranker
+    from engine.search.reranker import build_reranker
+    from engine.settings.config import Config
 
     real_import = builtins.__import__
 

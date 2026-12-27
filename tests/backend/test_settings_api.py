@@ -1,4 +1,4 @@
-"""设置 / 连接的业务门面与 HTTP 路由；ka_server 首启迁移旧 runtime_config.json。"""
+"""设置 / 连接的业务门面与 HTTP 路由。"""
 from __future__ import annotations
 
 import json
@@ -8,23 +8,20 @@ from typing import Any
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from ka_server.__main__ import migrate_legacy_runtime_config, open_settings
-from ka_server.paths import AppPaths
-from kacore.api import KnowledgeRepositoryApi
-from kacore.config import Config
-from kacore.domain.models import DocumentChunk, SourceDocument
-from kacore.index_compatibility import IndexCompatibilityStore
-from kacore.providers.registry import ProviderRegistry
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
-from kacore.settings.store import SettingsStore
-from web.server import build_app
+from engine.api import KnowledgeRepositoryApi
+from engine.domain.models import DocumentChunk, SourceDocument
+from engine.llm.registry import ProviderRegistry
+from engine.search.index_compatibility import IndexCompatibilityStore
+from engine.settings.store import SettingsStore
+from engine.storage.memory import InMemorySourceDocumentStore
+from server.app import build_app
 
 TOKEN = "settings-token"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 
 async def _api(tmp_path: Path) -> tuple[KnowledgeRepositoryApi, SettingsStore, Any]:
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
     from tests.backend.test_embedding import MockEmbeddingProvider
 
     settings = SettingsStore.in_memory({"flow.vector_store.backend": "milvus"})
@@ -35,7 +32,7 @@ async def _api(tmp_path: Path) -> tuple[KnowledgeRepositoryApi, SettingsStore, A
     compat.mark_milvus_compatible("fp")
     api = KnowledgeRepositoryApi(
         source_store=store,
-        config=Config(settings.to_config_raw()),
+        config=settings.as_config(),
         settings_store=settings,
         provider_registry=ProviderRegistry(settings),
         vector_store=InMemoryVectorStore(),
@@ -192,23 +189,3 @@ async def test_settings_routes_without_a_store_return_501(tmp_path: Path) -> Non
         assert (await client.get("/api/providers")).status == 501
     finally:
         await client.close()
-
-
-# ── ka_server 首启迁移 ───────────────────────────────────────────
-
-
-def test_first_start_migrates_a_lone_legacy_runtime_config(tmp_path: Path) -> None:
-    paths = AppPaths.resolve(tmp_path / "data")
-    paths.ensure()
-    legacy = {"graph": {"query_mode": "global"}, "notion_sync": {"database_id": "db-1"},
-              "ask": {"agent_enabled": True}}
-    (paths.data / "runtime_config.json").write_text(json.dumps(legacy), encoding="utf-8")
-
-    settings = open_settings(paths)
-    assert migrate_legacy_runtime_config(paths, settings) is True
-    assert paths.settings_file.exists()
-    reopened = open_settings(paths)
-    assert reopened.get("flow.graph.query_mode") == "global"
-    assert reopened.get("flow.notion.database_id") == "db-1"
-    assert (paths.data / "runtime_config.json").exists()  # 旧文件保留，只读来源
-    assert migrate_legacy_runtime_config(paths, reopened) is False  # 已有 settings.json 不再触发

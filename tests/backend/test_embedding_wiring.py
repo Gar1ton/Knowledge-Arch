@@ -7,19 +7,19 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from settings_helpers import legacy_settings
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.app_initializer import AppInitializer
-from kacore.capabilities import detect_pipeline
-from kacore.config import Config, EmbeddingConfig
-from kacore.domain.models import DocumentChunk, SourceDocument
-from kacore.index_compatibility import IndexCompatibilityStore, embedding_fingerprint
-from kacore.repository.embedding.cached import CachedEmbeddingProvider
-from kacore.repository.embedding.external import ExternalEmbeddingProvider
-from kacore.repository.embedding.factory import EmbeddingProviderFactory
-from kacore.repository.embedding.local import LocalEmbeddingProvider
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.api import KnowledgeRepositoryApi
+from engine.app_initializer import AppInitializer
+from engine.capabilities.pipeline import detect_pipeline
+from engine.domain.models import DocumentChunk, SourceDocument
+from engine.search.embedding.cached import CachedEmbeddingProvider
+from engine.search.embedding.external import ExternalEmbeddingProvider
+from engine.search.embedding.factory import EmbeddingProviderFactory
+from engine.search.embedding.local import LocalEmbeddingProvider
+from engine.search.index_compatibility import IndexCompatibilityStore, embedding_fingerprint
+from engine.settings.config import Config, EmbeddingConfig
+from engine.settings.store import SettingsStore
+from engine.storage.memory import InMemorySourceDocumentStore
 from tests.backend.test_embedding import MockEmbeddingProvider
 
 # ── 配置 ─────────────────────────────────────────────────────────
@@ -44,11 +44,6 @@ def test_pipeline_snapshot_lists_only_local_and_external_sources() -> None:
     assert stages["embedding"]["candidates"] == ["local", "external"]
     assert stages["vector_store"]["candidates"] == ["milvus"]
     assert stages["vector_store"]["switchable"] is False
-
-
-@pytest.mark.parametrize("legacy", ["astr", " Astr "])
-def test_legacy_knowledge_base_backend_normalizes_to_lexical(legacy: str) -> None:
-    assert Config({"vector_db": {"backend": legacy}}).get_vector_db_config().backend == "lexical"
 
 
 # ── 缓存 namespace ───────────────────────────────────────────────
@@ -116,7 +111,7 @@ def test_factory_builds_cached_local_and_external_providers(tmp_path: Path) -> N
 
 
 async def _api_with_compatible_index(tmp_path: Path, raw: dict[str, Any]) -> tuple[Any, ...]:
-    from kacore.repository.vector_store.memory import InMemoryVectorStore
+    from engine.search.vector_store.memory import InMemoryVectorStore
 
     store = InMemorySourceDocumentStore()
     await store.add_document(
@@ -191,8 +186,8 @@ def milvus_stub():
     _Milvus.dims = []
     _Milvus.created_collection = True
     with (
-        patch("kacore.repository.vector_store.milvus_lite.MilvusLiteVectorStore", _Milvus),
-        patch("kacore.app_initializer._module_available", return_value=True),
+        patch("engine.search.vector_store.milvus_lite.MilvusLiteVectorStore", _Milvus),
+        patch("engine.app_initializer._module_available", return_value=True),
     ):
         yield _Milvus
 
@@ -204,12 +199,16 @@ async def test_startup_probes_dimension_and_builds_fingerprint(
         async def embed_query(self, text: str) -> list[float]:
             return [0.1] * 7
 
-    raw = {"vector_db": {"backend": "milvus"}, "graph": {"enabled": False}}
+    store = SettingsStore.in_memory({
+        "flow.embedding.source": "local",
+        "flow.vector_store.backend": "milvus",
+        "flow.graph.enabled": False,
+    })
     with patch(
-        "kacore.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+        "engine.search.embedding.factory.EmbeddingProviderFactory.create_provider",
         return_value=Provider(),
     ):
-        initializer = AppInitializer(legacy_settings(raw), tmp_path)
+        initializer = AppInitializer(store, tmp_path)
         await initializer.initialize()
         try:
             assert initializer.embedding_dimension == 7
@@ -234,16 +233,16 @@ async def test_legacy_embedding_source_flags_existing_index_for_rebuild(
         "fingerprint-built-with-a-removed-source"
     )
     milvus_stub.created_collection = False
-    raw = {
-        "vector_db": {"backend": "milvus"},
-        "graph": {"enabled": False},
-        "embedding": {"provider": "astr"},
-    }
+    store = SettingsStore.in_memory({
+        "flow.embedding.source": "local",
+        "flow.vector_store.backend": "milvus",
+        "flow.graph.enabled": False,
+    })
     with patch(
-        "kacore.repository.embedding.factory.EmbeddingProviderFactory.create_provider",
+        "engine.search.embedding.factory.EmbeddingProviderFactory.create_provider",
         return_value=Provider(),
     ):
-        initializer = AppInitializer(legacy_settings(raw), tmp_path)
+        initializer = AppInitializer(store, tmp_path)
         await initializer.initialize()
         try:
             assert initializer.config.get_embedding_config().provider == "local"

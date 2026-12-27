@@ -82,9 +82,9 @@ tauri 自动提交公证并钉上票据。内置 Python 的每个 Mach-O 由 `de
 
 ## 3. 发版步骤
 
-1. 同步版本号：`ka_server/__init__.py` 的 `APP_VERSION`、
+1. 同步版本号：`server/__init__.py` 的 `APP_VERSION`、
    `desktop/src-tauri/tauri.conf.json`、`desktop/src-tauri/Cargo.toml`、`desktop/package.json`、
-   `web/frontend/package.json`。`tests/backend/test_release_config.py` 会检查它们一致。
+   `frontend/package.json`。`tests/backend/test_release_config.py` 会检查它们一致。
 2. 在 `CHANGELOG.md` 顶部写好该版本条目（`## [vX.Y.Z] — 日期`；CHANGELOG 只留在 developer，main 不带），
    确认 developer 的 Developer CI 全绿，并按 `docs/GIT_WORKFLOW.md` §3 预演 main。
 3. 先手动触发一次 Desktop build，下载四个平台的产物做冒烟（安装、首次启动、欢迎页、退出后无残留进程）。

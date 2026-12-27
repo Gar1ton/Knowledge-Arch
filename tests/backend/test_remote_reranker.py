@@ -6,18 +6,18 @@ from __future__ import annotations
 
 import pytest
 
-from kacore.capabilities import detect_pipeline
-from kacore.config import Config
-from kacore.domain.models import DocumentChunk
-from kacore.providers.base import ProviderProfile, api_key_ref_for
-from kacore.repository.reranker import NoopReranker, build_reranker, remote
-from kacore.repository.reranker.remote import (
+from engine.capabilities.pipeline import detect_pipeline
+from engine.domain.models import DocumentChunk
+from engine.llm.base import ProviderProfile, api_key_ref_for
+from engine.search.reranker import NoopReranker, build_reranker, remote
+from engine.search.reranker.remote import (
     RemoteReranker,
     RemoteRerankError,
     parse_rerank_scores,
     rerank_endpoint,
 )
-from kacore.settings.store import SettingsStore
+from engine.settings.config import Config
+from engine.settings.store import SettingsStore
 
 
 def _chunks(n: int) -> list[DocumentChunk]:
@@ -216,7 +216,7 @@ def test_bridge_injects_connection_into_rerank_config() -> None:
     store.set("flow.retrieval.rerank.provider", "remote")
     store.set("flow.retrieval.rerank.remote", {"provider_id": "jina", "model": "jina-reranker-v2"})
 
-    cfg = Config(store.to_config_raw()).get_rerank_config()
+    cfg = store.as_config().get_rerank_config()
 
     assert (cfg.provider, cfg.model, cfg.base_url, cfg.api_key) == (
         "remote", "jina-reranker-v2", "https://api.jina.ai/v1", "jina-key"
@@ -226,11 +226,11 @@ def test_bridge_injects_connection_into_rerank_config() -> None:
 def test_bridge_turns_remote_without_connection_into_noop() -> None:
     store = _store_with_connection()
     store.set("flow.retrieval.rerank.provider", "remote")
-    assert Config(store.to_config_raw()).get_rerank_config().provider == "noop"
+    assert store.as_config().get_rerank_config().provider == "noop"
 
 
 def test_remote_rerank_is_ready_without_local_component(monkeypatch) -> None:
-    monkeypatch.setattr("kacore.capabilities.module_available", lambda name: False)
+    monkeypatch.setattr("engine.common.runtime_probe.module_available", lambda name: False)
     config = Config({"rerank": {"provider": "remote", "model": "rr",
                                 "base_url": "https://r.example/v1"}})
     ask = {stage["id"]: stage for stage in detect_pipeline(config)}["ask"]

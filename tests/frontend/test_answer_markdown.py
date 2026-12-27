@@ -13,15 +13,15 @@ ROOT = Path(__file__).resolve().parents[2]
 def parse(markdown: str) -> list[dict]:
     if shutil.which("node") is None:
         pytest.skip("node is not available")
-    if not (ROOT / "web/frontend/node_modules/typescript").exists():
+    if not (ROOT / "frontend/node_modules/typescript").exists():
         pytest.skip("frontend TypeScript dependency is not installed")
     script = textwrap.dedent(
         r"""
         const fs = require("node:fs");
         const path = require("node:path");
-        const ts = require(path.join(process.cwd(), "web/frontend/node_modules/typescript"));
+        const ts = require(path.join(process.cwd(), "frontend/node_modules/typescript"));
         const source = fs.readFileSync(
-          path.join(process.cwd(), "web/frontend/lib/answerMarkdown.ts"), "utf8"
+          path.join(process.cwd(), "frontend/lib/answerMarkdown.ts"), "utf8"
         );
         const output = ts.transpileModule(source, {
           compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },

@@ -18,9 +18,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -112,9 +118,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -323,9 +335,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -452,9 +470,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -743,9 +767,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -830,9 +860,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -1041,9 +1077,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -1170,9 +1212,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -1462,9 +1510,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -1489,6 +1543,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -1518,7 +1573,7 @@
    {
     "m": "generate_result",
     "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\nQuestion: situations",
+    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -1549,9 +1604,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -1576,6 +1637,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",
@@ -1753,9 +1815,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -1780,6 +1848,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -1844,7 +1913,7 @@
    {
     "m": "generate_result",
     "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations",
+    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -1875,9 +1944,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -1902,6 +1977,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",
@@ -2158,9 +2234,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -2198,7 +2280,7 @@
    {
     "m": "generate_result",
     "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\nQuestion: situations shape traits",
+    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\nQuestion: situations shape traits",
     "allow_mock": "False"
    }
   ],
@@ -2253,9 +2335,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -2435,9 +2523,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -2510,7 +2604,7 @@
    {
     "m": "generate_result",
     "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\n---\n\n[2] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations shape traits",
+    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations shape traits",
     "allow_mock": "False"
    }
   ],
@@ -2565,9 +2659,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -2828,9 +2928,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -2855,6 +2961,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -2884,7 +2991,7 @@
    {
     "m": "generate_result",
     "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\nQuestion: situations",
+    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -2915,9 +3022,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -2942,6 +3055,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",
@@ -3119,9 +3233,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -3146,6 +3266,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -3210,7 +3331,7 @@
    {
     "m": "generate_result",
     "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations",
+    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -3241,9 +3362,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -3268,6 +3395,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",
@@ -3525,9 +3653,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -3552,6 +3686,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -3581,7 +3716,7 @@
    {
     "m": "generate_result",
     "system": "你是一名乐于助人的学术助手。只依据所给资料回答问题。资料不足时，明确说明局限，只回答资料能支持的部分。不要用外部知识填补空缺。用 [n] 标注引用来源（如 [1]、[2]）。请用中文回答。",
-    "user": "资料：\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n问题：situations",
+    "user": "资料：\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n问题：situations",
     "allow_mock": "False"
    }
   ],
@@ -3612,9 +3747,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -3639,6 +3780,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",
@@ -3816,9 +3958,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -3843,6 +3991,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -3907,7 +4056,7 @@
    {
     "m": "generate_result",
     "system": "你是一名乐于助人的学术助手。只依据所给资料回答问题。资料不足时，明确说明局限，只回答资料能支持的部分。不要用外部知识填补空缺。用 [n] 标注引用来源（如 [1]、[2]）。请用中文回答。",
-    "user": "资料：\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\n问题：situations",
+    "user": "资料：\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\n问题：situations",
     "allow_mock": "False"
    }
   ],
@@ -3938,9 +4087,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -3965,6 +4120,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",
@@ -4219,9 +4375,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -4246,6 +4408,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -4275,7 +4438,7 @@
    {
     "m": "generate_result",
     "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\nQuestion: situations",
+    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -4306,9 +4469,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -4333,6 +4502,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",
@@ -4506,9 +4676,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -4533,6 +4709,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -4597,7 +4774,7 @@
    {
     "m": "generate_result",
     "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations",
+    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -4628,9 +4805,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -4655,6 +4838,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",
@@ -5396,9 +5580,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -5423,6 +5613,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -5476,9 +5667,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -5503,6 +5700,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",
@@ -5676,9 +5874,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -5703,6 +5907,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -5791,9 +5996,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -5818,6 +6029,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",
@@ -6075,9 +6287,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -6102,6 +6320,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -6133,7 +6352,7 @@
    {
     "m": "generate_result",
     "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\nQuestion: situations",
+    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -6164,9 +6383,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -6191,6 +6416,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",
@@ -6370,9 +6596,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -6397,6 +6629,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -6463,7 +6696,7 @@
    {
     "m": "generate_result",
     "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations",
+    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -6494,9 +6727,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -6521,6 +6760,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",
@@ -6780,9 +7020,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -6807,6 +7053,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -6841,7 +7088,7 @@
    {
     "m": "generate_result",
     "system": "你是一名乐于助人的学术助手。只依据所给资料回答问题。资料不足时，明确说明局限，只回答资料能支持的部分。不要用外部知识填补空缺。用 [n] 标注引用来源（如 [1]、[2]）。请使用与问题相同的语言回答。",
-    "user": "资料：\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n问题：情境如何影响特质",
+    "user": "资料：\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n问题：情境如何影响特质",
     "allow_mock": "False"
    }
   ],
@@ -6872,9 +7119,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -6899,6 +7152,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",
@@ -7076,9 +7330,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -7103,6 +7363,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -7172,7 +7433,7 @@
    {
     "m": "generate_result",
     "system": "你是一名乐于助人的学术助手。只依据所给资料回答问题。资料不足时，明确说明局限，只回答资料能支持的部分。不要用外部知识填补空缺。用 [n] 标注引用来源（如 [1]、[2]）。请使用与问题相同的语言回答。",
-    "user": "资料：\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\n问题：情境如何影响特质",
+    "user": "资料：\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\n问题：情境如何影响特质",
     "allow_mock": "False"
    }
   ],
@@ -7203,9 +7464,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -7230,6 +7497,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",
@@ -7486,9 +7754,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -7580,9 +7854,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -7791,9 +8071,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -7920,9 +8206,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -8212,6 +8504,7 @@
      "text": "Situations shape traits. Drift grows.",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -8277,6 +8570,7 @@
       "text": "Situations shape traits. Drift grows.",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -8440,6 +8734,7 @@
      "text": "Situations shape traits. Drift grows.",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -8509,6 +8804,7 @@
       "text": "Situations shape traits. Drift grows.",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -8674,6 +8970,7 @@
      "text": "Situations shape traits. Drift grows.",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -8732,6 +9029,7 @@
       "text": "Situations shape traits. Drift grows.",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -8893,6 +9191,7 @@
      "text": "Situations shape traits. Drift grows.",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -8955,6 +9254,7 @@
       "text": "Situations shape traits. Drift grows.",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -9122,9 +9422,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -9149,6 +9455,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -9179,7 +9486,7 @@
    {
     "m": "generate_result",
     "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[LightRAG Context]\ngraph context: situations relate to traits\n\n---\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\nQuestion: situations",
+    "user": "Context:\n\n[LightRAG Context]\ngraph context: situations relate to traits\n\n---\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -9210,9 +9517,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -9237,6 +9550,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",
@@ -9433,9 +9747,15 @@
      "ordinal": 0,
      "text": "situations shape traits",
      "metadata": {
-      "page_number": 3
+      "page_number": 3,
+      "page_labels": [
+       "3"
+      ]
      },
      "pages": [],
+     "page_labels": [
+      "3"
+     ],
      "origin": "local",
      "creators": [
       "Marlowe, Wendy"
@@ -9460,6 +9780,7 @@
      "text": "traits vary across situations",
      "metadata": {},
      "pages": [],
+     "page_labels": [],
      "origin": "local",
      "creators": [],
      "year": "",
@@ -9525,7 +9846,7 @@
    {
     "m": "generate_result",
     "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[LightRAG Context]\ngraph context: situations relate to traits\n\n---\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (Page 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations",
+    "user": "Context:\n\n[LightRAG Context]\ngraph context: situations relate to traits\n\n---\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -9556,9 +9877,15 @@
       "ordinal": 0,
       "text": "situations shape traits",
       "metadata": {
-       "page_number": 3
+       "page_number": 3,
+       "page_labels": [
+        "3"
+       ]
       },
       "pages": [],
+      "page_labels": [
+       "3"
+      ],
       "origin": "local",
       "creators": [
        "Marlowe, Wendy"
@@ -9583,6 +9910,7 @@
       "text": "traits vary across situations",
       "metadata": {},
       "pages": [],
+      "page_labels": [],
       "origin": "local",
       "creators": [],
       "year": "",

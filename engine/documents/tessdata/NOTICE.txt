@@ -1,0 +1,4 @@
+eng.traineddata — English recognition data for the Tesseract OCR engine.
+Source:  https://github.com/tesseract-ocr/tessdata_fast (main, unmodified)
+License: Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+SHA-256: 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2

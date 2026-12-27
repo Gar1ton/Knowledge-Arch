@@ -10,16 +10,16 @@ from pathlib import Path
 
 import fitz
 
-from kacore.managers.chunk_token_limits import limit_chunk_spans
-from kacore.managers.chunking import ChunkSpan
-from kacore.managers.figure_detection import detect_figures_in_file
-from kacore.managers.ingest_manager import extract_artifact
-from kacore.managers.markdown_extractor import (
+from engine.documents.chunk_token_limits import limit_chunk_spans
+from engine.documents.chunking import ChunkSpan
+from engine.documents.figure_detection import detect_figures_in_file
+from engine.documents.markdown_extractor import (
     _detect_repeated_marginal_headers,
     _remove_marginal_noise,
     extract_pdf_markdown,
 )
-from kacore.managers.pdf_dict_extractor import text_flags
+from engine.documents.pdf_dict_extractor import text_flags
+from engine.documents.pdf_extraction import extract_artifact
 
 _BODY = [
     "The old harbour is what makes the winter ferry route really difficult today.",
@@ -128,6 +128,27 @@ def test_running_heads_with_page_numbers_are_removed() -> None:
         cleaned = _remove_marginal_noise(text, repeated)
         assert "SCENES" not in cleaned and "FOREST" not in cleaned
         assert "Body text of page" in cleaned
+
+
+def test_running_heads_with_page_marks_and_single_words_are_removed() -> None:
+    """「… Page 5 of 74」去掉页码再比；只有一个词的页眉要页码与页序同步、且只在隔页出现才算。"""
+    marked = [
+        f"Sandvik et al. Tidal Care (2019) 23:98 Page {no} of 74\n\nBody {no}." for no in (5, 6, 7)
+    ]
+    book = [
+        f"{no} Introduction\n\nBody {no}." if no % 2 == 0 else f"Body {no}." for no in range(2, 9)
+    ]
+    journal = [
+        f"{no} Pelagica (2022) 65:1925-1966\n\nBody {no}." if no % 2 else f"Body {no}."
+        for no in range(1925, 1932)
+    ]
+    footer = [f"Body {no}.\n\nPage {no} of 9" for no in range(1, 4)]
+    for pages in (marked, book, journal, footer):
+        repeated = _detect_repeated_marginal_headers(pages)
+        cleaned = "\n".join(_remove_marginal_noise(page, repeated) for page in pages)
+        for head in ("Sandvik", "Introduction", "Pelagica", "Page"):
+            assert head not in cleaned
+        assert cleaned.count("Body") == len(pages)
 
 
 def test_numbered_headings_and_single_words_are_not_running_heads() -> None:

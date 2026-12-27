@@ -17,18 +17,18 @@ from typing import Any
 import pytest
 from static_retriever import StaticRetriever
 
-from kacore.adapters.tools.base import Tool, ToolEnv
-from kacore.adapters.tools.registry import ToolBox
-from kacore.api import KnowledgeRepositoryApi
-from kacore.ask_progress import ProgressStore
-from kacore.config import ToolsConfig
-from kacore.domain.deep_thinking import DeepThinkingOutcome
-from kacore.domain.llm_generation import GenerationResult
-from kacore.domain.models import DocumentChunk, SourceDocument
-from kacore.domain.tool_calls import Block, ToolCallRequest, ToolResult, ToolSpec, ToolTurn
-from kacore.index_compatibility import IndexCompatibilityStore
-from kacore.managers.tool_distributor import ToolDistributor
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.answers.ask_progress import ProgressStore
+from engine.api import KnowledgeRepositoryApi
+from engine.domain.deep_thinking import DeepThinkingOutcome
+from engine.domain.llm_generation import GenerationResult
+from engine.domain.models import DocumentChunk, SourceDocument
+from engine.domain.tool_calls import Block, ToolCallRequest, ToolResult, ToolSpec, ToolTurn
+from engine.papers.tool_distributor import ToolDistributor
+from engine.papers.tools.base import Tool, ToolEnv
+from engine.papers.tools.registry import ToolBox
+from engine.search.index_compatibility import IndexCompatibilityStore
+from engine.settings.config import ToolsConfig
+from engine.storage.memory import InMemorySourceDocumentStore
 
 GOLDEN = Path(__file__).parent / "golden" / "ask_modes.json"
 UPDATE = os.environ.get("KA_UPDATE_GOLDEN") == "1"
@@ -175,7 +175,7 @@ async def _build(tmp_path: Path, spec: dict[str, Any], external: bool):
                                             "application/pdf", 1, "h2", "c1"))
     await store.set_lightrag_index_status("d1", "c1", "indexed")
     chunks = [DocumentChunk("k1", "d1", 0, "situations shape traits", "h1",
-                            metadata={"page_number": 3}),
+                            metadata={"page_number": 3, "page_labels": ["3"]}),
               DocumentChunk("k2", "d2", 0, "traits vary across situations", "h2")]
     if spec.get("history"):
         await store.add_chat_message("conv", "user", "What are traits?")
@@ -277,8 +277,8 @@ async def test_ask_matches_the_recorded_behaviour(name: str, external: str, tmp_
 
 async def test_capabilities_publish_the_mode_table_the_ask_flow_enforces() -> None:
     """前端读的 ask_modes 就是问答入口执行的那张表：不另写一份规则。"""
-    from kacore.config import Config
-    from kacore.retrieval_modes import EXTERNAL_SKIPPED_MODES, MODES
+    from engine.answers.retrieval_modes import EXTERNAL_SKIPPED_MODES, MODES
+    from engine.settings.config import Config
 
     api = KnowledgeRepositoryApi(source_store=InMemorySourceDocumentStore(), config=Config({}))
     caps = await api.get_capabilities()

@@ -8,7 +8,7 @@
 
 *PDF 原件库 · Zotero 同步 · 六档检索问答 · Harvard 引用 · LightRAG 图谱 · Notion / R2*
 
-[![version](https://img.shields.io/badge/版本-v3.1.0-blueviolet)](https://github.com/Gar1ton/Knowledge-Arch/releases)
+[![version](https://img.shields.io/badge/版本-v3.2.0-blueviolet)](https://github.com/Gar1ton/Knowledge-Arch/releases)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
 [![en](https://img.shields.io/badge/English-README.md-blue)](README.md)
 
@@ -16,7 +16,7 @@
 
 ---
 
-> **项目来源**：Knowledge Arch 是 AstrBot 插件 [**AstrBot KA v1.2.0**](https://github.com/Gar1ton/Astrbot_Knowledge_Repository/tree/8e6f1af) 的独立桌面版。整体实现承接自该版本，并与聊天机器人宿主解耦；首次启动可直接导入旧版插件数据。
+> **项目来源**：Knowledge Arch 是 AstrBot 插件 [**AstrBot KA v1.2.0**](https://github.com/Gar1ton/Astrbot_Knowledge_Repository/tree/8e6f1af) 的独立桌面版。整体实现承接自该版本，并与聊天机器人宿主解耦。
 
 Knowledge Arch 以 PDF 等原件为中心管理学术资料：上传与清洗、集合树与标签、Zotero 镜像、多档检索问答（答案附带由代码确定性生成的 Harvard 引用）、LightRAG 知识图谱，以及 Notion / Cloudflare R2 同步备份。安装一个独立桌面应用即可使用；文献原件、索引与加密保存的密钥均留在本机，只有你主动配置的模型供应商、Notion 与 R2 端点会收到对应请求。
 
@@ -36,17 +36,12 @@ Knowledge Arch 以 PDF 等原件为中心管理学术资料：上传与清洗、
 
 1. **启动本机服务**：应用启动本机后端（只监听 `127.0.0.1`、端口由系统分配、每次启动生成新的 256 位访问令牌），空库首次启动进入欢迎页。
 2. **选择界面语言**：中文或 English，之后可在「偏好设置 › 通用」更改。
-3. **欢迎页二选一**：
-   - **从空库开始**：新建空白知识库。
-   - **导入旧版插件数据**：选择旧版插件安装根目录（含 `data/plugin_data/`）。应用会**复制**（不修改、不删除旧目录）SQLite 数据库、原件库、向量索引、图谱 workspace 与密钥，自动改写文档路径并迁移设置：
-     - **保持本地 Embedding**：从旧版插件迁移时，Embedding 来源默认保持为**本地模型**（`local`，除非旧配置显式使用 `external` 外部接口）。导入后请到「偏好设置 › 组件」安装「本地 Embedding 与 Rerank」，或改选线上 Embedding API（改选后会重建向量索引）。
-     - **向量库统一为内置 Milvus Lite**：若旧配置为「仅 SQLite 词法召回」，导入时会自动改回内置 Milvus Lite，并在导入完成后的「需要你确认」列表中提示。
-4. **用 AI 助手完成配置（推荐）**：欢迎页最后一步给出一段 prompt，复制后粘贴到 Codex 或 Claude Code。
+3. **用 AI 助手完成配置（推荐）**：下一步给出一段 prompt，复制后粘贴到 Codex 或 Claude Code。
    助手会逐项询问你用哪些模型服务、要不要接 Zotero / Notion / R2，然后替你配置整条数据流；页面上实时显示连接状态与各节点进度。
    - 复制 prompt 即打开「偏好设置 › 通用 › 允许 AI 助手连接」：应用把本机地址与每次启动生成的 token 写进只有当前用户可读的连接文件，关闭开关或退出应用即删除。
    - AI 助手只能使用配置、检索与问答相关的接口，**不能写入任何 API Key 或 token**：需要密钥时应用弹出输入框，由你直接填进应用，助手看不到。
    - 也可以在偏好设置里一键把 skill 安装到 Codex / Claude Code，之后直接说「帮我配置 Knowledge Arch」即可。
-5. **或手动配置模型并开始使用**（在「数据流」页；在欢迎页选「跳过，自己配置」时会出现分步引导，偏好设置 › 通用可重新查看）：
+4. **或手动配置模型并开始使用**（在「数据流」页；在欢迎页选「跳过，自己配置」时会出现分步引导，偏好设置 › 通用可重新查看）：
    - 点开「模型供应商」节点，添加至少一个 **OpenAI 兼容**连接（对话/研究/图谱也可添加 Anthropic）。
    - 点开「模型分配」节点，选择**对话模型**（研究与图谱模型留空则自动跟随对话模型）。
    - 点开「向量化」节点（及「检索编排」节点的 Rerank），选择刚添加的 OpenAI 兼容连接与模型；若使用本地模型，先到「偏好设置 › 组件」安装。
@@ -69,7 +64,7 @@ Knowledge Arch 以 PDF 等原件为中心管理学术资料：上传与清洗、
 | 节点 | 作用与默认行为 |
 |------|----------------|
 | **Zotero 文献库** | 镜像本地 Zotero 数据目录或 Web API（user ID + key），collection 树同步为集合树。也是**推送**的出口：把本地论文推送回 Zotero 需要 ZotMoov 存储模式、ZotMoov 目录和一个有写权限的 Web API key；**Zotero 链接附件根目录**留空时从已有附件推出。 |
-| **上传 / 分块** | PDF 清洗（PyMuPDF）、默认集合与分块。上传时在本地找出图表（不调模型、不做 OCR），坐标刻度、图例等图内文字不再混进正文；这里的**识图**开关用于让识图模型给图表写描述（见下）。已做过 OCR 的扫描件（带文字层，如 JSTOR、各类 PDF 工具导出的可搜索 PDF）按正文导入；没有文字层的扫描页只检测并提示，KA 本身不做 OCR。 |
+| **上传 / 分块** | PDF 清洗（PyMuPDF）、默认集合与分块。上传时在本地找出图表（不调模型、不做 OCR），坐标刻度、图例等图内文字不再混进正文；这里的**识图**开关用于让识图模型给图表写描述（见下）。已做过 OCR 的扫描件（带文字层，如 JSTOR、各类 PDF 工具导出的可搜索 PDF）按正文导入。没有文字层的扫描页由 KA 在本机后台识别（英文，Tesseract，不调模型、不联网），普通论文优先，这里的 **OCR** 开关可以关掉。引用写纸面上印的页码，没有印刷页码时写「PDF p. X」。 |
 | **向量化（Embedding）** | **默认使用线上 API**：需先在「模型供应商」添加 OpenAI 兼容连接，再在此选择连接与 Embedding 模型（如 `text-embedding-3-small`）。未选连接时 Embedding 不启用，检索退回 SQLite 关键词召回。本地模型为可选组件。 |
 | **向量库** | **只使用内置的 Milvus Lite**（随包内置，无需另装，界面不再切换其它后端）。**没配好 Embedding 前**，向量库节点显示等待 Embedding，**检索自动退回 SQLite 关键词召回**；配好 Embedding 后自动建库并维护索引。 |
 | **检索编排** | 自动将 Milvus Lite 向量召回与 SQLite 关键词召回做 RRF 融合。**Rerank 默认使用线上 API（`remote`）**：选择 OpenAI 兼容连接与模型，**兼容 Cohere / Jina / SiliconFlow / Voyage 的 `/rerank` 接口**（支持 `results` 与 `data` 两种响应格式）；未选连接时不重排；单次请求失败只对当次查询按序回退。 |
@@ -244,17 +239,17 @@ uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requi
 
 # 2. 本地后端：token 只经环境变量传入；--port 0 = 系统分配
 # 必须加 --dev-origin http://localhost:3000 放行浏览器开发页的写请求（POST / PATCH），否则会被 CORS 拒绝为 403
-KA_TOKEN=dev .venv/bin/python -m ka_server serve --port 26618 --data-dir .dev_data \
+KA_TOKEN=dev .venv/bin/python -m server serve --port 26618 --data-dir .dev_data \
   --dev-origin http://localhost:3000
 
 # 3. 前端开发（next dev 把 /api/* 代理到 26618，token 取 NEXT_PUBLIC_KA_TOKEN）
-cd web/frontend && npm ci && NEXT_PUBLIC_KA_TOKEN=dev npm run dev
+cd frontend && npm ci && NEXT_PUBLIC_KA_TOKEN=dev npm run dev
 
 # 4. 桌面壳（需 Rust stable；见 desktop/README.md）
 cd desktop && npm ci && npx tauri dev
 ```
 
-- 前端与后端 HTTP 说明：[`web/frontend/README.md`](./web/frontend/README.md)、[`web/README.md`](./web/README.md)。
+- 前端与后端引擎说明：[`frontend/README.md`](./frontend/README.md)、[`engine/README.md`](./engine/README.md)。
 - 桌面端打包与发布流程：[`desktop/README.md`](./desktop/README.md)、[`docs/RELEASE.md`](./docs/RELEASE.md)。
 - 版本记录：[GitHub Releases](https://github.com/Gar1ton/Knowledge-Arch/releases)。
 

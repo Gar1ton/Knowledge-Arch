@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from kacore.lightrag_core import BuildJob
+from engine.graph.lightrag_core import BuildJob
 
 # ─── Concurrent build guard ────────────────────────────────────
 
@@ -39,30 +39,24 @@ class _FakeSourceStore:
 
 def _make_api():
     """Build a minimal KnowledgeRepositoryApi instance for testing build_graph()."""
-    from kacore.api import KnowledgeRepositoryApi
+    from engine.api import KnowledgeRepositoryApi
 
     source_store = _FakeSourceStore()
-    api = object.__new__(KnowledgeRepositoryApi)
-    api._graph_build_jobs = {}
-    api._build_pause_events = {}
-    api._build_tasks = {}
-    api._milvus_build_task = None
-    api._lightrag_registry = MagicMock()
-    api._lightrag_registry.enabled = True
-    api._lightrag_registry.probe_llm_ready = AsyncMock(return_value=None)
-    api._source_store = source_store
-    api._index_compatibility = None
-    api._embedding_fingerprint = None
+    registry = MagicMock()
+    registry.enabled = True
+    registry.probe_llm_ready = AsyncMock(return_value=None)
     # Phase 4（v1.0.11）：build_graph()/build_graph_with_codex() 启动前会做就绪度探针，
     # 默认给一套「一切正常」的假实现；需要测试探针失败的用例可自行覆盖这两个属性。
-    api._embedding_provider = AsyncMock()
-    api._embedding_provider.embed_query = AsyncMock(return_value=[0.1])
-    api._llm_adapter = AsyncMock()
-    api._llm_adapter.generate = AsyncMock(return_value="pong")
-
-    from kacore.runtime_events import RuntimeEventRecorder
-
-    api._runtime_events = RuntimeEventRecorder(None)
+    embedding_provider = AsyncMock()
+    embedding_provider.embed_query = AsyncMock(return_value=[0.1])
+    llm_adapter = AsyncMock()
+    llm_adapter.generate = AsyncMock(return_value="pong")
+    api = KnowledgeRepositoryApi(
+        source_store=source_store,
+        lightrag_registry=registry,
+        embedding_provider=embedding_provider,
+        llm_adapter=llm_adapter,
+    )
 
     async def _resolve_collection(col):
         return col or "papers"
@@ -70,8 +64,8 @@ def _make_api():
     async def _lightrag_docs_for_build(col):
         return []
 
-    api._resolve_collection = _resolve_collection
-    api._lightrag_docs_for_build = _lightrag_docs_for_build
+    api.graph._resolve_collection = _resolve_collection
+    api.graph._lightrag_docs_for_build = _lightrag_docs_for_build
     return api
 
 
@@ -85,7 +79,7 @@ async def test_concurrent_build_guard_raises_for_same_collection() -> None:
     existing.status = "running"
     api._graph_build_jobs["existing"] = existing
 
-    with patch.object(api, "_run_lightrag_build_job", new=AsyncMock()):
+    with patch.object(api.graph, "_run_lightrag_build_job", new=AsyncMock()):
         with pytest.raises(RuntimeError, match="papers"):
             await api.build_graph(collection="papers", confirmed=True)
 
@@ -99,7 +93,7 @@ async def test_concurrent_build_guard_blocks_different_collection() -> None:
     existing.status = "running"
     api._graph_build_jobs["existing"] = existing
 
-    with patch.object(api, "_run_lightrag_build_job", new=AsyncMock(return_value=None)):
+    with patch.object(api.graph, "_run_lightrag_build_job", new=AsyncMock(return_value=None)):
         with pytest.raises(RuntimeError, match="papers"):
             await api.build_graph(collection="books", confirmed=True)
 
@@ -113,7 +107,7 @@ async def test_concurrent_build_guard_allows_build_after_success() -> None:
     done.status = "success"
     api._graph_build_jobs["done"] = done
 
-    with patch.object(api, "_run_lightrag_build_job", new=AsyncMock(return_value=None)):
+    with patch.object(api.graph, "_run_lightrag_build_job", new=AsyncMock(return_value=None)):
         result = await api.build_graph(collection="papers", confirmed=True)
 
     assert result["status"] == "queued"
@@ -137,7 +131,7 @@ async def test_cancelled_build_job_sets_status_interrupted() -> None:
             job.status = "interrupted"
             raise
 
-    with patch.object(api, "_run_lightrag_build_job", side_effect=_fake_build):
+    with patch.object(api.graph, "_run_lightrag_build_job", side_effect=_fake_build):
         result = await api.build_graph(collection="papers", confirmed=True)
 
     job_id = result["job_id"]
@@ -188,7 +182,7 @@ async def test_build_graph_rejects_when_embedding_provider_missing() -> None:
     api = _make_api()
     api._embedding_provider = None
 
-    with patch.object(api, "_run_lightrag_build_job", new=AsyncMock()):
+    with patch.object(api.graph, "_run_lightrag_build_job", new=AsyncMock()):
         with pytest.raises(RuntimeError, match="(?i)embedding"):
             await api.build_graph(collection="papers", confirmed=True)
 
@@ -201,7 +195,7 @@ async def test_build_graph_rejects_when_embedding_probe_fails() -> None:
     api = _make_api()
     api._embedding_provider.embed_query = AsyncMock(side_effect=RuntimeError("boom"))
 
-    with patch.object(api, "_run_lightrag_build_job", new=AsyncMock()):
+    with patch.object(api.graph, "_run_lightrag_build_job", new=AsyncMock()):
         with pytest.raises(RuntimeError, match="(?i)embedding"):
             await api.build_graph(collection="papers", confirmed=True)
 
@@ -214,7 +208,7 @@ async def test_build_graph_rejects_when_llm_probe_fails() -> None:
     api = _make_api()
     api._lightrag_registry.probe_llm_ready = AsyncMock(side_effect=RuntimeError("boom"))
 
-    with patch.object(api, "_run_lightrag_build_job", new=AsyncMock()):
+    with patch.object(api.graph, "_run_lightrag_build_job", new=AsyncMock()):
         with pytest.raises(RuntimeError, match="LLM"):
             await api.build_graph(collection="papers", confirmed=True)
 
@@ -234,7 +228,7 @@ async def test_build_graph_with_codex_does_not_probe_llm() -> None:
     async def _lightrag_text_for_doc(doc):
         return ""
 
-    api._lightrag_text_for_doc = _lightrag_text_for_doc
+    api.graph._lightrag_text_for_doc = _lightrag_text_for_doc
 
     result = await api.build_graph_with_codex(collection="papers", confirmed=True)
 
@@ -259,7 +253,7 @@ async def test_build_graph_with_codex_still_rejects_when_embedding_missing() -> 
 @pytest.mark.asyncio
 async def test_circuit_breaker_stops_after_consecutive_failures() -> None:
     """连续失败达阈值后提前终止，不把剩余文档全部跑坏才暴露问题。"""
-    from kacore.domain.models import SourceDocument
+    from engine.domain.models import SourceDocument
 
     api = _make_api()
 
@@ -296,8 +290,8 @@ async def test_circuit_breaker_stops_after_consecutive_failures() -> None:
             Registry.calls.append(doc_id)
             raise RuntimeError("provider unreachable")
 
-    api._lightrag_docs_for_build = _lightrag_docs_for_build
-    api._lightrag_text_for_doc = _lightrag_text_for_doc
+    api.graph._lightrag_docs_for_build = _lightrag_docs_for_build
+    api.graph._lightrag_text_for_doc = _lightrag_text_for_doc
     api._lightrag_registry = Registry()
     api._config = None
     api._index_compatibility = None
@@ -310,7 +304,7 @@ async def test_circuit_breaker_stops_after_consecutive_failures() -> None:
     event.set()
     api._build_pause_events[job_id] = event
 
-    await api._run_lightrag_build_job(job_id)
+    await api.graph._run_lightrag_build_job(job_id)
 
     # 阈值为 3：应在第 3 篇失败后提前终止，未跑完全部 6 篇。
     assert len(Registry.calls) == 3
@@ -338,7 +332,7 @@ async def test_cancel_build_job_signals_task_and_marks_cancelled() -> None:
             job.status = "interrupted"
             raise
 
-    with patch.object(api, "_run_lightrag_build_job", side_effect=_fake_build):
+    with patch.object(api.graph, "_run_lightrag_build_job", side_effect=_fake_build):
         result = await api.build_graph(collection="papers", confirmed=True)
     job_id = result["job_id"]
     await asyncio.sleep(0)
@@ -401,8 +395,8 @@ async def test_cancel_build_job_removes_job_scoped_artifacts_only() -> None:
     这是本 Phase 最核心的正确性断言：取消一个任务绝不能牵连另一个任务/另一次构建轮次
     的记录，更不能触碰文档本身。
     """
-    from kacore.api import KnowledgeRepositoryApi
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.api import KnowledgeRepositoryApi
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     store = InMemorySourceDocumentStore()
     api = KnowledgeRepositoryApi(
@@ -484,7 +478,7 @@ def _job_snapshot(job_id: str, status: str, collection: str = "papers") -> dict:
 
 @pytest.mark.asyncio
 async def test_mark_interrupted_preserves_paused_jobs() -> None:
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     store = InMemorySourceDocumentStore()
     for status in ["queued", "running", "pause_requested", "paused", "success"]:
@@ -505,8 +499,8 @@ async def test_mark_interrupted_preserves_paused_jobs() -> None:
 
 @pytest.mark.asyncio
 async def test_pause_requested_is_persisted_while_llm_call_is_running() -> None:
-    from kacore.api import KnowledgeRepositoryApi
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.api import KnowledgeRepositoryApi
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     store = InMemorySourceDocumentStore()
     api = KnowledgeRepositoryApi(
@@ -534,8 +528,8 @@ async def test_pause_requested_is_persisted_while_llm_call_is_running() -> None:
 
 @pytest.mark.asyncio
 async def test_pause_gate_enters_paused_and_resume_accumulates_seconds() -> None:
-    from kacore.api import KnowledgeRepositoryApi
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.api import KnowledgeRepositoryApi
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     api = KnowledgeRepositoryApi(
         source_store=InMemorySourceDocumentStore(),
@@ -548,7 +542,7 @@ async def test_pause_gate_enters_paused_and_resume_accumulates_seconds() -> None
     event.set()
     api._build_pause_events[job.job_id] = event
 
-    gate_task = asyncio.create_task(api._build_pause_gate(job, "before_document"))
+    gate_task = asyncio.create_task(api.graph._build_pause_gate(job, "before_document"))
     api._build_tasks[job.job_id] = gate_task
     await asyncio.sleep(0)
 
@@ -569,10 +563,10 @@ async def test_pause_gate_enters_paused_and_resume_accumulates_seconds() -> None
 
 @pytest.mark.asyncio
 async def test_restore_paused_job_resumes_same_job_id_and_only_pending_docs(tmp_path) -> None:
-    from kacore.api import KnowledgeRepositoryApi
-    from kacore.domain.models import DocumentChunk, SourceDocument
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.api import KnowledgeRepositoryApi
+    from engine.domain.models import DocumentChunk, SourceDocument
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     inserted: list[str] = []
 
@@ -659,11 +653,11 @@ def test_progress_does_not_reach_100_before_finalize() -> None:
         total_chunks=6,
     )
 
-    api._refresh_build_progress(job, label="finalizing")
+    api.graph._refresh_build_progress(job, label="finalizing")
     assert job.to_dict()["progress_percent"] < 100
 
     job.status = "success"
-    api._refresh_build_progress(job, label="done")
+    api.graph._refresh_build_progress(job, label="done")
     assert job.to_dict()["progress_percent"] == 100
 
 
@@ -673,10 +667,10 @@ async def test_llm_call_count_does_not_run_ahead_of_document_chunks(tmp_path) ->
 
     回归：曾按调用次数累加，跑到后面文档的分块上。
     """
-    from kacore.api import KnowledgeRepositoryApi
-    from kacore.domain.models import DocumentChunk, SourceDocument
-    from kacore.index_compatibility import IndexCompatibilityStore
-    from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+    from engine.api import KnowledgeRepositoryApi
+    from engine.domain.models import DocumentChunk, SourceDocument
+    from engine.search.index_compatibility import IndexCompatibilityStore
+    from engine.storage.memory import InMemorySourceDocumentStore
 
     seen: dict[str, int] = {}
     holder: dict[str, KnowledgeRepositoryApi] = {}

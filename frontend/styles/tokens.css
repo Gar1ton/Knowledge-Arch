@@ -1,0 +1,8 @@
+/*
+ * 布局、动效、数据流画布与面板样式入口（拆分为 4 个子样式表，保持原始级联顺序）。
+ * 颜色 token 位于 ds-tokens.css（种子 + 派生架构）。
+ */
+@import "./tokens-base.css";
+@import "./tokens-flow-canvas.css";
+@import "./tokens-flow-controls.css";
+@import "./tokens-panels.css";

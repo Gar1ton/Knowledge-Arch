@@ -13,9 +13,9 @@ from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
-from kacore.config import R2SyncConfig
-from kacore.domain.models import SourceDocument, SyncTargetKind
-from kacore.repository.sync_targets.r2 import R2SyncTarget
+from engine.backup.r2_target import R2SyncTarget
+from engine.domain.models import SourceDocument, SyncTargetKind
+from engine.settings.config import R2SyncConfig
 
 
 @contextmanager

@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import pytest
 
-from kacore.api import KnowledgeRepositoryApi, ReadOnlyError
-from kacore.config import Config
-from kacore.domain.models import Collection, DocumentOrigin, SourceDocument
-from kacore.repository.source_store.memory import InMemorySourceDocumentStore
+from engine.api import KnowledgeRepositoryApi, ReadOnlyError
+from engine.domain.models import Collection, DocumentOrigin, SourceDocument
+from engine.settings.config import Config
+from engine.storage.memory import InMemorySourceDocumentStore
 
 
 def _zotero_doc() -> SourceDocument:

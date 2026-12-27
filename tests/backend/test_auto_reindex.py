@@ -11,13 +11,13 @@ import asyncio
 
 import pytest
 
-from kacore.auto_reindex import AutoReindexScheduler
-from kacore.config import VectorDbConfig
-from kacore.milvus_build import (
+from engine.search.auto_reindex import AutoReindexScheduler
+from engine.search.milvus_build import (
     MILVUS_BUILD_ERROR,
     MILVUS_BUILD_PARTIAL,
     MILVUS_BUILD_SUCCESS,
 )
+from engine.settings.config import VectorDbConfig
 
 # 防抖窗口：短到用例秒级完成，长到足以在窗口内再打几次信号。
 DEBOUNCE = 0.05
@@ -132,7 +132,7 @@ async def test_non_milvus_backend_never_rebuilds() -> None:
     scheduler = _make_scheduler(
         fake,
         config=VectorDbConfig(
-            backend="astr",
+            backend="lexical",
             auto_rebuild_delay_seconds=DEBOUNCE,  # type: ignore[arg-type]
         ),
     )

@@ -15,15 +15,15 @@ def call(fn: str, *args: Any) -> Any:
     """转译 lib/docList.ts，调用导出函数 `fn(*args)`，返回 JSON 结果。"""
     if shutil.which("node") is None:
         pytest.skip("node is not available")
-    if not (ROOT / "web/frontend/node_modules/typescript").exists():
+    if not (ROOT / "frontend/node_modules/typescript").exists():
         pytest.skip("frontend TypeScript dependency is not installed")
 
     script = textwrap.dedent(
         r"""
         const fs = require("node:fs");
         const path = require("node:path");
-        const ts = require(path.join(process.cwd(), "web/frontend/node_modules/typescript"));
-        const sourcePath = path.join(process.cwd(), "web/frontend/lib/docList.ts");
+        const ts = require(path.join(process.cwd(), "frontend/node_modules/typescript"));
+        const sourcePath = path.join(process.cwd(), "frontend/lib/docList.ts");
         const source = fs.readFileSync(sourcePath, "utf8");
         const output = ts.transpileModule(source, {
           compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -136,3 +136,37 @@ def test_group_by_subcollection_follows_tree_order_and_places_each_doc_once() ->
         ("T", ["Theories"], ["t1"]),
     ]
     assert sum(len(g["docs"]) for g in groups) == len(docs)
+
+
+# ── 扫描件与 OCR 状态（P60）────────────────────────────────────
+
+
+def _scan(state: str, *, chunks: int = 0, whole: bool = True) -> dict[str, Any]:
+    return {"doc_id": "s", "collection": "", "tags": [], "chunks": chunks, "milvus_covered": True,
+            "ocr": {"state": state, "done": 0, "total": 230, "whole": whole}}
+
+
+@pytest.mark.parametrize(("state", "issue", "activity"), [
+    ("running", None, "running"),
+    ("queued", None, "queued"),
+    ("off", "ocr_off", None),
+    ("failed", "ocr_failed", None),
+    ("done", "no_text", None),  # 认过了但一个字也没有
+])
+def test_scanned_paper_states(state: str, issue: str | None, activity: str | None) -> None:
+    assert call("docIssue", _scan(state)) == issue
+    assert call("ocrActivity", _scan(state)) == activity
+
+
+def test_book_with_only_a_scanned_cover_is_not_flagged() -> None:
+    doc = _scan("off", chunks=300, whole=False)
+    assert call("docIssue", doc) is None
+    assert call("isOcrText", _scan("done", chunks=300, whole=False)) is False
+    assert call("isOcrText", _scan("done", chunks=300)) is True
+
+
+def test_only_local_papers_can_be_deleted_here() -> None:
+    assert call("canDeleteDoc", {"origin": "local", "read_only": False}) is True
+    assert call("canDeleteDoc", {}) is True
+    assert call("canDeleteDoc", {"origin": "zotero", "read_only": True}) is False
+    assert call("canDeleteDoc", {"origin": "local", "read_only": True}) is False

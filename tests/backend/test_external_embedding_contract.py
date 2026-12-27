@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from kacore.api import KnowledgeRepositoryApi
-from kacore.repository.embedding import external
-from kacore.repository.embedding.base import EmbeddingProvider
-from kacore.repository.embedding.cached import CachedEmbeddingProvider
-from kacore.repository.embedding.external import ExternalEmbeddingProvider
+from engine.api import KnowledgeRepositoryApi
+from engine.search.embedding import external
+from engine.search.embedding.base import EmbeddingProvider
+from engine.search.embedding.cached import CachedEmbeddingProvider
+from engine.search.embedding.external import ExternalEmbeddingProvider
 
 
 def response(vectors, indices=None):
@@ -279,7 +279,7 @@ async def test_cache_validates_custom_provider_before_any_write(tmp_path, bad):
 
 async def test_connection_probe_uses_production_validation(http):
     queue, calls = http
-    api = object.__new__(KnowledgeRepositoryApi)
+    api = KnowledgeRepositoryApi(source_store=None)  # type: ignore[arg-type]
     queue.extend([response([[1, 2]]), response([[float("nan")]])])
     assert await api.test_embedding_connection("https://example.org/v1/embeddings", "alias") == {
         "status": "ok", "dimension": 2, "model": "alias",
