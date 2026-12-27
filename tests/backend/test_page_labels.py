@@ -36,7 +36,7 @@ def test_journal_offprint_starts_at_the_printed_number() -> None:
 
 def test_running_heads_carry_the_number_beside_the_title() -> None:
     raw = [
-        f"{n} Rivers and Culture\n{BODY}" if n % 2 == 0 else f"文献乙 / Counting Stones {n}\n{BODY}"
+        f"{n} Rivers and Culture\n{BODY}" if n % 2 == 0 else f"Tolland / On Stones {n}\n{BODY}"
         for n in range(141, 149)
     ]
     assert infer_page_labels(list(range(1, 9)), raw) == [str(n) for n in range(141, 149)]
@@ -72,7 +72,7 @@ def test_inserted_chapter_cover_does_not_take_the_next_page_number() -> None:
 
 
 def test_broken_label_table_never_breaks_extraction() -> None:
-    """真实案例（文献丙 1974）：标签表从第二页才开始，PyMuPDF 读第一页会越界报错。"""
+    """标签表从第二页才开始，PyMuPDF 读第一页会越界报错。"""
     doc = fitz.open()
     for _ in range(4):
         doc.new_page().insert_text((72, 72), "Body text of the page.")

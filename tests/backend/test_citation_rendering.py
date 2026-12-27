@@ -55,7 +55,7 @@ def test_citation_shows_the_printed_page_and_keeps_pdf_pages_for_jumping() -> No
     src = _source(1, creators=["Tolland, T"], year="2006", pages=[2, 1], page_labels=["142", "141"])
     ref = build_citation_refs([src])[1]
     assert ref.pages == (1, 2)
-    assert rewrite_citations("X [1]", {1: ref}) == "X (文献乙, 2006, pp. 141-142)"
+    assert rewrite_citations("X [1]", {1: ref}) == "X (Tolland, 2006, pp. 141-142)"
 
 
 def test_citation_without_a_printed_page_says_it_is_the_pdf_page() -> None:
