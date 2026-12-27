@@ -12,13 +12,16 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
+from engine.documents.ingest_manager import make_document_id
 from engine.domain.models import DocumentOrigin
 from engine.domain.paper_import import PUSH_CLAIMED
 
 if TYPE_CHECKING:
+    from engine.domain.models import ZoteroAttachment
     from engine.storage.base import SourceDocumentStore
 
 logger = logging.getLogger("ZoteroSync")
@@ -51,4 +54,16 @@ async def claim_document(store: SourceDocumentStore, doc_id: str, library_id: st
     logger.info("Claimed pushed document %s as Zotero attachment %s", doc_id, attachment_key)
 
 
-__all__ = ["claim_document", "push_claims"]
+def current_document_ids(
+    library_id: str, attachments: Iterable[ZoteroAttachment], claims: dict[str, str]
+) -> set[str]:
+    """每个 PDF 附件对应的文档编号；推送后被认领的附件用原文档编号（否则严格镜像会把它删掉）。"""
+    return {
+        claims.get(att.attachment_key)
+        or make_document_id(library_id, att.parent_item_key or att.attachment_key,
+                            att.attachment_key)
+        for att in attachments
+    }
+
+
+__all__ = ["claim_document", "current_document_ids", "push_claims"]

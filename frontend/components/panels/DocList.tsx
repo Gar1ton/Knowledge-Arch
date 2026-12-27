@@ -9,7 +9,7 @@ import { Icon } from "@/components/ds/Icon";
 import { IconButton } from "@/components/ds/IconButton";
 import { Select } from "@/components/ds/Select";
 import type { KrDocument } from "@/lib/api";
-import { bylineOf, docIssue, isOcrText, ocrActivity, type DocIssue, type SortKey } from "@/lib/docList";
+import { bylineOf, canDeleteDoc, docIssue, isOcrText, ocrActivity, type DocIssue, type SortKey } from "@/lib/docList";
 import { useI18n, type I18nKey } from "@/lib/i18n";
 import { useOcrProgress } from "@/lib/ocrApi";
 import type { CollectionDocsModel } from "@/lib/useCollectionDocs";
@@ -149,12 +149,14 @@ const DocRowTwoLine = React.memo(function DocRowTwoLine({
   cursor,
   onOpen,
   onNote,
+  onDelete,
 }: {
   doc: KrDocument;
   active: boolean;
   cursor: boolean;
   onOpen: (doc: KrDocument) => void;
   onNote?: (docId: string) => void;
+  onDelete?: (doc: KrDocument) => void;
 }) {
   const { t } = useI18n();
   const byline = bylineOf(doc);
@@ -225,22 +227,26 @@ const DocRowTwoLine = React.memo(function DocRowTwoLine({
           </span>
         )}
         {onNote && (
-          <span
-            role="button"
-            className="doc-row-note"
+          <button
+            type="button"
+            className="doc-row-action"
             title={t("documents_open_note")}
             onClick={(e) => { e.stopPropagation(); onNote(doc.doc_id); }}
-            style={{
-              flexShrink: 0,
-              alignItems: "center",
-              gap: 3,
-              color: active ? "var(--select-muted)" : "var(--fg-subtle)",
-              cursor: "pointer",
-            }}
           >
             <Icon name="note" size={12} />
             {t("panel_note")}
-          </span>
+          </button>
+        )}
+        {onDelete && canDeleteDoc(doc) && (
+          <button
+            type="button"
+            className="doc-row-action doc-row-action--danger"
+            title={t("documents_delete_title")}
+            onClick={(e) => { e.stopPropagation(); onDelete(doc); }}
+          >
+            <Icon name="trash" size={12} />
+            {t("btn_delete")}
+          </button>
         )}
       </div>
     </div>
@@ -355,6 +361,7 @@ export function DocList({
   revealDocId,
   onOpen,
   onNote,
+  onDelete,
 }: {
   model: CollectionDocsModel;
   density: DocListDensity;
@@ -363,6 +370,7 @@ export function DocList({
   revealDocId?: string | null;
   onOpen: (doc: KrDocument) => void;
   onNote?: (docId: string) => void;
+  onDelete?: (doc: KrDocument) => void;
 }) {
   const { t } = useI18n();
   const compact = density === "one-line";
@@ -383,6 +391,7 @@ export function DocList({
   }, [focusId, model.loading]);
 
   function onKeyDown(e: React.KeyboardEvent) {
+    if (e.target !== e.currentTarget) return; // 行内按钮自己处理 Enter
     if (!visible.length) return;
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
     const from = cursorId ?? focusId;
@@ -461,6 +470,7 @@ export function DocList({
                   cursor={d.doc_id === (cursorId ?? revealDocId)}
                   onOpen={onOpen}
                   onNote={onNote}
+                  onDelete={onDelete}
                 />
               ),
             )}

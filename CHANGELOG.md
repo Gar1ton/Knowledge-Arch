@@ -8,6 +8,7 @@
 
 ### 增强 (Added & Improved)
 
+- **本地论文可以在列表里删除（P66）**（新增 `DeleteDocumentDialog.tsx`、`frontend/lib/documentsApi.ts`；`DocList.tsx`、`DocumentsPanel.tsx`、`globals.css`）。鼠标移到论文行或用 Tab 走到时出现「删除」，确认后删掉原文件副本、索引和笔记；Zotero 来的论文仍在 Zotero 里删。
 - **修正印刷页码与作者识别的误认（P64）**（`engine/documents/page_labels.py`、`author_evidence.py`）。
   - *页码*：数字要独占一行，或同一种写法在别的页给出同一偏移才算候选，参考文献年份、注释编号不再冒充页码；前言的罗马页码从纸面推断，压过排版软件的流水号和错位的 PDF 标签；保留增刊前缀（`S110`）；平台插入的封面页不编页码。
   - *作者*：版权行只看前几页（论文集每章的版权属于那一章）；标题须从行首开始、其下第一个像人名的才是署名；书目里名字与标题之间只能隔合著者和年份；由正文普通词组成的「名字」（Book Author）不算，除非论文别处写成「Green, E.」。
@@ -25,6 +26,8 @@
 
 ### 修复 (Fixed)
 
+- **回答里的长网址不再撑出气泡（P66）**（`AnswerMarkdown.tsx`、`MessageBubble.tsx`、`ThinkingTrace.tsx`、`DocumentsPanel.tsx`、`Toast.tsx`）。没有断点的长串在边缘换行；代码块仍横向滚动。
+- **Zotero 里删掉的论文不再在磁盘上留下派生文件（P66）**（新增 `engine/zotero/orphan_bundles.py`；`zotero_sync_pipeline.py`、`zotero_push_claims.py`）。严格镜像删除时连制品包一起删，同步时顺带清掉以前留下的；原始 PDF 与本地上传的文档不动。
 - **Zotero 里改名或移动附件后，文档不再指着旧文件（P65）**（新增 `engine/zotero/zotero_rename.py`；`zotero_sync_pipeline.py` 接线）。增量同步靠版本号判断「没变」，而独立附件没有版本号，改名一直被跳过。现在比对文件名与路径，旧路径已失效的也会修好；内容没变时只换路径、标题、作者年份，不重新解析、不动向量。测试：新增 `test_zotero_rename.py`。
 
 ### 移除与清理 (Removed & Cleaned)

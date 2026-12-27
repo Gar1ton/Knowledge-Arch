@@ -163,3 +163,10 @@ def test_book_with_only_a_scanned_cover_is_not_flagged() -> None:
     assert call("docIssue", doc) is None
     assert call("isOcrText", _scan("done", chunks=300, whole=False)) is False
     assert call("isOcrText", _scan("done", chunks=300)) is True
+
+
+def test_only_local_papers_can_be_deleted_here() -> None:
+    assert call("canDeleteDoc", {"origin": "local", "read_only": False}) is True
+    assert call("canDeleteDoc", {}) is True
+    assert call("canDeleteDoc", {"origin": "zotero", "read_only": True}) is False
+    assert call("canDeleteDoc", {"origin": "local", "read_only": True}) is False

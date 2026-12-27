@@ -17,6 +17,7 @@ import {
 } from "@/lib/api";
 import { useToast } from "@/components/ui/Toast";
 import { PdfViewer } from "@/components/panels/PdfViewer";
+import { DeleteDocumentDialog } from "@/components/panels/DeleteDocumentDialog";
 import { DocList, DocListToolbar, DocStepper } from "@/components/panels/DocList";
 import { PendingPdfList } from "@/components/panels/PendingPdfList";
 import { scopeName, useCollectionDocs } from "@/lib/useCollectionDocs";
@@ -122,6 +123,7 @@ const ChunkText = React.memo(function ChunkText({ text }: { text: string }) {
               margin: index === 0 ? 0 : "7px 0 0",
               color: "var(--fg)",
               whiteSpace: "pre-wrap",
+              overflowWrap: "anywhere",
             }}
           >
             {part.text}
@@ -374,6 +376,7 @@ export function DocumentsPanel() {
     highlightedChunk,
     setHighlightedChunk,
     jumpToCitation,
+    noteDocId,
     setNoteDocId,
     readingMode,
     setReadingMode,
@@ -384,6 +387,7 @@ export function DocumentsPanel() {
   const colName = scopeName(selectedCollection);
   const { docs, loading } = model;
   const [fetched, setFetched] = useState<FetchedDocState | null>(null);
+  const [deleting, setDeleting] = useState<KrDocument | null>(null);
   // 「在 MD 中查看该段」只对那一篇、那一次生效：记下文档，下一次普通跳转或切模式即取消。
   const [mdOverrideDocId, setMdOverrideDocId] = useState<string | null>(null);
   const [seenCiteNonce, setSeenCiteNonce] = useState<number | null>(null);
@@ -539,7 +543,18 @@ export function DocumentsPanel() {
             revealDocId={revealDocId}
             onOpen={openDoc}
             onNote={(docId) => setNoteDocId(docId)}
+            onDelete={setDeleting}
           />
+          {deleting && (
+            <DeleteDocumentDialog
+              doc={deleting}
+              onClose={() => setDeleting(null)}
+              onDeleted={(docId) => {
+                if (noteDocId === docId) setNoteDocId(null);
+                if (lastRead?.docId === docId) setLastRead(null);
+              }}
+            />
+          )}
         </>
       )}
     </Panel>

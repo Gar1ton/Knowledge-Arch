@@ -113,6 +113,9 @@ const zh = {
 
   // 文档面板
   documents_open_note: "打开笔记",
+  documents_delete_title: "删除这篇论文",
+  documents_delete_body: "库里保存的原文件、索引和这篇论文的笔记会一起删除，不能恢复。你电脑上原来的文件不受影响。",
+  documents_deleted_toast: "已删除「{title}」",
   documents_count: "{n} 篇文献",
   doclist_count_with_sub: "{n} 篇（含子集合）",
   doclist_search_placeholder: "查找：标题 / 作者 / 年份 / 标签",
@@ -716,6 +719,9 @@ const en: Record<keyof typeof zh, string> = {
   file_upload_drop_hint: "Click to select or drag files, several at once (PDF / Markdown / TXT)",
 
   documents_open_note: "Open note",
+  documents_delete_title: "Delete this paper",
+  documents_delete_body: "The stored copy, its index and the notes on this paper are deleted and cannot be restored. The original file on your computer is not affected.",
+  documents_deleted_toast: "Deleted \"{title}\"",
   documents_count: "{n} papers",
   doclist_count_with_sub: "{n} papers (incl. sub-collections)",
   doclist_search_placeholder: "Find: title / author / year / tag",

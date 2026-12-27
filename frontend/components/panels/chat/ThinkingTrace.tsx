@@ -117,7 +117,7 @@ export function ThinkingTraceView({
         </div>
       )}
       {open && (
-        <div style={{ marginTop: 7, fontSize: 11, lineHeight: 1.65, color: "var(--fg-muted)" }}>
+        <div style={{ marginTop: 7, fontSize: 11, lineHeight: 1.65, color: "var(--fg-muted)", overflowWrap: "anywhere" }}>
           {trace.checklist.length > 0 && (
             <div style={{ marginBottom: 7 }}>
               <div style={{ fontWeight: 600, color: "var(--fg-subtle)", marginBottom: 2 }}>
@@ -186,7 +186,7 @@ export function LiveThinkingView({
   t: (key: I18nKey, vars?: Record<string, string | number>) => string;
 }) {
   return (
-    <div style={{ fontSize: 11, lineHeight: 1.65, color: "var(--fg-muted)", flex: 1 }}>
+    <div style={{ fontSize: 11, lineHeight: 1.65, color: "var(--fg-muted)", flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
       {detail.checklist.length > 0 && (
         <div style={{ marginBottom: 6 }}>
           <div style={{ fontWeight: 600, color: "var(--fg-subtle)", marginBottom: 2 }}>

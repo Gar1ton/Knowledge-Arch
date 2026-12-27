@@ -60,6 +60,7 @@ export function MessageBubble({
             padding: "9px 12px",
             fontSize: 12.5,
             lineHeight: 1.6,
+            overflowWrap: "anywhere",
           }}
         >
           {msg.content}
@@ -121,6 +122,7 @@ export function MessageBubble({
               fontSize: 11,
               lineHeight: 1.6,
               color: "var(--warn)",
+              overflowWrap: "anywhere",
             }}
           >
             ⚠️ {msg.answerNotice.replace(/\*\*/g, "")}
@@ -128,7 +130,7 @@ export function MessageBubble({
         )}
         <AnswerMarkdown text={msg.content} sources={msg.sources} onCite={onCite} />
         {showRewrite && msg.standaloneQuestion && (
-          <div style={{ marginTop: 8, fontSize: 11, lineHeight: 1.5, color: "var(--fg-subtle)" }}>
+          <div style={{ marginTop: 8, fontSize: 11, lineHeight: 1.5, color: "var(--fg-subtle)", overflowWrap: "anywhere" }}>
             {t("chat_understood_as", { question: msg.standaloneQuestion })}
           </div>
         )}

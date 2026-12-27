@@ -107,7 +107,8 @@ export const AnswerMarkdown = React.memo(function AnswerMarkdown({
   );
 
   return (
-    <div style={{ fontSize: 12.5, lineHeight: 1.75, color: "var(--fg)" }}>
+    // 参考文献里的长网址没有断点：放不下时在任意处换行，不撑出气泡。
+    <div style={{ fontSize: 12.5, lineHeight: 1.75, color: "var(--fg)", overflowWrap: "anywhere" }}>
       {blocks.map((block, blockIndex) => {
         if (block.type === "heading") {
           const style = {

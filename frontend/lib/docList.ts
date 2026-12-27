@@ -171,3 +171,8 @@ export function groupBySubcollection(
     .filter((k) => groups.has(k))
     .map((k) => ({ key: k, path: k === rootKey ? [] : pathOf(k), docs: groups.get(k)! }));
 }
+
+/** Zotero 来的论文是只读镜像，要在 Zotero 里删；其余可以在这里删。 */
+export function canDeleteDoc(doc: Pick<KrDocument, "origin" | "read_only">): boolean {
+  return doc.origin !== "zotero" && !doc.read_only;
+}

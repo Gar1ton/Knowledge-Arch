@@ -921,3 +921,49 @@ async def test_pull_without_pushes_is_unchanged_and_a_deleted_attachment_still_g
 
     assert result.new_document_ids == [DOC_ID]
     assert result.removed_document_ids == [doc.doc_id]
+
+
+# ── 严格镜像：删除文档要连制品包一起删（P66）─────────────────────
+
+
+async def test_strict_removal_deletes_the_bundle_and_older_leftovers(tmp_path: Path) -> None:
+    data_dir = tmp_path / "Zotero"
+    data_dir.mkdir()
+    _build_zotero_db(data_dir)
+    store, pipeline, _, _ = _pipeline(tmp_path, data_dir, "strict_mirror")
+    await pipeline.pull()
+    library = tmp_path / "plugin" / "library"
+    assert (library / DOC_ID / "clean.md").exists()
+    for name in (f"{LIB}_OLD00001_OLD00001", "LOCAL_UPLOAD01", "2_OTHERLIB_ATT"):
+        (library / name).mkdir()
+
+    (data_dir / "zotero.sqlite").unlink()
+    _build_zotero_db(data_dir, with_attachment=False)
+    result = await pipeline.pull()
+
+    assert result.removed_document_ids == [DOC_ID]
+    # 本地上传的、别的 Zotero 库的目录不动
+    assert sorted(p.name for p in library.iterdir()) == ["2_OTHERLIB_ATT", "LOCAL_UPLOAD01"]
+    assert (data_dir / "storage" / ATT / "paper.pdf").exists()  # Zotero 里的原件不动
+
+
+async def test_strict_sync_keeps_bundles_of_current_documents(tmp_path: Path) -> None:
+    data_dir = tmp_path / "Zotero"
+    data_dir.mkdir()
+    _build_zotero_db(data_dir)
+    _, pipeline, _, _ = _pipeline(tmp_path, data_dir, "strict_mirror")
+    await pipeline.pull()
+    await pipeline.pull()
+    assert (tmp_path / "plugin" / "library" / DOC_ID / "clean.md").exists()
+
+
+async def test_conservative_sync_keeps_the_bundle_of_a_detached_document(tmp_path: Path) -> None:
+    data_dir = tmp_path / "Zotero"
+    data_dir.mkdir()
+    _build_zotero_db(data_dir)
+    _, pipeline, _, _ = _pipeline(tmp_path, data_dir, "conservative")
+    await pipeline.pull()
+    (data_dir / "zotero.sqlite").unlink()
+    _build_zotero_db(data_dir, with_attachment=False)
+    await pipeline.pull()
+    assert (tmp_path / "plugin" / "library" / DOC_ID / "clean.md").exists()

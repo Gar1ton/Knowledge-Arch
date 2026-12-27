@@ -295,11 +295,39 @@ svg {
 .doc-row--one:not(.doc-row--active):hover {
   background: var(--bg-inset);
 }
-.doc-row-note {
-  display: none;
-}
-.doc-row--two:hover .doc-row-note {
+/* 行内操作：鼠标移到这一行或用键盘走到按钮上才出现；用透明度隐藏，Tab 才走得到。 */
+.doc-row-action {
+  position: absolute;
+  opacity: 0;
+  flex-shrink: 0;
   display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--fg-subtle);
+  cursor: pointer;
+}
+.doc-row--two:hover .doc-row-action,
+.doc-row--two:focus-within .doc-row-action {
+  position: static;
+  opacity: 1;
+}
+.doc-row--active .doc-row-action {
+  color: var(--select-muted);
+}
+.doc-row-action:hover {
+  color: var(--fg);
+}
+.doc-row-action--danger:hover {
+  color: var(--danger);
+}
+.doc-row-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
 }
 
 /* ─── 数据流按键状态脉冲（GPU 合成 opacity，避免每帧 box-shadow 主线程重绘）── */

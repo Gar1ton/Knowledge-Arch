@@ -94,6 +94,7 @@ function ToastBubble({ item }: { item: ToastItem }) {
         transform: visible ? "translateY(0)" : "translateY(8px)",
         transition: "transform 0.2s ease",
         maxWidth: 320,
+        overflowWrap: "anywhere",
       }}
     >
       {item.message}

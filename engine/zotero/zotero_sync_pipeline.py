@@ -38,6 +38,7 @@ from engine.settings.config import (
     ZOTERO_SYNC_STRICT,
 )
 from engine.zotero import paths as zpaths
+from engine.zotero.orphan_bundles import remove_orphan_bundles
 from engine.zotero.sqlite_reader import ZoteroSnapshot, ZoteroSqliteReader
 from engine.zotero.web_api import (
     ZoteroWebApiClient,
@@ -45,7 +46,7 @@ from engine.zotero.web_api import (
     ZoteroWebApiReader,
     current_key_identity,
 )
-from engine.zotero.zotero_push_claims import claim_document, push_claims
+from engine.zotero.zotero_push_claims import claim_document, current_document_ids, push_claims
 from engine.zotero.zotero_rename import AttachmentRenames
 from engine.zotero.zotero_sync_job import (
     ZOTERO_STAGE_APPLYING_REMOVALS,
@@ -611,7 +612,8 @@ class ZoteroSyncPipeline:
             return  # 归档堆栈：只增不删。
 
         lib = snapshot.library.library_id
-        current_ids = self._current_document_ids(lib, snapshot, claims or {})
+        pdfs = [a for a in snapshot.attachments if _is_pdf(a.content_type, a.filename)]
+        current_ids = current_document_ids(lib, pdfs, claims or {})
         existing_docs = await self._store.list_documents()
         for doc in existing_docs:
             if doc.origin != DocumentOrigin.ZOTERO or doc.library_id != lib:
@@ -633,20 +635,10 @@ class ZoteroSyncPipeline:
                     if self._remove_index is not None:
                         await _safe(self._remove_index(doc.doc_id))
                     result.detached_document_ids.append(doc.doc_id)
-
-    def _current_document_ids(
-        self, lib: str, snapshot: ZoteroSnapshot, claims: dict[str, str]
-    ) -> set[str]:
-        """快照里每个 PDF 附件对应的文档编号；推送后被认领的附件用原文档编号
-        （否则严格镜像会把它删掉）。"""
-        ids: set[str] = set()
-        for att in snapshot.attachments:
-            if not _is_pdf(att.content_type, att.filename):
-                continue
-            item_key = att.parent_item_key or att.attachment_key
-            ids.add(claims.get(att.attachment_key)
-                    or make_document_id(lib, item_key, att.attachment_key))
-        return ids
+        if cfg.sync_mode == ZOTERO_SYNC_STRICT:
+            known = {doc.doc_id for doc in await self._store.list_documents()}
+            await asyncio.to_thread(remove_orphan_bundles, self._ingest.library_dir, lib, known,
+                                    result.removed_document_ids)
 
     # ── 助手 ──────────────────────────────────────────────────
 

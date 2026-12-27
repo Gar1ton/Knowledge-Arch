@@ -822,6 +822,10 @@ class IngestManager(BaseIngestManager):
         saved = await asyncio.to_thread(load_ocr_text, self.bundle_dir(doc_id), source)
         return await asyncio.to_thread(with_ocr_pages, artifact, saved) if saved else artifact
 
+    @property
+    def library_dir(self) -> Path:
+        return self._library_dir
+
     def bundle_dir(self, doc_id: str) -> Path:
         return self._library_dir / doc_id
 
