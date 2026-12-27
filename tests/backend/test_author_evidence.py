@@ -157,6 +157,73 @@ def test_the_pdf_title_locates_the_byline_when_the_file_name_is_meaningless() ->
     assert confirm_pdf_author("Yara Benholt", titles[:1], [page]) is None
 
 
+# ── 旁边印着的别人（P64，均为真实案例）───────────────────────────
+
+
+def _pdf_author(author: str, title: str, *pages: str) -> tuple[str, ...] | None:
+    return confirm_pdf_author(author, [title], pages)
+
+
+def test_the_previous_bibliography_entry_is_not_the_author() -> None:
+    """上一条书目的末尾碰上页眉里的本文标题。"""
+    page = ("Hale, U. 2016. On the Making of Clay Objects. Northgate: NUP.\n"
+            "The subject of tides: coastal 81")
+    assert _creators("Una Hale - The Subject of Tides (2019).pdf", page) is None
+
+
+@pytest.mark.parametrize("entry", [
+    "Halden, M., Doe, J. and van Dijk, T. (2004) {}",
+    "Halden, M., & Doe, J. (2004). {}",
+    "Halden, M. and Jane Doe. 2004a. “{}",
+    "Halden, M. et al. (2004, March) {}",
+])
+def test_coauthors_and_year_may_stand_between_name_and_title(entry: str) -> None:
+    assert _creators(HALDEN, entry.format(TITLE)) == ("Halden, Mira",)
+
+
+def test_chapter_contributors_are_not_the_author_of_the_book() -> None:
+    front = ["Coastal Roots", "Edited by Livia Ferrante", "© 2021 Livia Ferrante", "Contents", "x"]
+    chapter = "Open Access. © 2021 Marco Sella, published by Example Press."
+    assert _pdf_author("Marco Sella", "Coastal Roots", *front, chapter) is None
+    assert _pdf_author("Livia Ferrante", "Coastal Roots", *front, chapter) == ("Ferrante, Livia",)
+
+
+@pytest.mark.parametrize("author", ["Gregor Hamm", "Selma Cole", "Leo Marsh"])
+def test_other_authors_in_a_series_list_are_not_confirmed(author: str) -> None:
+    same_line = ("Harbour Library\nRita Espinosa, Ports\nGregor Hamm, Driftwood\n"
+                 f"Tom Varnek, {HARBOURS}\nLeo Marsh, Aesthetics")
+    own_line = ("Studies in Media\nRopes and Knots\nHelga Stern\nWinter Moorings\nSelma Cole\n"
+                f"{HARBOURS}\nTom Varnek\nCoastal Analytics\nLeo Marsh")
+    assert _pdf_author(author, HARBOURS, same_line, own_line) is None
+    assert _pdf_author("Tom Varnek", HARBOURS, own_line) == ("Varnek, Tom",)
+
+
+def test_institutions_and_headings_beside_the_title_are_not_people() -> None:
+    page = (f"{HARBOURS}\nWesthaven University\nBook Author\n"
+            "Every university in the sample asked the author of the book for a copy.")
+    assert _pdf_author("Westhaven University", HARBOURS, page) is None
+    assert _pdf_author("Book Author", HARBOURS, page) is None
+
+
+def test_affiliation_below_the_byline_is_not_the_author() -> None:
+    page = f"{HARBOURS}\nTom Varnek\nEasthaven University"
+    assert _pdf_author("Easthaven University", HARBOURS, page) is None
+
+
+def test_a_coauthor_printed_first_does_not_hide_the_first_author() -> None:
+    """分栏排版常把后面的合著者抽到前面（真实案例）。"""
+    page = f"{HARBOURS}\nAn Qiao1\nBo Ren1\nCai Shen1"
+    assert _pdf_author("Bo Ren; Cai Shen; An Qiao", HARBOURS, page) == (
+        "Ren, Bo", "Shen, Cai", "Qiao, An")
+
+
+def test_surname_that_is_also_a_common_word_needs_the_initial_form() -> None:
+    page = "Field Recording\nEllen Green\nThe walls were painted green in every room."
+    assert _pdf_author("Ellen Green", "Field Recording", page) is None
+    assert _pdf_author("Ellen Green", "Field Recording", page, "Green, E. (2012) Home.") == (
+        "Green, Ellen",)
+
+
 # ── 接进入库与重抽 ────────────────────────────────────────────
 
 

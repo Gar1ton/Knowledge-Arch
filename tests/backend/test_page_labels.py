@@ -128,6 +128,86 @@ def test_labels_alone_are_used_when_nothing_is_printed() -> None:
     assert _infer([None] * 4, ["45", "46", "47", "48"]) == ["45", "46", "47", "48"]
 
 
+# ── 冒充页码的数字与平台封面（P64，均为真实案例）────────────────────
+
+
+def test_years_and_note_numbers_that_happen_to_run_on_are_not_page_numbers() -> None:
+    """尾注页的行尾年份、行首注释号凑巧逐页加一；真页码的写法会在别的页重复。"""
+    notes = [
+        "Abel and Corso, 2012", "20. Goss and Mills, 2013", "45. Zander, 2014",
+        "See Kern and Kruse, 2015", "70. Office of Harbour Statistics, 2016",
+    ]
+    raw = [BODY, *(f"{note}\n{BODY}" for note in notes)]
+    assert infer_page_labels(list(range(1, 7)), raw) == [""] * 6
+
+
+def test_front_matter_is_cited_in_roman_not_by_the_production_counter() -> None:
+    """排版软件在裁切线外印了流水号（书名.indd 9），版心里印的是 ix。"""
+    roman = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii"]
+    raw = [f"{BODY}\n{'' if n < 4 else r}\nBook.indd {n} 06/01/2014 12:55"
+           for n, r in enumerate(roman, 1)]
+    raw += [f"{BODY}\n{n}\nBook.indd {n} 06/01/2014 12:55" for n in range(1, 13)]
+    body = [str(n) for n in range(1, 13)]
+    assert infer_page_labels(list(range(1, 21)), raw) == ["", "", *roman[2:], *body]
+
+
+def test_roman_numeral_ending_a_footnote_does_not_replace_the_page_number() -> None:
+    raw = [f"{n} Ines Falkner\n{BODY}\nGrover, Theory of Tides, at {r}."
+           for n, r in ((1, "xi"), (2, "xii"), (3, "xiii"), (4, "xiv"), (5, "xv"), (6, "xvi"))]
+    assert infer_page_labels(list(range(1, 7)), raw) == [str(n) for n in range(1, 7)]
+
+
+def test_table_numerals_are_not_front_matter() -> None:
+    raw = [f"{BODY}\nTABLE {r}\n{n}" for n, r in enumerate(("I", "II", "III", "IV", "V", "VI"), 1)]
+    assert infer_page_labels(list(range(1, 7)), raw) == [str(n) for n in range(1, 7)]
+
+
+def test_supplement_prefix_is_part_of_the_page_number() -> None:
+    raw = [f"S{n} Volume 44, Supplement 9\n{BODY}" if n % 2 == 0 else f"Bergstrom S{n}\n{BODY}"
+           for n in range(110, 118)]
+    assert infer_page_labels(list(range(1, 9)), raw) == [f"S{n}" for n in range(110, 118)]
+
+
+def test_misaligned_roman_labels_are_not_used() -> None:
+    printed = ["", "", "", "vii", "viii", "ix", "x"]
+    raw = _pages([p or None for p in printed]) + _pages([str(n) for n in range(1, 9)])
+    labels = ["i", "ii", "iii", "viii", "ix", "x", "xi", *(str(n) for n in range(2, 10))]
+    assert infer_page_labels(list(range(1, 16)), raw, labels) == [
+        "", "", "vi", "vii", "viii", "ix", "x", *(str(n) for n in range(1, 9))]
+
+
+TITLE = "Notes on Tidal Market Cycles"
+
+
+def test_platform_cover_before_an_article_gets_no_page_number() -> None:
+    cover = f"The Harbour Review\n{TITLE}\nEdvin Arlberg\nTo cite this article: 28, 135-150"
+    article = [f"{TITLE}\n{BODY}\n135", *_pages([str(n) for n in range(136, 143)])]
+    labels = infer_page_labels(list(range(1, 10)), [cover, *article])
+    assert labels == ["", *(str(n) for n in range(135, 143))]
+
+
+def test_article_first_page_that_states_its_range_keeps_its_number() -> None:
+    """首页没单独印页码但写着「37(3) 250–265」；标题在下一页又出现，也不能当成封面。"""
+    first = f"Journal of Harbour Studies 37(3) 250–265\n{TITLE}\n{BODY}"
+    raw = [first, f"251\n{TITLE}\n{BODY}", *_pages([str(n) for n in range(252, 258)])]
+    assert infer_page_labels(list(range(1, 9)), raw)[:2] == ["250", "251"]
+
+
+def test_covers_inserted_before_every_chapter_get_no_page_number() -> None:
+    def cover(chapter: str) -> str:
+        return (f"Chapter Title: {chapter}\nBook Title: The Lantern Ecology of Harbours\n"
+                "Published by the University of Northgate Press\n"
+                "This platform is a service that helps scholars and students\n"
+                "Your use of the archive indicates your acceptance")
+
+    raw: list[str] = []
+    expected: list[str] = []
+    for start in (1, 21, 41, 61):  # 每章末尾的空白页没有收进文件，封面正好接在后面
+        raw += [cover(f"Part {start}"), *_pages([str(n) for n in range(start, start + 9)])]
+        expected += ["", *(str(n) for n in range(start, start + 9))]
+    assert infer_page_labels(list(range(1, 41)), raw) == expected
+
+
 async def test_chunks_and_pages_json_carry_printed_and_pdf_pages(tmp_path: Path) -> None:
     pdf = tmp_path / "offprint.pdf"
     doc = fitz.open()

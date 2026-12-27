@@ -5,10 +5,15 @@
 否则保持「未识别作者」：
 
 - PDF 自带的作者信息里有这个名字；
-- 版权行：「© Mira Halden, 2004」；
-- 署名：前几页里标题之后单独成行的名字。这一段若曾紧挨着出现在标题前面，它就可能是主标题，
+- 版权行：前几页里的「© Mira Halden, 2004」。论文集每章首页各有一行版权，属于那一章的作者；
+- 署名：前几页里标题之后单独成行的名字。标题要从行首开始：丛书目录里的「Tom Varnek, Platform
+  Capitalism」旁边都是别的书的作者。这一段若曾紧挨着出现在标题前面，它就可能是主标题，
   署名不再作数，只看另外三条；
-- 书目：姓在前的写法后面紧跟这个标题，「Halden, M. (2004) The Quiet Geometry of Rivers」。
+- 书目：姓在前的写法后面紧跟这个标题，「Halden, M. (2004) The Quiet Geometry of Rivers」，
+  中间只能隔着合著者和年份，隔着别的书名就是另一条书目。
+
+版权行和署名还要求它像人名：「Westhaven University」「Book Author」里有正文当普通词用的词
+（university、book），除非论文别处把它写成「Green, E.」「E. Green」，否则不算。
 
 刻意不用的证据：正文里出现过「Morvan, H.」。研究某人的书里到处都是那个人的名字，
 《Henri Morvan: Key Ideas》并不是 Morvan 写的。
@@ -24,6 +29,7 @@ import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cached_property
 
 from engine.domain.filename_biblio import FilenameCandidate, parse_filename_candidate
 
@@ -38,11 +44,24 @@ _BYLINE_LINES = 4
 _BYLINE_LINES_ABOVE = 2
 # 书目里名字与标题之间隔着年份、合著者。
 _CITATION_CHARS = 220
-_CITATION_GAP_WORDS = 14
 
 _WORD_RE = re.compile(r"[^\W\d_]+")
 _METADATA_SPLIT_RE = re.compile(r"\s*(?:;|&|\band\b)\s*|,\s*(?=\S+\s+\S)", re.IGNORECASE)
 _NAME_SPLIT_RE = re.compile(r"\s*(?:;|&|\band\b)\s*", re.IGNORECASE)
+# 书目里名字与标题之间允许出现的：年份、合著者（「Doe, J.」「J. Doe」「and Jane Doe」）、et al.。
+_INITIALS = r"(?:[^\W\d_a-z]\.[\s-]*)+"
+_SURNAME = r"(?:[a-z]{2,3}\s+){0,2}[^\W\d_a-z][\w'’-]+(?:[\s-][^\W\d_a-z][\w'’-]+)?"
+_CITATION_GAP_RE = re.compile(
+    rf"(?:[\s.,;:&\"'“”‘’*_#]|\([^()]*\)|\d{{4}}[a-z]?\b|et\s+al\b|{_SURNAME},\s*{_INITIALS}"
+    rf"|{_INITIALS}(?:{_SURNAME})?|(?:and|&)\s+(?:[^\W\d_a-z][\w.'’-]*\s*){{2,4}}|and\b)*"
+)
+_LINK_RE = re.compile(r"\S*(?:@|://|www\.)\S*")
+# 以两到四个大写开头的词起头，后面到行尾或接合著者、角标：形状上像署名的行。
+_NAME_SHAPE_RE = re.compile(
+    r"(?:by\s+)?((?:[^\W\d_a-z][\w.'’-]*\s+){1,3}[^\W\d_a-z][\w'’-]+)(?=\s*(?:$|[,;&*†‡\d]|and\b))"
+)
+# 只有几个词的小写行是页眉（「zhu」），不能说明这个词是普通词。
+_MIN_PROSE_WORDS = 5
 # PDF 作者栏里混进的单位、邮箱、编者说明。
 _NOT_A_NAME_RE = re.compile(r"[\d()\[\]:/@|_]|\bby\b", re.IGNORECASE)
 _MAX_NAME_WORDS = 5
@@ -57,6 +76,23 @@ class ConfirmedBiblio:
     title: str
 
 
+class _Paper:
+    """一篇论文的正文，和几条证据都要用到、每篇只算一次的东西。"""
+
+    def __init__(self, pages: Sequence[str]) -> None:
+        self.text = "\n".join(pages)
+        self.front = [page for page in pages if page.strip()][:_FRONT_PAGES]
+
+    @cached_property
+    def common_words(self) -> frozenset[str]:
+        """正文里以小写出现过的词；网址、邮箱和只有几个词的行（页眉）不算。"""
+        lines = [line for line in _LINK_RE.sub(" ", self.text).split("\n")
+                 if len(line.split()) >= _MIN_PROSE_WORDS]
+        return frozenset(
+            word for word in re.findall(r"[^\W\d_][\w'’-]*", "\n".join(lines)) if word.islower()
+        )
+
+
 def _words(text: str) -> list[str]:
     return [w.casefold() for w in _WORD_RE.findall(unicodedata.normalize("NFKC", text))]
 
@@ -65,9 +101,8 @@ def _spaced(name: str) -> str:
     return r"\s+".join(re.escape(part) for part in name.split())
 
 
-def _find(haystack: Sequence[str], needle: Sequence[str], limit: int | None = None) -> int:
-    last = len(haystack) - len(needle)
-    for i in range(min(last, limit if limit is not None else last) + 1):
+def _find(haystack: Sequence[str], needle: Sequence[str]) -> int:
+    for i in range(len(haystack) - len(needle) + 1):
         if haystack[i:i + len(needle)] == needle:
             return i
     return -1
@@ -111,25 +146,57 @@ def _cited_with_title(name: str, title: Sequence[str], text: str) -> bool:
     for first, last in splits:
         given = rf"{re.escape(first[0])}\." if first else r"[^\W\d_]\."
         for match in re.finditer(rf"\b{_spaced(last)},\s+{given}", text):
-            following = _words(text[match.end():match.end() + _CITATION_CHARS])
-            if _find(following, title, _CITATION_GAP_WORDS) >= 0:
+            following = text[match.end():match.end() + _CITATION_CHARS]
+            at = _find(_words(following), title)
+            if at < 0:
+                continue
+            gap = following[:list(_WORD_RE.finditer(following))[at].start()]
+            if _CITATION_GAP_RE.fullmatch(gap):
                 return True
     return False
 
 
-def _is_name_line(line: str, name: str) -> bool:
-    """整行就是署名：名字后面到行尾，或接上角标、逗号、and（合著者）。以名字开头的句子不算。"""
-    plain = re.sub(r"[*_#`\\]", "", unicodedata.normalize("NFKC", line)).strip()
-    return re.match(
-        rf"(?:by\s+)?{_spaced(name)}(?=\s*(?:$|[^\w\s.'’-]|\d|and\b))", plain, re.IGNORECASE
+def _reads_as_name(name: str, paper: _Paper) -> bool:
+    """名字里没有正文当普通词用的词；有的话（Ellen Green），论文别处得有「Green, E.」「E. Green」。"""
+    parts = name.split()
+    if len(parts) < 2 or not name.isascii() and not any(ch.isupper() for ch in name):
+        return True  # 中文名不分大小写，没有这种线索
+    if not any(part.lower() in paper.common_words
+               for part in parts if len(part.strip(".")) > 1 and not part.islower()):
+        return True
+    initial, last = re.escape(parts[0][0]), re.escape(parts[-1])
+    return re.search(
+        rf"\b{last},\s+{initial}\.|\b{initial}\.\s*(?:[^\W\d_a-z]\.\s*)*{last}\b", paper.text
     ) is not None
 
 
+def _plain(line: str) -> str:
+    return re.sub(r"[*_#`\\]", "", unicodedata.normalize("NFKC", line)).strip()
+
+
+def _is_name_line(line: str, name: str) -> bool:
+    """整行就是署名：名字后面到行尾，或接上角标、逗号、and（合著者）。以名字开头的句子不算。"""
+    return re.match(
+        rf"(?:by\s+)?{_spaced(name)}(?=\s*(?:$|[^\w\s.'’-]|\d|and\b))", _plain(line), re.IGNORECASE
+    ) is not None
+
+
+def _names_someone(line: str, paper: _Paper) -> bool:
+    match = _NAME_SHAPE_RE.match(_plain(line))
+    return match is not None and _reads_as_name(match.group(1), paper)
+
+
 def _in_byline(
-    name: str, title: Sequence[str], pages: Sequence[str], *, above: bool = False
+    names: Sequence[str], title: Sequence[str], paper: _Paper, *, above: bool = False
 ) -> bool:
-    """标题之后几行内有单独成行的名字；`above` 时标题上方紧挨着的也算。"""
-    for page in pages:
+    """标题之后几行内有 `names[0]` 单独成行；`above` 时标题上方紧挨着的也算。
+
+    `names` 的其余各位是同一份名单里的合著者。
+
+    标题下面第一个像人名的才是署名：再往下是单位、出版社，或者目录里下一本书的作者。
+    标题从行首开始才算。上方的名字只在标题位于全页开头时算：丛书目录里标题上方是前一本书的作者。
+    """
+    for page in paper.front:
         lines = [line for line in page.split("\n") if _words(line)]
         words = [(word, idx) for idx, line in enumerate(lines) for word in _words(line)]
         plain = [word for word, _ in words]
@@ -137,10 +204,19 @@ def _in_byline(
             if plain[start:start + len(title)] != title:
                 continue
             first_line, end_line = words[start][1], words[start + len(title) - 1][1]
-            nearby = lines[end_line + 1:end_line + 1 + _BYLINE_LINES]
-            if above:
-                nearby = lines[max(0, first_line - _BYLINE_LINES_ABOVE):first_line] + nearby
-            if any(_is_name_line(line, name) for line in nearby):
+            if start and words[start - 1][1] == first_line:
+                continue
+            for line in lines[end_line + 1:end_line + 1 + _BYLINE_LINES]:
+                if _is_name_line(line, names[0]):
+                    return True
+                if _names_someone(line, paper) and not any(
+                    _is_name_line(line, fellow) for fellow in names[1:]
+                ):
+                    break
+            if above and first_line <= _BYLINE_LINES and any(
+                _is_name_line(line, names[0])
+                for line in lines[max(0, first_line - _BYLINE_LINES_ABOVE):first_line]
+            ):
                 return True
     return False
 
@@ -150,25 +226,24 @@ def _is_main_title(segment: str, title: Sequence[str], front: Sequence[str]) -> 
     return _find(_words("\n".join(front)), [*_words(segment), *title]) >= 0
 
 
-def _is_author(
-    name: str, candidate: FilenameCandidate, pages: Sequence[str], text: str, pdf_author: str
-) -> bool:
+def _is_author(name: str, candidate: FilenameCandidate, paper: _Paper, pdf_author: str) -> bool:
     if not _words(name) or any(ch.isdigit() for ch in name):
         return False  # 「04 - Chapter 4 …」的序号
     if _in_metadata(name, pdf_author):
         return True
     title = _words(candidate.title)[:_TITLE_WORDS]
-    if len(title) >= _MIN_TITLE_WORDS and _cited_with_title(name, title, text):
+    if len(title) >= _MIN_TITLE_WORDS and _cited_with_title(name, title, paper.text):
         return True
     if len(name.split()) == 1 and name.isascii():
         return False  # 只有一个拉丁词：正文里单独成行的词太多，不足为证
-    if _in_copyright_line(name, text):
+    if not _reads_as_name(name, paper):
+        return False
+    if _in_copyright_line(name, "\n".join(paper.front)):
         return True
-    front = [page for page in pages if page.strip()][:_FRONT_PAGES]
     return (
         len(title) >= _MIN_TITLE_WORDS
-        and not _is_main_title(candidate.authors, title, front)
-        and _in_byline(name, title, front)
+        and not _is_main_title(candidate.authors, title, paper.front)
+        and _in_byline([name, *_split_names(candidate.authors)], title, paper)
     )
 
 
@@ -218,13 +293,14 @@ def confirm_pdf_author(
         for name in names
     ):
         return None  # 单个词（用户名）、带单位或「Edited by」的，一律不用
-    text = "\n".join(pages)
-    front = [page for page in pages if page.strip()][:_FRONT_PAGES]
-    confirmed = _in_copyright_line(names[0], text) or any(
-        len(title) >= _MIN_TITLE_WORDS and _in_byline(names[0], title, front, above=True)
-        for title in (_words(raw)[:_TITLE_WORDS] for raw in titles)
+    paper = _Paper(pages)
+    confirmed = _reads_as_name(names[0], paper) and (
+        _in_copyright_line(names[0], "\n".join(paper.front)) or any(
+            len(title) >= _MIN_TITLE_WORDS and _in_byline(names, title, paper, above=True)
+            for title in (_words(raw)[:_TITLE_WORDS] for raw in titles)
+        )
     )
-    return tuple(_surname_first(name, text) for name in names) if confirmed else None
+    return tuple(_surname_first(name, paper.text) for name in names) if confirmed else None
 
 
 def confirm_filename_biblio(
@@ -238,11 +314,11 @@ def confirm_filename_biblio(
     if candidate is None:
         return None
     names = _split_names(candidate.authors)
-    text = "\n".join(pages)
-    if not any(_is_author(name, candidate, pages, text, pdf_author) for name in names):
+    paper = _Paper(pages)
+    if not any(_is_author(name, candidate, paper, pdf_author) for name in names):
         return None
     return ConfirmedBiblio(
-        creators=tuple(_surname_first(name, text) for name in names),
+        creators=tuple(_surname_first(name, paper.text) for name in names),
         year=candidate.year,
         title=candidate.title,
     )

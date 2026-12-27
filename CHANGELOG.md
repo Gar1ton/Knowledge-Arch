@@ -6,6 +6,10 @@
 
 ### 增强 (Added & Improved)
 
+- **修正印刷页码与作者识别的误认（P64）**（`engine/documents/page_labels.py`、`author_evidence.py`）。
+  - *页码*：数字要独占一行，或同一种写法在别的页给出同一偏移才算候选，参考文献年份、注释编号不再冒充页码；前言的罗马页码从纸面推断，压过排版软件的流水号和错位的 PDF 标签；保留增刊前缀（`S110`）；平台插入的封面页不编页码。
+  - *作者*：版权行只看前几页（论文集每章的版权属于那一章）；标题须从行首开始、其下第一个像人名的才是署名；书目里名字与标题之间只能隔合著者和年份；由正文普通词组成的「名字」（Book Author）不算，除非论文别处写成「Green, E.」。
+  - 测试：`test_page_labels.py`、`test_author_evidence.py` 补 22 项，多取自真实案例。
 - **文件名里没有作者时，改用 PDF 自带的作者信息，同样要论文内容证实（P62）**（`engine/documents/author_evidence.py`、`ingest_manager.py`）。PDF 作者栏常是制作者的电脑用户名，分章 PDF 里可能是整本书的编者，所以第一位作者必须印在标题旁边或版权行里；单个词、带单位或「Edited by」的不用。只补作者，不拿 PDF 制作日期当年份；不联网。
 - **认出「作者 - 标题 (年份)」文件名里的作者和年份，经论文内容证实才采信（P61）**（新增 `engine/documents/author_evidence.py`；`engine/domain/filename_biblio.py`、`ingest_manager.py`）。这种写法与「主标题 - 副标题 (年份)」分不开，所以文件名只提出候选，还要有一条证据：PDF 自带作者信息、版权行、标题下方单独成行的署名、「姓, 名首字母 … 标题」形式的书目；都没有就保持「未识别作者」。每次抽取后核对，扫描件在 OCR 出字后补上；用户或 Zotero 已填的不动。缺年份的占位写法 `作者 (----) - 标题` 也能认出作者。测试：新增 `test_author_evidence.py`，补充 `test_filename_biblio.py`。
 
