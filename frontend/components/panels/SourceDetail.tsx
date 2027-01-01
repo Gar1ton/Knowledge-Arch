@@ -8,8 +8,9 @@
 import React, { useState } from "react";
 import { Button } from "@/components/ds/Button";
 import { openExternalUrl } from "@/lib/backend";
-import { argumentText, authorsLabel, type ExternalSourceDetail, type ToolBlock, type ToolCallRecord } from "@/lib/externalApi";
+import { argumentText, authorsLabel, basisKey, type ExternalSourceDetail, type ToolBlock, type ToolCallRecord } from "@/lib/externalApi";
 import type { I18nKey } from "@/lib/i18n";
+import { pageText } from "@/lib/pageText";
 import { blockTitle, findPassage, parseRecordBlock } from "@/lib/sourceBlocks";
 import { callArgument, type T } from "./SourcesViews";
 
@@ -121,8 +122,27 @@ export function SourceDetail({ s, call, t, onImport }: {
         )}
       </div>
 
-      <div className="src-sec">{t("src_section_passage")}</div>
-      <blockquote className="src-quote">{s.passage}</blockquote>
+      {s.evidence?.length ? (
+        <>
+          <div className="src-sec">{t("src_section_evidence")}</div>
+          {s.evidence.map((e, i) => (
+            <blockquote key={i} className="src-quote">
+              <div className="src-det-meta">
+                {t(basisKey(e.basis))}{e.page != null && ` · ${pageText([e.page], [e.label])}`}
+              </div>
+              <Highlighted text={e.text} passage={e.basis === "full_text" ? "" : s.passage} />
+            </blockquote>
+          ))}
+          {s.evidence.every((e) => e.basis === "abstract_only") && (
+            <div className="src-det-meta">{t("src_abstract_only_hint")}</div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="src-sec">{t("src_section_passage")}</div>
+          <blockquote className="src-quote">{s.passage}</blockquote>
+        </>
+      )}
 
       <div className="src-sec">{t("src_section_placement")}</div>
       {placed ? (

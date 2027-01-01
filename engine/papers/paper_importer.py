@@ -120,7 +120,10 @@ class PaperImporter:
                 record.tried.append({"url": url, "error": str(exc)[:300]})
                 continue
             record.tried.append({"url": url, "error": "", "tool": tool})
-            return await self._ingest(record, path, pdf_url=url)
+            try:
+                return await self._ingest(record, path, pdf_url=url)
+            finally:                            # 入库时已另存一份，下载的临时文件不留
+                await asyncio.to_thread(path.unlink, missing_ok=True)
         await self._store.save_import(record)
         logger.info("Import %s is waiting for a PDF (%d links tried)",
                     record.import_id, len(record.tried))

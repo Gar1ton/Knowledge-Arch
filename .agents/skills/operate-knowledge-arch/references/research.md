@@ -135,7 +135,7 @@ Use this only after the user agreed to external sources for the current question
 ```
 KA search-literature --concept "algorithm aversion | algorithm appreciation | algorithmic advice" --concept "human judgment | advice taking | trust" --question "original user question" --user-approved
 KA search-literature --title "Algorithm aversion" --author Dietvorst --capture c_... --user-approved
-KA tool-call read_open_pdf --arguments-file args.json --capture c_... --user-approved
+KA read-paper --identifier 10.1037/xge0000033 --title "Algorithm aversion" --look-for "participants confidence after seeing the model err" --capture c_... --user-approved
 KA tool-cite --capture c_... --call c1 --title "..." --creator "Family, Given" --year 2025 --passage "..."
 ```
 
@@ -145,6 +145,9 @@ KA tool-cite --capture c_... --call c1 --title "..." --creator "Family, Given" -
 - Concepts are combined with AND, terms within one with OR. Put the most specific concept first: when too few works match, the last one is dropped. Leave out words that only describe the question (effect, role, impact).
 - Plan the angles first, then make one call per angle: the topic itself; counter-evidence or a competing term; `--kind review` for reviews; `--year-from` for recent work; `--kind book` for monographs. Two or three calls cover most questions.
 - Read the titles and abstracts before searching again. Reuse the terms the returned papers use, and search again only for a gap you can name.
+- **Read before you rely on a paper.** An abstract gives the conclusion only. For every work your answer leans on (usually the best 3–6), run `read-paper` with its DOI or arXiv id; calls may run in parallel. `--look-for` is matched word for word against the paper, so write the terms its authors would print, in the language of the paper: the method, sample, measure or claim you need. It returns the complete abstract and the best passages with their pages, and tries every open copy when a publisher refuses.
+- If the notes say `abstract only`, no open copy could be read. You may report what the abstract states; do not infer methods, sample or other details from it, and tell the reader it rests on the abstract. Never look for the paper on pirate sites or try to get past a refusal.
+- Page numbers: `page 143 (PDF page 5)` gives the printed number first and the citation uses it. When only `page 5` is given, the copy is a preprint or manuscript whose numbers differ from the published version, and the citation says `PDF p. 5`; keep that wording.
 - The last block, `Search notes`, says how many records each index gave and which one did not answer. If an index failed, say so instead of claiming full coverage.
 - The first call returns a `capture_id`; pass it as `--capture` to later calls for the same question so that `tool-cite` can see all of them. Each result starts with its call id (`c1`, `c2`…).
 - `tools` lists every tool with `ready` and `missing` settings. Tools with `offered: false` are the single indexes behind `search-literature`; call one directly only to look into a problem with it. `tool-call` and `search-literature` default to a 120s timeout and accept `--timeout`. On Windows PowerShell 5.1, prefer `--arguments-file <utf8-json-path>` for `tool-call`.

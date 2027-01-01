@@ -137,6 +137,22 @@ class Record:
         return str(value or "")
 
 
+@dataclass(frozen=True)
+class PdfCopy:
+    """published：出版社的正式版。只有它的印刷页码能写进引用，作者稿与预印本的页码对不上。"""
+
+    url: str
+    published: bool = False
+
+
+@dataclass(frozen=True)
+class Copies:
+    """一篇文献的完整摘要与公开可读的 PDF（最该先试的在前）。"""
+
+    abstract: str = ""
+    pdfs: tuple[PdfCopy, ...] = ()
+
+
 @dataclass
 class Ranking:
     """一个来源的一份名次列表；weight 由来源按自己的特性给出（1 为普通相关度排序）。"""
@@ -196,7 +212,8 @@ def merge(plan: SearchPlan, rankings: Iterable[tuple[str, Ranking]]) -> list[Mer
     """(来源名, 名次列表) → 去重后按分数排序的文献。
 
     分数 = 各列表的 weight / (平滑项 + 名次) 之和，再按提到几组概念打折：被一起引用的通用名著
-    （与主题无关的大模型论文之类）不会因为人人都引就排到前面。"""
+    （与主题无关的大模型论文之类）不会因为人人都引就排到前面。按题目找某一篇时，题目对得上的
+    一律在最前。"""
     entries: list[Merged] = []
     owner: dict[str, Merged] = {}
     for source, ranking in rankings:
@@ -217,7 +234,9 @@ def merge(plan: SearchPlan, rankings: Iterable[tuple[str, Ranking]]) -> list[Mer
                 entry.found_in.append(source)
     for entry in entries:
         entry.score *= _OFF_TOPIC + (1 - _OFF_TOPIC) * coverage(plan, entry.record)
-    return sorted(entries, key=lambda e: -e.score)
+    wanted = title_key(plan.title)
+    return sorted(entries, key=lambda e: (
+        not (wanted and title_key(e.record.text("Title")).startswith(wanted)), -e.score))
 
 
 def _combine(a: Record, b: Record) -> Record:
@@ -242,7 +261,9 @@ __all__ = [
     "KIND_REVIEW",
     "MAX_CONCEPTS",
     "MAX_TERMS",
+    "Copies",
     "Merged",
+    "PdfCopy",
     "Ranking",
     "Record",
     "SearchPlan",

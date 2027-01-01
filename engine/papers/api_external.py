@@ -10,6 +10,7 @@ skill 路径（用户 11-22 选「助手自己挑」）：助手列出工具、�
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import logging
@@ -20,6 +21,7 @@ from urllib.parse import urlsplit
 from engine.domain.models import DocumentChunk
 from engine.domain.paper_import import doi_key
 from engine.domain.tool_calls import ACTOR_AGENT, ACTOR_TEST, CITE_TOOL, Citation, ToolCall
+from engine.papers.full_text import Evidence, evidence_of, reading_for
 
 if TYPE_CHECKING:
     from engine.papers.tool_distributor import ToolDistributor, ToolSession
@@ -39,19 +41,39 @@ SCRAPER_COLUMNS = (
 KA_COLUMNS = ("tool", "call_id", "block", "locator", "passage", "cited")
 
 
+def text_digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
 def source_id_of(citation: Citation) -> str:
     """来源栏编号 E1、E2…（回答里外部来源的 source_id，前端据此定位）。"""
     return f"E{citation.ord}"
 
 
-def external_chunk(citation: Citation) -> DocumentChunk:
-    """外部引用 → 合成用的 DocumentChunk（doc_id 带 ext: 前缀，不与库内文档冲突）。"""
+def external_chunk(evidence: Evidence) -> DocumentChunk:
+    """外部证据 → 合成用的 DocumentChunk（doc_id 带 ext: 前缀，不与库内文档冲突）。同一篇的几份
+    证据 doc_id 相同，chunk_id 各不相同。"""
+    citation = evidence.citation
     doc_id = f"{EXTERNAL_DOC_PREFIX}{citation.capture_id}:{citation.ord}"
-    meta: dict[str, Any] = {"external": True}
-    if citation.page is not None:
-        meta["page_number"] = citation.page
-    return DocumentChunk(chunk_id=doc_id, doc_id=doc_id, ordinal=citation.ord,
-                         text=citation.passage, content_hash="", metadata=meta)
+    meta: dict[str, Any] = {"external": True, "basis": evidence.basis}
+    if evidence.page is not None:
+        meta["page_number"] = evidence.page
+    return DocumentChunk(chunk_id=f"{doc_id}:{text_digest(evidence.text)}", doc_id=doc_id,
+                         ordinal=citation.ord, text=evidence.text, content_hash="", metadata=meta)
+
+
+def evidence_source_entry(session: ToolSession, evidence: Evidence, n: int) -> dict[str, Any]:
+    """一份外部证据 → source dict：书目同引用，正文与页码是这一份的。"""
+    page = evidence.page
+    return {
+        **external_source_entry(session, evidence.citation, n),
+        "text": evidence.text,
+        "basis": evidence.basis,
+        "pages": [page] if page is not None else [],
+        "page_labels": [evidence.label] if page is not None else [],
+        "metadata": {"page_number": page} if page is not None else {},
+        "locator": f"page {page}" if page is not None else "abstract",
+    }
 
 
 def external_source_entry(session: ToolSession, citation: Citation, n: int) -> dict[str, Any]:
@@ -59,6 +81,8 @@ def external_source_entry(session: ToolSession, citation: Citation, n: int) -> d
     fields = citation.fields
     title = str(fields.get("title") or source_id_of(citation))
     call = next((c for c in session.calls.values() if c.call_id == citation.call_id), None)
+    label = call.blocks[citation.block].label \
+        if call is not None and citation.block < len(call.blocks) else ""
     identifier = str(fields.get("identifier") or "")
     return {
         "n": n,
@@ -72,6 +96,7 @@ def external_source_entry(session: ToolSession, citation: Citation, n: int) -> d
         "url": str(fields.get("url") or ""),
         "item_type": "",
         "pages": [citation.page] if citation.page is not None else [],
+        "page_labels": [label] if citation.page is not None else [],
         "text": citation.passage,
         "metadata": {"page_number": citation.page} if citation.page is not None else {},
         "origin": "external",
@@ -110,7 +135,13 @@ class ExternalApiMixin:
         sources = []
         for citation in await store.list_citations(capture_id):
             call = by_id.get(citation.call_id)
+            reading = reading_for(calls, citation.ord)
             sources.append({
+                # 只有应用为它读过全文的才列：更早的回答只给了模型登记的那一两句，
+                # 助手（skill）登记的由助手自己作答，都不能说「给了模型这些」。
+                "evidence": [{"text": e.text, "basis": e.basis, "page": e.page, "label": e.label}
+                             for e in evidence_of(calls, citation)] if reading else [],
+                "reading_call_id": reading.call_id if reading else "",
                 "source_id": source_id_of(citation), "ord": citation.ord,
                 "fields": citation.fields, "passage": citation.passage,
                 "locator": citation.locator, "page": citation.page, "cited": citation.cited,
@@ -277,6 +308,7 @@ __all__ = [
     "SCRAPER_COLUMNS",
     "ExternalApiMixin",
     "doi_key",
+    "evidence_source_entry",
     "external_chunk",
     "external_source_entry",
     "scraper_rows",

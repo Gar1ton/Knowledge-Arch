@@ -33,7 +33,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from engine.domain.literature import Ranking, Record, SearchPlan, is_phrase, words_of
+from engine.domain.literature import (
+    Copies,
+    Ranking,
+    Record,
+    SearchPlan,
+    is_phrase,
+    words_of,
+)
 from engine.domain.tool_calls import Block, ToolResult, ToolSpec
 from engine.domain.tool_specs import DEFAULT_RESULTS, MAX_RESULTS, search_schema
 
@@ -94,7 +101,7 @@ class Tool(ABC):
 class LiteratureSource(Tool):
     """一个文献库。label 是写给读者看的名字（合并结果里的「Found in」）。
 
-    三个方法都可能联网，失败抛异常即可（由 pool 记下并交回）；用不上的保持默认（不发请求）。
+    这几个方法都可能联网，失败抛异常即可（由 pool 记下并交回）；用不上的保持默认（不发请求）。
     """
 
     label: ClassVar[str] = ""
@@ -110,6 +117,10 @@ class LiteratureSource(Tool):
     async def verify(self, dois: Sequence[str]) -> dict[str, Record]:
         """按 DOI 核对登记信息（撤稿、缺的字段），返回 小写 DOI → 记录。"""
         return {}
+
+    async def copies(self, identifier: str) -> Copies | None:
+        """一篇文献（DOI 或 arXiv 编号）的完整摘要与公开的 PDF；不认识这个编号时返回 None。"""
+        return None
 
 
 # ── HTTP ────────────────────────────────────────────────────
@@ -220,7 +231,7 @@ def strip_markup(text: str) -> str:
 def decode_entities(blocks: Sequence[Block]) -> list[Block]:
     """工具箱出口：把每块文字里的 HTML 转义（`&amp;` `&#39;` …）还原成字符，只做一次。
     账本存的、模型看到的、引用核验比对的都是这份文字，模型照抄「&」才能通过核验。"""
-    return [Block(html.unescape(b.text), b.locator, b.page) for b in blocks]
+    return [Block(html.unescape(b.text), b.locator, b.page, b.label) for b in blocks]
 
 
 def record_block(lines: Sequence[tuple[str, object]]) -> Block:

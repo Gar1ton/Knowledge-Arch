@@ -21,6 +21,8 @@ DEFAULT_RESULTS = 8
 DEFAULT_PASSAGES = 3
 MAX_PASSAGES = 6
 DEFAULT_MAX_PDF_MB = 40
+# 读一篇最多交回几个字：整段摘要 + 最多 6 段正文 + 说明。
+READ_MAX_CHARS = 10_000
 
 
 def search_schema(query_hint: str) -> dict[str, Any]:
@@ -150,15 +152,21 @@ OPENLIBRARY_SPEC = ToolSpec(
 READ_OPEN_PDF_SPEC = ToolSpec(
     name="read_open_pdf",
     description=(
-        "Download an open-access PDF (a link from a search result) and return the passages "
-        "most relevant to `query`, each marked with its page. Use it to quote a paper's own "
-        "text instead of its abstract."
+        "Read one work's open full text and return its abstract and the passages most relevant "
+        "to `query`, each marked with its page. Give its `identifier` (DOI or arXiv id): every "
+        "open copy is tried, so a publisher's refusal is not the end. A `url` alone reads just "
+        "that PDF. When no copy can be read, the complete abstract is returned and says so."
     ),
     input_schema={
         "type": "object",
         "properties": {
+            "identifier": {"type": "string", "description": "DOI or arXiv id."},
+            "title": {"type": "string",
+                      "description": "Title of the work, to check that the PDF is the right one."},
             "url": {"type": "string", "description": "Open-access PDF link."},
-            "query": {"type": "string", "description": "What the passages should be about."},
+            "query": {"type": "string",
+                      "description": "What the passages should be about, in the words the "
+                                     "authors would print and the language of the paper."},
             "passages": {
                 "type": "integer",
                 "minimum": 1,
@@ -166,9 +174,10 @@ READ_OPEN_PDF_SPEC = ToolSpec(
                 "description": f"How many passages (default {DEFAULT_PASSAGES}).",
             },
         },
-        "required": ["url", "query"],
+        "required": ["query"],
     },
     settings=(ToolSetting("max_pdf_mb", SETTING_INT, DEFAULT_MAX_PDF_MB),),
+    max_chars=READ_MAX_CHARS,
 )
 
 BUILTIN_TOOL_SPECS: tuple[ToolSpec, ...] = (

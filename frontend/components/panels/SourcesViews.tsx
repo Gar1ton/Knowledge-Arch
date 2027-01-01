@@ -7,7 +7,7 @@
  */
 import React from "react";
 import { Icon } from "@/components/ds/Icon";
-import { argumentText, authorsLabel, type ExternalCapture, type ExternalSourceDetail, type ToolCallRecord } from "@/lib/externalApi";
+import { argumentText, authorsLabel, basisKey, type ExternalCapture, type ExternalSourceDetail, type ToolCallRecord } from "@/lib/externalApi";
 import type { I18nKey } from "@/lib/i18n";
 import type { CollectionNode } from "@/lib/sourceBlocks";
 
@@ -31,6 +31,9 @@ function SourceCard({ s, selected, onSelect, t }: {
       <div className="src-card-origin">
         <Icon name="link" size={11} />
         {t("src_origin_line", { tool: s.tool, call: s.call_label, n: s.block + 1 })}
+        {!!s.evidence?.length && <span className="src-pill">
+          {t(basisKey(s.evidence.some((e) => e.basis === "full_text") ? "full_text" : "abstract_only"))}
+        </span>}
         {s.import && <span className={`src-pill ${s.import.status === "imported" ? "is-ok" : "is-warn"}`}>
           {s.import.status === "imported" ? t("imp_state_imported") : t("imp_state_pending")}
         </span>}

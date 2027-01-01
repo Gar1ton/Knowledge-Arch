@@ -1185,6 +1185,19 @@ def search_literature(
                      capture_id=args.capture, user_approved=args.user_approved)
 
 
+def read_paper(client: KnowledgeArchClient, args: argparse.Namespace) -> dict[str, Any]:
+    """Read one work's open full text: the server finds a copy it can download and returns the
+    complete abstract plus the passages that use the words of --look-for, with their pages."""
+    arguments = {"identifier": args.identifier, "url": args.url, "title": args.title,
+                 "query": args.look_for, "passages": args.passages}
+    if not (args.identifier or args.url):
+        raise UsageError("Give --identifier (DOI or arXiv id) or --url")
+    return call_tool(client, "read_open_pdf",
+                     json.dumps({k: v for k, v in arguments.items() if v}),
+                     question=args.question, capture_id=args.capture,
+                     user_approved=args.user_approved)
+
+
 def cite_tool(
     client: KnowledgeArchClient,
     capture_id: str,
@@ -1817,6 +1830,20 @@ def build_parser() -> argparse.ArgumentParser:
     literature_parser.add_argument("--question", default="")
     literature_parser.add_argument("--capture", default="", help="capture_id of earlier calls")
     literature_parser.add_argument("--user-approved", action="store_true")
+    paper_parser = subparsers.add_parser(
+        "read-paper",
+        help="Read the open full text of one work found outside (only after the user agreed)",
+    )
+    paper_parser.add_argument("--identifier", default="", help="DOI or arXiv id")
+    paper_parser.add_argument("--url", default="", help="Open-access PDF link, if known")
+    paper_parser.add_argument("--title", default="", help="To check the PDF is the right work")
+    paper_parser.add_argument(
+        "--look-for", required=True, help="What you need, in the words the paper would print"
+    )
+    paper_parser.add_argument("--passages", type=int, default=None)
+    paper_parser.add_argument("--question", default="")
+    paper_parser.add_argument("--capture", default="", help="capture_id of earlier calls")
+    paper_parser.add_argument("--user-approved", action="store_true")
     tool_cite_parser = subparsers.add_parser(
         "tool-cite", help="Register a source; Knowledge Arch checks it word for word"
     )
@@ -1857,6 +1884,7 @@ def build_parser() -> argparse.ArgumentParser:
         read_pages_parser,
         tool_call_parser,
         literature_parser,
+        paper_parser,
     ):
         timed_parser.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
 
@@ -2005,6 +2033,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
             elif args.command == "search-literature":
                 result = search_literature(client, args)
+            elif args.command == "read-paper":
+                result = read_paper(client, args)
             elif args.command == "tool-cite":
                 result = cite_tool(client, args.capture, args.call, args.passage, {
                     "title": args.title, "creators": list(args.creator), "year": args.year,

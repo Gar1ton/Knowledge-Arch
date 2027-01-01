@@ -24,6 +24,18 @@ export interface ToolCallRecord {
   blocks: ToolBlock[];
 }
 
+export interface SourceEvidence {
+  text: string;
+  basis: "full_text" | "abstract" | "abstract_only";
+  page: number | null;
+  label: string;
+}
+
+export function basisKey(basis: string): "src_basis_full_text" | "src_basis_abstract" | "src_basis_abstract_only" {
+  if (basis === "full_text") return "src_basis_full_text";
+  return basis === "abstract" ? "src_basis_abstract" : "src_basis_abstract_only";
+}
+
 /** 一条通过可追溯核验的外部引用；source_id 是来源栏编号 E1、E2…。 */
 export interface ExternalSourceDetail {
   source_id: string;
@@ -37,6 +49,11 @@ export interface ExternalSourceDetail {
     url?: string;
   };
   passage: string;
+  /** 交给回答模型的证据：整段摘要，与读到的正文段落（basis：full_text / abstract / abstract_only）。
+   *  没为它读过全文的（更早的回答、助手登记的）为空。 */
+  evidence?: SourceEvidence[];
+  /** 为这一篇读全文的那次调用；没读过为空。 */
+  reading_call_id?: string;
   locator: string;
   page: number | null;
   cited: boolean;

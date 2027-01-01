@@ -8,6 +8,7 @@ arXiv 的使用条款要求请求间隔不少于 3 秒。作者是整名，原�
 from __future__ import annotations
 
 import asyncio
+import re
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 from typing import Any
@@ -15,6 +16,8 @@ from typing import Any
 from engine.domain.literature import (
     KIND_BOOK,
     KIND_REVIEW,
+    Copies,
+    PdfCopy,
     Ranking,
     SearchPlan,
     is_phrase,
@@ -38,6 +41,8 @@ from engine.papers.tools.base import (
 API = "https://export.arxiv.org/api/query"
 _NS = {"a": "http://www.w3.org/2005/Atom", "x": "http://arxiv.org/schemas/atom"}
 _ROWS = 20
+_ID_RE = re.compile(
+    r"(?:arxiv[:.]\s*)?(\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]{2})?/\d{7})(?:v\d+)?$", re.I)
 
 
 class ArxivSearch(LiteratureSource):
@@ -70,6 +75,12 @@ class ArxivSearch(LiteratureSource):
                          f"{plan.year_to or 2100}12312359]")
         entries = await self._entries(" AND ".join(parts), _ROWS)
         return [Ranking([record_of(lines) for lines in entries], 0.7)]
+
+    async def copies(self, identifier: str) -> Copies | None:
+        found = _ID_RE.search(identifier.strip())       # 也认 10.48550/arXiv.… 形式的 DOI
+        if found is None or (identifier.startswith("10.") and "arxiv" not in identifier.lower()):
+            return None
+        return Copies(pdfs=(PdfCopy(f"https://arxiv.org/pdf/{found[1]}"),))
 
     async def _entries(self, query: str, limit: int) -> list[list[tuple[str, Any]]]:
         raw = await asyncio.to_thread(self._http.get_bytes, API,

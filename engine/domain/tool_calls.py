@@ -61,12 +61,14 @@ class ToolSpec:
 
 @dataclass(frozen=True)
 class Block:
-    """一块文本。locator 是块在原文里的位置说明（如 "page 5"），page 是原文页码（从 1 起，
-    没有页的为 None），都由工具给出；引用的位置与页码取自这里，不由模型填。"""
+    """一块文本。locator 是块在原文里的位置说明（如 "page 5"），page 是 PDF 里的第几页（从 1 起，
+    没有页的为 None），label 是那一页上印着的页码（不确定时为空）。都由工具给出；引用的位置与
+    页码取自这里，不由模型填。"""
 
     text: str
     locator: str = ""
     page: int | None = None
+    label: str = ""
 
 
 @dataclass
@@ -98,7 +100,7 @@ def clip_blocks(blocks: Sequence[Block], max_chars: int) -> list[Block]:
         if room <= 0:
             break
         text = block.text if len(block.text) <= room else block.text[:room]
-        out.append(Block(text, block.locator, block.page))
+        out.append(Block(text, block.locator, block.page, block.label))
         room -= len(text)
     return out
 
@@ -192,6 +194,9 @@ CITE_SPEC = ToolSpec(
             "call": {"type": "string", "description": "Tool call id that holds the passage."},
             "passage": {"type": "string",
                         "description": "The supporting text, copied verbatim (1-3 sentences)."},
+            "look_for": {"type": "string",
+                         "description": "What the answer needs from this work's full text, in "
+                                        "the words its authors would print (not checked)."},
             "title": {"type": "string"},
             "creators": {"type": "array", "items": {"type": "string"},
                          "description": "Author names as written in the result."},

@@ -86,6 +86,7 @@ class ToolSession:
         self.capture = capture
         self.calls: dict[str, ToolCall] = {}        # 键是 c1、c2…
         self.citations: list[Citation] = []
+        self.look_for: dict[int, str] = {}          # 引用编号 → 要从全文里找什么（模型登记时写的）
         self.rejected = 0
 
     @classmethod
@@ -120,6 +121,10 @@ class ToolSession:
         label = call_label(record.ord)
         return record, render_call_result(label, name, render_blocks(record.blocks))
 
+    def offers(self, name: str) -> bool:
+        """这个工具现在能不能用（开着、设置齐全）。"""
+        return any(spec.name == name for spec in self._toolbox.specs())
+
     async def refuse(self, name: str, arguments: dict[str, Any]) -> tuple[ToolCall, str]:
         """模型调用了本轮没开放的工具：不执行，按出错的调用记账（工具面板能看到拒绝原因）。"""
         started, t0 = _now(), time.monotonic()
@@ -141,6 +146,7 @@ class ToolSession:
             citation = Citation(self.capture.capture_id, ord_, source.call_id, check.block,
                                 request.fields, request.passage, block.locator, block.page)
             self.citations.append(citation)     # 先占编号再写库：同一轮的 cite 并发执行
+            self.look_for[ord_] = str(arguments.get("look_for") or "").strip()
             await self._store.save_citation(citation)
         elif not check.ok:
             self.rejected += 1

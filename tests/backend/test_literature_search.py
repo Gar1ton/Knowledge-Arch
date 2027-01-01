@@ -275,3 +275,12 @@ def test_the_merged_search_is_not_offered_when_every_index_is_off() -> None:
     box = _box(_source("good", []), enabled={"good": False})
     assert box.specs() == []
     assert box.status()[0]["missing"] == ["a literature index"]
+
+
+def test_looking_for_one_title_puts_the_exact_match_first() -> None:
+    near = Record({"Title": "Affective Publics and Their Critics", "DOI": "10.1/near"})
+    exact = Record({"Title": "Affective publics: Sentiment", "DOI": "10.1/exact"})
+    other = Record({"Title": "A Study of Publics", "DOI": "10.1/other"})
+    plan = SearchPlan(title="Affective Publics: Sentiment")
+    found = merge(plan, [("A", Ranking([other, near], 3.0)), ("B", Ranking([exact]))])
+    assert [m.record.text("DOI") for m in found] == ["10.1/exact", "10.1/other", "10.1/near"]

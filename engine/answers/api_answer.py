@@ -379,7 +379,9 @@ class AskApiMixin:
         """联网补充：distributor 挑工具调用并登记引用，通过核验的引用就地追加到 sources / chunks /
         context_parts（编号续接）。失败不影响回答：返回 (None, 摘要)，status 为
         unavailable / error。"""
-        from engine.papers.api_external import external_chunk, external_source_entry
+        from engine.answers.answer_synthesis import external_tag
+        from engine.papers.api_external import evidence_source_entry, external_chunk
+        from engine.papers.full_text import FULL_TEXT, gather_evidence
         from engine.papers.library_identity import LibraryIdentity
         from engine.papers.tool_distributor import ExternalUnavailable
 
@@ -399,21 +401,29 @@ class AskApiMixin:
             return None, {"status": "error", "error": str(exc)}
         # 已在库的文献（DOI 或 ISBN 对上）不作外部证据：库内全文更可靠，检索时已能召回。
         in_library = await LibraryIdentity(self._source_store).table()
-        used = 0
-        for citation in session.citations:
-            if LibraryIdentity.contains(in_library, str(citation.fields.get("identifier") or "")):
-                continue
+        fresh = [c for c in session.citations if not LibraryIdentity.contains(
+            in_library, str(c.fields.get("identifier") or ""))]
+        calls = sum(1 for c in session.calls.values() if c.tool != "cite")
+        if fresh:
+            progress("external_read", 76)
+        read: set[int] = set()
+        for evidence in await gather_evidence(session, fresh, question):
             n = len(sources) + 1
-            entry = external_source_entry(session, citation, n)
+            entry = evidence_source_entry(session, evidence, n)
             sources.append(entry)
-            chunks.append(external_chunk(citation))
-            where = f" (Page {citation.page})" if citation.page is not None else ""
-            context_parts.append(f"[{n}] {entry['title']}{where} [external]\n{citation.passage}")
-            used += 1
+            chunk = external_chunk(evidence)
+            chunks.append(chunk)
+            where = f" (Page {evidence.page})" if evidence.page is not None else ""
+            context_parts.append(
+                f"[{n}] {entry['title']}{where}{external_tag(chunk)}\n{evidence.text}")
+            if evidence.basis == FULL_TEXT:
+                read.add(evidence.citation.ord)
+        used = len(fresh)
         return session, {
             "status": "ok",
             "capture_id": session.capture.capture_id,
-            "calls": sum(1 for c in session.calls.values() if c.tool != "cite"),
+            "calls": calls,
+            "full_text": len(read),
             "registered": len(session.citations),
             "rejected": session.rejected,
             "used": used,

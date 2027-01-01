@@ -10,16 +10,29 @@
 按计划检索（`search`）：在标题与摘要里做布尔 + 短语匹配，相关度与被引量各排一次——前者找贴题的新
 文献，后者找公认的核心文献。再由 `cited_together` 取这批论文共同引用的文献：奠基论文的用词常与
 后来的说法不同，靠词找不到，靠引用找得到（只是计数，不是模型产出）。
+
+找开放副本（`copies`）：按 DOI 取单篇不花额度（2027-01-01 实测 cost=0），一次给出全部副本与完整
+摘要。出版社常拒绝程序下载，机构存本与预印本多半能下。
 """
 from __future__ import annotations
 
 import time
+import urllib.parse
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from engine.domain.literature import KIND_BOOK, KIND_REVIEW, Ranking, Record, SearchPlan
+from engine.domain.literature import (
+    KIND_BOOK,
+    KIND_REVIEW,
+    Copies,
+    PdfCopy,
+    Ranking,
+    Record,
+    SearchPlan,
+)
+from engine.domain.paper_import import doi_key
 from engine.domain.tool_calls import Block, ToolResult
 from engine.domain.tool_specs import OPENALEX_SPEC
 from engine.papers.tools.base import (
@@ -50,6 +63,8 @@ _MIN_SHARED = 3
 _WORK_TYPES = ("article|conference-paper|review|preprint|book|book-chapter|dissertation|report")
 # 综述常被标成 article / preprint，所以看标题用词，不看类型。
 _REVIEW_TITLE = 'review OR survey OR "meta-analysis"'
+# 副本先后：正式版的页码能引用，排最前。
+_VERSIONS = ("publishedVersion", "acceptedVersion", "submittedVersion")
 _H_LIMIT = "x-ratelimit-limit-usd"
 _H_REMAINING = "x-ratelimit-remaining-usd"
 _H_COST = "x-ratelimit-cost-usd"
@@ -106,6 +121,22 @@ class OpenAlexSearch(LiteratureSource):
             f"openalex:{'|'.join(wanted)}")
         by_key = {r.key: r for r in records}
         return [Ranking([by_key[ref] for ref in wanted if ref in by_key], 2.0)]
+
+    async def copies(self, identifier: str) -> Copies | None:
+        doi = doi_key(identifier)
+        if not doi:
+            return None
+        try:
+            work = await fetch_json(
+                self._http, f"{API}/doi:{urllib.parse.quote(doi, safe='/')}",
+                {"select": "locations,abstract_inverted_index",
+                 **({"api_key": self._key} if self._key else {})})
+        except ToolError as exc:
+            if exc.status == 404:
+                return None
+            raise
+        return Copies(abstract_from_inverted(work.get("abstract_inverted_index")),
+                      tuple(_pdf_copies(work.get("locations") or [])))
 
     async def _by_concepts(self, plan: SearchPlan, **params: str) -> tuple[list[Record], int]:
         review = plan.kind == KIND_REVIEW
@@ -169,6 +200,21 @@ def abstract_from_inverted(index: dict[str, list[int]] | None) -> str:
         return ""
     slots = {pos: word for word, positions in index.items() for pos in positions}
     return " ".join(slots[i] for i in sorted(slots))
+
+
+def _pdf_copies(locations: Sequence[dict[str, Any]]) -> list[PdfCopy]:
+    """公开的 PDF，正式版在前。PubMed Central 的副本不列：它与 Europe PMC 都拒绝程序下载。"""
+    found: dict[str, PdfCopy] = {}
+    ranked = sorted((loc for loc in locations if loc.get("is_oa")),
+                    key=lambda loc: _VERSIONS.index(loc["version"])
+                    if loc.get("version") in _VERSIONS else len(_VERSIONS))
+    for loc in ranked:
+        url, landing = str(loc.get("pdf_url") or ""), str(loc.get("landing_page_url") or "")
+        if not url and landing.lower().endswith(".pdf"):     # 有的机构库把 PDF 地址登记成网页
+            url = landing
+        if url:
+            found.setdefault(url, PdfCopy(url, loc.get("version") == _VERSIONS[0]))
+    return list(found.values())
 
 
 def _author_filter(authors: Sequence[str]) -> str:

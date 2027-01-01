@@ -187,8 +187,9 @@ async def test_read_open_pdf_marks_each_passage_with_its_page(tmp_path: Path) ->
 
     tool = ReadOpenPdf(cache_dir=tmp_path, reranker=LastFirst(), opener=_opener(pdf))
     result = await tool.call({"url": "https://x/p.pdf", "query": "drift", "passages": 1})
-    [block] = result.blocks
+    block, notes = result.blocks
     assert (block.page, block.locator) == (2, "page 2") and "second page" in block.text
+    assert notes.text.startswith("Reading notes:") and notes.page is None
 
 
 # ── 工具箱：统一装配与兜底 ──────────────────────────────────

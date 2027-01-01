@@ -313,11 +313,12 @@ export interface AskSource {
   harvard_in_text?: string;
   harvard_reference?: string;
   // 3.0.0 联网补充：外部引用的来源条目带 origin="external"；source_id 是来源栏编号 E1、E2…，
-  // tool 是给出这段原文的工具。
+  // tool 是给出这段原文的工具；basis 是依据：full_text / abstract / abstract_only。
   origin?: string;
   source_id?: string;
   capture_id?: string;
   tool?: string;
+  basis?: string;
   locator?: string;
 }
 
@@ -331,6 +332,7 @@ export interface ExternalSummary {
   registered?: number;
   rejected?: number;
   used?: number;
+  full_text?: number; // 其中读到全文的篇数
   cited?: number;
   in_library?: number;
   error?: string;

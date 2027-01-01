@@ -3,11 +3,14 @@ import React from "react";
 import { Badge } from "@/components/ds/Badge";
 import { Icon } from "@/components/ds/Icon";
 import type { AskSource } from "@/lib/api";
+import { basisKey } from "@/lib/externalApi";
+import { useI18n } from "@/lib/i18n";
 import { pageText } from "@/lib/pageText";
 
 // ─── SourceMini card ──────────────────────────────────────────
 
 export function SourceMini({ s, onClick }: { s: AskSource; onClick: () => void }) {
+  const { t } = useI18n();
   const page = pageText(s.pages, s.page_labels);
   return (
     <div
@@ -75,7 +78,7 @@ export function SourceMini({ s, onClick }: { s: AskSource; onClick: () => void }
           {s.origin === "external" && (
             // 3.0.0 外部来源：点它打开来源栏（没有库内原文可跳）；标出给出原文的工具与位置。
             <Badge tone="external">
-              <Icon name="globe" size={9} /> {s.source_id} · {s.tool}{page && ` · ${page}`}
+              <Icon name="globe" size={9} /> {s.source_id} · {s.basis ? t(basisKey(s.basis)) : s.tool}{page && ` · ${page}`}
             </Badge>
           )}
           {s.rrf_score != null && (

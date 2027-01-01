@@ -27,7 +27,12 @@ from engine.answers.answer_flow import (
     answers_in_chinese,
     excerpt_answer,
 )
-from engine.answers.answer_synthesis import context_prompt, rag_rules, with_user_system_prompt
+from engine.answers.answer_synthesis import (
+    context_prompt,
+    external_rule,
+    rag_rules,
+    with_user_system_prompt,
+)
 from engine.answers.retrieval_modes import (
     MODE_DEEP_THINKING,
     MODE_DEFAULT,
@@ -308,7 +313,7 @@ class AnswerModesMixin:
         elif self._llm_adapter is not None and has_evidence:
             llm_failed = False
             lang = prompt_lang(answer_language, question)
-            rules = rag_rules(lang, answer_language, cite=True)
+            rules = rag_rules(lang, answer_language, cite=True) + external_rule(chunks, lang)
             # deep / enhanced 的兜底合成保持原样，只有普通检索路径叠加用户系统提示。
             system_prompt = (
                 rules
