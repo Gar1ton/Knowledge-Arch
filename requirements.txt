@@ -1,6 +1,6 @@
 # Knowledge Arch 后端的核心依赖：打包时装进安装包自带的 Python 运行时（P5）。
 # 大的可选组件（本地 Embedding / LightRAG / R2）不在这里，见 requirements-additional.txt，
-# 由应用内「偏好设置 › 组件」按需安装到数据目录的 extras/（P3）。
+# 由应用内「偏好设置 › 运行与组件」按需安装到数据目录的 extras/（P3）。
 
 aiosqlite                  # SQLite 事实源与分块仓储
 PyMuPDF>=1.24,<2.0         # PDF 原件处理与 C 层文本/版面抽取内核
