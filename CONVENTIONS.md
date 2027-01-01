@@ -26,6 +26,8 @@
 - `frontend/lib/api.ts` 已冻结：新增前端 HTTP 客户端一律按域建 `frontend/lib/<domain>Api.ts`。
 - `server/routes/*.py` 只做 HTTP 参数提取、调 `api`、序列化响应，禁止绕过 `engine/api.py` 直接导入业务子包内部实现。
 
+- **用色**：先看 `frontend/styles/ds-tokens.css` 开头的五类（中性 / 强调 / 状态 / 分类 / 标记）再取令牌，不写死颜色。强调色只给当前位置与选中、主按钮、链接与引用、键盘焦点；图标、标题、页码、数字用中性色。改令牌须过 `tests/frontend/test_theme_tokens.py`（对比度 ≥ 4.5:1、强调色不撞状态色）。
+
 ## 4. 测试与验证约定
 
 - 改公开契约或路由必须同步补测试；优先用内存仓储/测试替身做隔离测试。

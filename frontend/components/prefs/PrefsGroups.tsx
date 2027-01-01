@@ -161,7 +161,7 @@ export function AppearanceGroup({ onSaveSetting }: { onSaveSetting: (key: string
         </Field>
         <UiScaleField />
       </Card>
-      <Card title={t("settings_theme_gallery")} icon="sparkle" badge={<Badge tone="accent">{t("settings_theme_gallery_badge")}</Badge>}>
+      <Card title={t("settings_theme_gallery")} icon="sparkle" badge={<Badge tone="neutral">{t("settings_theme_gallery_badge")}</Badge>}>
         <div style={{ fontSize: 12, color: "var(--fg-muted)", lineHeight: 1.55, marginTop: 4 }}>
           {t("settings_theme_gallery_hint")}
         </div>
@@ -209,7 +209,7 @@ export function StorageGroup() {
         <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-end" }}>
           <code style={{ fontSize: 11, maxWidth: 360, overflowWrap: "anywhere" }}>{info?.data_dir ?? "—"}</code>
           {override && override !== info?.data_dir && (
-            <span style={{ fontSize: 11, color: "var(--warn, var(--accent))" }}>
+            <span style={{ fontSize: 11, color: "var(--warn)" }}>
               {t("prefs_storage_next_launch", { path: override })}
             </span>
           )}
@@ -282,7 +282,7 @@ export function LocalModelsGroup() {
 
 function componentStateBadge(c: ComponentStatus, t: ReturnType<typeof useI18n>["t"]) {
   if (c.state === "installed") {
-    return <Badge tone={c.active ? "ok" : "accent"}>{c.active ? t("comp_state_active") : t("comp_state_installed")}</Badge>;
+    return <Badge tone={c.active ? "ok" : "neutral"}>{c.active ? t("comp_state_active") : t("comp_state_installed")}</Badge>;
   }
   if (c.state === "stale") return <Badge tone="warn">{t("comp_state_stale")}</Badge>;
   if (c.importable) return <Badge tone="ok">{t("comp_state_bundled")}</Badge>;

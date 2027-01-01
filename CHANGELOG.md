@@ -4,8 +4,20 @@
 
 ## [Unreleased]
 
+## [v3.2.1] — 2027-01-01
+
 ### 增强 (Added & Improved)
 
+- **PDF 阅读支持双页并排与滚轮缩放（P68）**（新增 `frontend/lib/pdfLayout.ts`、`usePdfZoom.ts`、`PdfToolbar.tsx`、`PdfAnnotationsSidebar.tsx`；`PdfViewer.tsx`、`PdfPage.tsx`、`Icon.tsx`）。
+  - *双页*：工具栏一键切换，翻页按一屏走；书和对开扫描件可让封面单独一页。打开时让整个对开页都看得见，横竖混排的页在书脊处对齐；选择记在本机。切换只改 CSS grid 的列，不重新挂载页面。
+  - *缩放*：Ctrl/⌘ + 滚轮（或触控板捏合）以光标为中心，光标下的内容不动；按钮以视口中央为中心。范围由 50%–240% 放宽到 25%–400%。缩放时先拉伸已画好的页面，停下才重画，不再闪白；单页画布限 1,670 万像素，防止放得很大时占满显存。
+  - 测试：新增 `tests/frontend/test_pdf_layout.py`。
+- **重做配色：调色盘分五类，强调色只留给该强调的地方（P69）**（`frontend/styles/ds-tokens.css`、`lib/theme.ts`、`app/layout.tsx`、`ThemeGallery.tsx` 及用色的组件）。
+  - *分类*：中性（层次）、强调（在哪、能点什么）、状态（好 / 注意 / 坏 / 进行中）、分类（外部来源、批注）、标记（PDF 纸面高亮）。数据流页原来另有一套状态色，现在与全站同一套。
+  - *强调区域*：只用于当前位置与选中、主按钮与开关、链接与引用编号、键盘焦点。弹窗和卡片图标、对话标题、块编号、分数、DOI、检索方式标签退回中性；用户提问由实心强调色改为浅底；选中行由黑白反转改为带色浅底；锁定的回答不再画一圈强调框，标签不再用警告橙；外部来源固定用紫色；列表里的「待重建」只有符号是橙色。
+  - *主题*：三套——石墨·钴蓝（默认）、雾灰·青、暖灰·梅紫，共用一套明度阶梯。原来的 6 套移除，已选的自动换成最接近的一套（Nox / Juno / Augustus → 石墨，Selune → 雾灰，Venus / Folio → 暖灰），本机缓存与后端设置里的旧名字都认。
+  - *可读性*：辅助文字的对比度原来只有 2.5–3.1，橙色提醒在浅色下 2.6–2.9；现在三套主题明暗两版、各种底色上都不低于 4.5。新增 `tests/frontend/test_theme_tokens.py` 守住这条线。
+- **左侧文件栏层级更清楚（P68）**（`CollectionTree.tsx`、新增 `CollectionTree.module.css`；`DocList.tsx`）。引导线、字重、颜色一起表示层级；长名字折到两行；篇数右对齐成一列，与 ⋯ 共用一格；Zotero / 本地两组可折叠、滚动时停在顶上；展开状态记在本机；选中项被折叠时在上一级做记号；可用方向键操作。阅读时的论文列表同样折到两行，组名放不下时先截上级路径。
 - **联网检索按各文献库的特性写查询，应用内与 skill 共用一个检索工具 `search_literature`（P67）。** 以前模型把同一串词原样发给每个库，结果各占一份又截掉三到四成。现在模型只给 2–3 组概念（每组是同义写法，可加作者、标题、年份、综述 / 图书），其余由代码完成。
   - *各库查询*（`engine/papers/tools/{openalex,arxiv,crossref,openlibrary,semantic_scholar}.py`，接口 `LiteratureSource` 在 `base.py`）：OpenAlex 在标题与摘要里做布尔 + 短语匹配，相关度与被引量各排一次，控制在 5 个操作符以内（超过时每秒只准 1 次）；arXiv 每个词都带字段前缀（它把空格当「或」）；Open Library 只比最具体的那组概念；Semantic Scholar 改走支持布尔的批量接口；Crossref 只查已知的标题或作者。不满一页就去掉最后一组概念再查。
   - *合并*（新增 `engine/domain/literature.py`、`engine/papers/tools/search_literature.py`；`registry.py`）：各库并行，一个库失败或超时只少它那一份，最后一块「Search notes」写明；按 DOI、arXiv 编号、标题去重，正式发表的版本作主记录；再取这批论文共同引用的文献（奠基论文的用词常与后来不同，靠词找不到）；最后用 Crossref 一次核对撤稿、作者的姓与名，并补缺字段。最多 20 篇、2 万字，书目完整，摘要平分剩下的字数。
@@ -13,6 +25,10 @@
   - *skill*：新增命令 `search-literature --concept "a | b" --concept "c | d"`，一次查完所有库，不用写嵌套 JSON；`research.md` 改写检索方法。旧版 skill 的单库命令仍可用。
   - *界面*（`ToolsPanel.tsx`、`SourcesViews.tsx`、`SourceDetail.tsx`、`externalApi.ts`）：工具面板把文献库单独成组；检索词写成「a | b + c | d」。
   - 测试：新增 `test_literature_search.py`（21 项），补充 `test_tools.py`、`test_knowledge_arch_skill_client.py`。
+
+### 修复 (Fixed)
+
+- **PDF 放大到比窗口宽时左半边滚不到、查找时缩放会跳回命中处、按钮缩放后位置跑偏、进出全屏后丢失当前页（P68）**（`PdfViewer.tsx`、`PdfPage.tsx`）。
 
 ## [v3.2.0] — 2026-12-27
 

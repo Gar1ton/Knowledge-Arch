@@ -41,7 +41,7 @@ export function DeleteCollectionDialog({ collectionName, defaultCollectionName, 
         position: "fixed",
         inset: 0,
         zIndex: Z.dialog,
-        background: "rgba(22,23,26,.46)",
+        background: "var(--overlay)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -148,7 +148,7 @@ export function DeleteCollectionDialog({ collectionName, defaultCollectionName, 
             style={{
               background: canConfirm ? "var(--danger)" : "var(--bg-inset)",
               border: "1px solid transparent",
-              color: canConfirm ? "#fff" : "var(--fg-subtle)",
+              color: canConfirm ? "var(--danger-fg)" : "var(--fg-subtle)",
               borderRadius: "var(--radius-xl)",
               padding: "7px 16px",
               fontSize: 12.5,
@@ -165,8 +165,8 @@ export function DeleteCollectionDialog({ collectionName, defaultCollectionName, 
               <>
                 <span style={{
                   width: 10, height: 10, borderRadius: "50%",
-                  border: "2px solid rgba(255,255,255,0.4)",
-                  borderTopColor: "#fff",
+                  border: "2px solid color-mix(in srgb, currentColor 40%, transparent)",
+                  borderTopColor: "currentColor",
                   animation: "spin .6s linear infinite",
                   display: "inline-block",
                 }} />
@@ -224,7 +224,7 @@ export function NewCollectionDialog({ onClose, onCreated, parentKey, parentName 
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       style={{
         position: "fixed", inset: 0, zIndex: Z.dialog,
-        background: "rgba(22,23,26,.46)",
+        background: "var(--overlay)",
         display: "flex", alignItems: "center", justifyContent: "center",
         animation: "overlayIn .15s ease",
       }}
@@ -282,7 +282,7 @@ export function NewCollectionDialog({ onClose, onCreated, parentKey, parentName 
             style={{
               background: name.trim() && !creating ? "var(--accent)" : "var(--bg-inset)",
               border: "1px solid transparent",
-              color: name.trim() && !creating ? "var(--accent-fg, #fff)" : "var(--fg-subtle)",
+              color: name.trim() && !creating ? "var(--accent-fg)" : "var(--fg-subtle)",
               borderRadius: "var(--radius-xl)", padding: "7px 16px",
               fontSize: 12.5, fontWeight: 600,
               cursor: name.trim() && !creating ? "pointer" : "not-allowed",
@@ -294,7 +294,7 @@ export function NewCollectionDialog({ onClose, onCreated, parentKey, parentName 
               <>
                 <span style={{
                   width: 10, height: 10, borderRadius: "50%",
-                  border: "2px solid rgba(255,255,255,0.4)", borderTopColor: "#fff",
+                  border: "2px solid color-mix(in srgb, currentColor 40%, transparent)", borderTopColor: "currentColor",
                   animation: "spin .6s linear infinite", display: "inline-block",
                 }} />
                 {t("file_new_collection_creating")}
@@ -342,7 +342,7 @@ export function RenameCollectionDialog({ collection, onClose, onRenamed }: Renam
     <div
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       style={{
-        position: "fixed", inset: 0, zIndex: Z.dialog, background: "rgba(22,23,26,.46)",
+        position: "fixed", inset: 0, zIndex: Z.dialog, background: "var(--overlay)",
         display: "flex", alignItems: "center", justifyContent: "center", animation: "overlayIn .15s ease",
       }}
     >
@@ -377,7 +377,7 @@ export function RenameCollectionDialog({ collection, onClose, onRenamed }: Renam
           <button type="button" onClick={handleSave} disabled={!name.trim() || saving} style={{
             background: name.trim() && !saving ? "var(--accent)" : "var(--bg-inset)",
             border: "1px solid transparent",
-            color: name.trim() && !saving ? "var(--accent-fg, #fff)" : "var(--fg-subtle)",
+            color: name.trim() && !saving ? "var(--accent-fg)" : "var(--fg-subtle)",
             borderRadius: "var(--radius-xl)", padding: "7px 16px", fontSize: 12.5, fontWeight: 600,
             cursor: name.trim() && !saving ? "pointer" : "not-allowed", fontFamily: "inherit",
           }}>

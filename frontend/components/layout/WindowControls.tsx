@@ -68,7 +68,7 @@ function WindowButton({
         ...BUTTON,
         ...(hover
           ? danger
-            ? { background: "var(--danger)", color: "var(--danger-fg, #fff)" }
+            ? { background: "var(--danger)", color: "var(--danger-fg)" }
             : { background: "var(--bg-inset)", color: "var(--fg)" }
           : null),
       }}

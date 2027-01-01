@@ -143,7 +143,7 @@ export function ModelRuntimePanel({
         title={t("models_vram_section")}
         icon="chip"
         badge={
-          <Badge tone={accelerator ? "accent" : "neutral"}>
+          <Badge tone="neutral">
             {accelerator ? t("models_vram_badge_gpu") : t("models_vram_badge_cpu")}
           </Badge>
         }

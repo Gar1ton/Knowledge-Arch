@@ -86,7 +86,7 @@ export function ReadingSidebar({ docId, openNotes }: { docId: string; openNotes:
             border: "none",
             background: "transparent",
             cursor: "pointer",
-            color: "var(--accent)",
+            color: "var(--fg-muted)",
             fontSize: 12,
             fontWeight: 600,
             fontFamily: "var(--font-sans)",

@@ -1,6 +1,6 @@
 import React from "react";
 
-type Tone = "neutral" | "accent" | "info" | "ok" | "warn" | "danger" | "violet";
+type Tone = "neutral" | "ok" | "warn" | "danger" | "external";
 
 interface BadgeProps {
   tone?: Tone;
@@ -10,12 +10,11 @@ interface BadgeProps {
 
 const TONES: Record<Tone, { bg: string; fg: string }> = {
   neutral: { bg: "var(--bg-inset)", fg: "var(--fg-muted)" },
-  accent:  { bg: "var(--accent-soft)", fg: "var(--accent)" },
-  info:    { bg: "var(--info-soft)", fg: "var(--info)" },
   ok:      { bg: "var(--ok-soft)", fg: "var(--ok)" },
   warn:    { bg: "var(--warn-soft)", fg: "var(--warn)" },
   danger:  { bg: "var(--danger-soft)", fg: "var(--danger)" },
-  violet:  { bg: "var(--ann-purple-bg)", fg: "var(--ann-purple)" },
+  // 分类色：来自库外的文献。
+  external: { bg: "var(--cat-external-soft)", fg: "var(--cat-external)" },
 };
 
 export function Badge({ tone = "neutral", children, style }: BadgeProps) {

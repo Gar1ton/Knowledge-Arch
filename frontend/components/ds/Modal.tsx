@@ -77,7 +77,7 @@ export function Modal({ title, icon, onClose, footer, children, width = 880, hei
           }}
         >
           {icon && (
-            <span style={{ display: "inline-flex", color: "var(--accent)" }}>
+            <span style={{ display: "inline-flex", color: "var(--fg-muted)" }}>
               <Icon name={icon} size={18} />
             </span>
           )}

@@ -41,7 +41,7 @@ export function FullTextConfirmDialog({
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(0,0,0,.35)",
+        background: "var(--overlay)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",

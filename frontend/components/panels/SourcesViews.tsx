@@ -31,7 +31,7 @@ function SourceCard({ s, selected, onSelect, t }: {
       <div className="src-card-origin">
         <Icon name="link" size={11} />
         {t("src_origin_line", { tool: s.tool, call: s.call_label, n: s.block + 1 })}
-        {s.import && <span className={`src-pill ${s.import.status === "imported" ? "is-info" : "is-warn"}`}>
+        {s.import && <span className={`src-pill ${s.import.status === "imported" ? "is-ok" : "is-warn"}`}>
           {s.import.status === "imported" ? t("imp_state_imported") : t("imp_state_pending")}
         </span>}
       </div>

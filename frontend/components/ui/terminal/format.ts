@@ -28,7 +28,7 @@ export function levelColor(level: LevelKey): string {
   if (level === "ERROR") return "var(--danger)";
   if (level === "WARNING") return "var(--warn)";
   if (level === "DEBUG") return "var(--fg-subtle)";
-  return "var(--accent)";
+  return "var(--info)";
 }
 
 /** ERROR/WARNING 行的整行底色，提升扫描性；其余级别返回 undefined。 */

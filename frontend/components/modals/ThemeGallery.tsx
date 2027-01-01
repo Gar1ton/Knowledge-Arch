@@ -5,7 +5,7 @@ import { useI18n, type I18nKey } from "@/lib/i18n";
 import { THEMES, type ThemeName, getColorTheme, setColorTheme } from "@/lib/theme";
 
 /*
- * ThemeGallery：2×3 主题预览卡片网格。
+ * ThemeGallery：主题预览卡片（一行三张）。
  * 卡片内层 div 设 data-theme={name}，构成 ds-tokens.css 的「主题边界」——
  * 派生块选择器为 `:root, [data-theme]` / `.dark, .dark [data-theme]`，
  * 因此内部 var(--bg)/--surface/--accent… 即为目标主题的真实 token，
@@ -13,12 +13,9 @@ import { THEMES, type ThemeName, getColorTheme, setColorTheme } from "@/lib/them
  */
 
 const THEME_LABEL_KEY: Record<ThemeName, I18nKey> = {
-  venus: "settings_theme_venus",
-  nox: "settings_theme_nox",
-  juno: "settings_theme_juno",
-  augustus: "settings_theme_augustus",
-  selune: "settings_theme_selune",
-  folio: "settings_theme_folio",
+  graphite: "settings_theme_graphite",
+  mist: "settings_theme_mist",
+  plum: "settings_theme_plum",
 };
 
 export function ThemeGallery({ onChange }: { onChange?: (name: ThemeName) => void } = {}) {
@@ -76,16 +73,10 @@ function ThemeCard({
         transition: "border-color .15s, box-shadow .15s",
       }}
     >
-      {/* 主题边界：内部全部 token 解析为目标主题；归零 --mode-tint 使预览不受 LightRAG 偏色影响 */}
+      {/* 主题边界：内部全部 token 解析为目标主题 */}
       <div
         data-theme={name}
-        style={
-          {
-            background: "var(--bg)",
-            padding: 10,
-            "--mode-tint": "0%",
-          } as React.CSSProperties
-        }
+        style={{ background: "var(--bg)", padding: 10 }}
       >
         {/* 迷你顶栏：surface 条 + accent 圆点 + 占位文字线 */}
         <div
