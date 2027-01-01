@@ -33,7 +33,6 @@ class InMemoryZoteroMixin:
     _zitem_tags: dict[tuple[str, str], list[ZoteroTag]]
     _zrelations: set[tuple[str, str, str, str]]
     _source_account_bindings: dict[str, dict[str, str]]
-    _zotero_account_identities: dict[str, dict[str, str]]
 
     async def upsert_zotero_library(self, library: ZoteroLibrary) -> None:
         self._zlibraries[library.library_id] = copy.deepcopy(library)
@@ -167,21 +166,6 @@ class InMemoryZoteroMixin:
         self._source_account_bindings[source] = {
             "account_id": account_id,
             "account_name": account_name,
-        }
-
-
-    async def get_zotero_account_identity(self, namespace: str) -> dict[str, str] | None:
-        value = self._zotero_account_identities.get(namespace)
-        return copy.deepcopy(value) if value else None
-
-
-    async def link_zotero_account_identity(
-        self, namespace: str, account_key: str, library_id: str, access_mode: str
-    ) -> None:
-        self._zotero_account_identities[namespace] = {
-            "account_key": account_key,
-            "library_id": library_id,
-            "access_mode": access_mode,
         }
 
 

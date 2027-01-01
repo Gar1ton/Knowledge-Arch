@@ -773,3 +773,21 @@ async def test_chat_message_meta_round_trips(sqlite_store: SQLiteSourceDocumentS
     messages = await sqlite_store.get_chat_messages("conv")
     assert messages[0]["meta"] == {}
     assert messages[1]["meta"] == meta
+
+
+async def test_moved_notes_survive_deleting_their_old_document(
+    sqlite_store: SQLiteSourceDocumentStore,
+) -> None:
+    """同一篇论文的两份镜像合成一份（P74）：笔记先改挂，再删多出的那份，不随级联删除。"""
+    from engine.domain.models import ScopedNote
+
+    for doc_id in ("1_I_A", "123_I_A"):
+        await sqlite_store.add_document(SourceDocument(
+            doc_id=doc_id, title="t", file_path="/t.pdf", content_type="application/pdf",
+            size_bytes=1, content_hash="h", collection="c"))
+    await sqlite_store.add_scoped_note(ScopedNote(
+        id="n1", scope_type="document", scope_key="123_I_A", doc_id="123_I_A", content="mine"))
+    await sqlite_store.move_document_notes("123_I_A", "1_I_A")
+    await sqlite_store.delete_document("123_I_A")
+    [note] = await sqlite_store.list_scoped_notes("document", "1_I_A")
+    assert (note.id, note.doc_id, note.content) == ("n1", "1_I_A", "mine")

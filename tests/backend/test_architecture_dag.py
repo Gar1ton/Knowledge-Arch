@@ -227,10 +227,9 @@ def test_server_routes_do_not_bypass_engine_facade() -> None:
     )
 
 
-# 仅保留 mixin 间仍需经 `self.<helper>` 调用的 17 个私有委托；严禁继续往 engine/api.py 堆私有透传。
+# 仅保留 mixin 间仍需经 `self.<helper>` 调用的 16 个私有委托；严禁继续往 engine/api.py 堆私有透传。
 _ALLOWED_API_PRIVATE_PASSTHROUGHS = frozenset({
     "_zotero_server_key",
-    "_check_zotero_access_mode_switch",
     "_mark_lightrag_pending",
     "_lightrag_cleanup",
     "_track_ask_task",

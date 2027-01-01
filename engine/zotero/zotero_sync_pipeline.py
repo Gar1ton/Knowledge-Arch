@@ -26,7 +26,6 @@ from typing import TYPE_CHECKING
 
 from engine.documents.ingest_manager import make_document_id, resolve_filename_biblio_hint
 from engine.domain.models import (
-    Collection,
     DocumentLifecycle,
     DocumentOrigin,
 )
@@ -38,6 +37,7 @@ from engine.settings.config import (
     ZOTERO_SYNC_STRICT,
 )
 from engine.zotero import paths as zpaths
+from engine.zotero.mirror_identity import adopt_known_library, merge_retired_copies
 from engine.zotero.orphan_bundles import remove_orphan_bundles
 from engine.zotero.sqlite_reader import ZoteroSnapshot, ZoteroSqliteReader
 from engine.zotero.web_api import (
@@ -45,6 +45,13 @@ from engine.zotero.web_api import (
     ZoteroWebApiError,
     ZoteroWebApiReader,
     current_key_identity,
+)
+from engine.zotero.zotero_collection_tree import (
+    DEFAULT_ZOTERO_COLLECTION,
+    ensure_unfiled_home,
+    sync_collection_tree,
+    unfiled_coll_key,
+    zotero_coll_key,
 )
 from engine.zotero.zotero_push_claims import claim_document, current_document_ids, push_claims
 from engine.zotero.zotero_rename import AttachmentRenames
@@ -63,24 +70,13 @@ from engine.zotero.zotmoov import (
 
 if TYPE_CHECKING:
     from engine.documents.ingest_manager import IngestManager
+    from engine.domain.models import SourceDocument
     from engine.settings.config import Config, ZoteroSyncConfig
     from engine.storage.base import SourceDocumentStore
     from engine.zotero.zotero_sync_job import ZoteroSyncJob
 
 logger = logging.getLogger("ZoteroSync")
 
-# 同步来源默认归属集合（item 未挂任何 Zotero 集合时的 KB home）。
-DEFAULT_ZOTERO_COLLECTION = "Zotero"
-
-
-def _zotero_coll_key(library_id: str, collection_key: str) -> str:
-    """统一 collections 树中 Zotero 集合的稳定 coll_key（跨 library 唯一）。"""
-    return f"{library_id}:{collection_key}"
-
-
-def _unfiled_coll_key(library_id: str) -> str:
-    """某 library 下「未归入任何 Zotero 集合」条目的合成 home 集合 coll_key。"""
-    return f"{library_id}:__unfiled__"
 
 # 可选副作用回调类型（组合根注入；单测可不注入）。
 IndexCb = Callable[[str, str], Awaitable[None]]
@@ -104,6 +100,8 @@ class ZoteroSyncResult:
     changed_document_ids: list[str] = field(default_factory=list)
     removed_document_ids: list[str] = field(default_factory=list)
     detached_document_ids: list[str] = field(default_factory=list)
+    # 以前切换读法时多出来的那份，已并进保留的一份。
+    merged_document_ids: list[str] = field(default_factory=list)
     reattached_document_ids: list[str] = field(default_factory=list)
     skipped_unchanged: int = 0
     errors: list[str] = field(default_factory=list)
@@ -120,6 +118,7 @@ class ZoteroSyncResult:
             "changed": list(self.changed_document_ids),
             "removed": list(self.removed_document_ids),
             "detached": list(self.detached_document_ids),
+            "merged": list(self.merged_document_ids),
             "reattached": list(self.reattached_document_ids),
             "skipped_unchanged": self.skipped_unchanged,
             "errors": list(self.errors),
@@ -280,8 +279,9 @@ class ZoteroSyncPipeline:
         if progress is not None:
             progress.items_total = len(snapshot.items)
             progress.set_stage(ZOTERO_STAGE_MIRRORING)
+        retired = await adopt_known_library(self._store, snapshot)
         renames = await AttachmentRenames.before_mirror(self._store, snapshot.library.library_id)
-        await self._mirror_tables(snapshot)
+        await self._mirror_tables(snapshot, retired)
         claims = await push_claims(self._store)
         result.items_mirrored = len(snapshot.items)
         result.collections_mirrored = len(snapshot.collections)
@@ -305,7 +305,7 @@ class ZoteroSyncPipeline:
 
         if progress is not None:
             progress.set_stage(ZOTERO_STAGE_APPLYING_REMOVALS)
-        await self._apply_removals(cfg, snapshot, result=result, claims=claims)
+        await self._apply_removals(cfg, snapshot, result=result, claims=claims, retired=retired)
 
         if progress is not None:
             progress.set_stage(ZOTERO_STAGE_FINALIZING)
@@ -369,12 +369,12 @@ class ZoteroSyncPipeline:
 
     # ── 镜像表 ────────────────────────────────────────────────
 
-    async def _mirror_tables(self, snapshot: ZoteroSnapshot) -> None:
+    async def _mirror_tables(self, snapshot: ZoteroSnapshot, retired: set[str]) -> None:
         await self._store.upsert_zotero_library(snapshot.library)
         for coll in snapshot.collections:
             await self._store.upsert_zotero_collection(coll)
         # 把 Zotero 集合树派生进统一 collections（树形 + 只读），供 UI/ask/lightrag 共用。
-        await self._sync_zotero_tree_into_collections(snapshot)
+        await sync_collection_tree(self._store, snapshot, retired)
         for item in snapshot.items:
             await self._store.upsert_zotero_item(item)
         for att in snapshot.attachments:
@@ -417,7 +417,7 @@ class ZoteroSyncPipeline:
         item_coll_keys: dict[str, list[str]] = {}
         for coll_key, item_key in snapshot.collection_items:
             primary_coll.setdefault(item_key, coll_name_by_key.get(coll_key, ""))
-            item_coll_keys.setdefault(item_key, []).append(_zotero_coll_key(lib, coll_key))
+            item_coll_keys.setdefault(item_key, []).append(zotero_coll_key(lib, coll_key))
 
         link_only = cfg.storage_mode in (ZOTERO_STORAGE_LINKED, ZOTERO_STORAGE_ZOTMOOV)
         link_root_override = (
@@ -449,7 +449,7 @@ class ZoteroSyncPipeline:
             # 多归属真相源：item 的全部所属集合 coll_key；未挂集合则归入合成 unfiled home。
             coll_keys = list(dict.fromkeys(item_coll_keys.get(item_key, [])))
             if not coll_keys:
-                coll_keys = [_unfiled_coll_key(lib)]
+                coll_keys = [unfiled_coll_key(lib)]
 
             existing = await self._store.get_document(document_id)
             was_detached = (
@@ -468,6 +468,7 @@ class ZoteroSyncPipeline:
             ):
                 # 增量未变更：直接跳过，且**绝不下载**（web 模式不再每次重下整库的关键）。
                 # 即便跳过清洗，也刷新多归属（覆盖迁移期临时归属，保证树形归属正确）。
+                await ensure_unfiled_home(self._store, lib, DEFAULT_ZOTERO_COLLECTION, coll_keys)
                 await self._store.set_document_collections(document_id, coll_keys)
                 result.skipped_unchanged += 1
                 if progress is not None:
@@ -486,7 +487,7 @@ class ZoteroSyncPipeline:
                 continue  # linked_url / 文件缺失 / 下载失败：仅镜像元数据，不清洗。
 
             collection = primary_coll.get(item_key) or DEFAULT_ZOTERO_COLLECTION
-            await self._ensure_unfiled_home(lib, collection, coll_keys)
+            await ensure_unfiled_home(self._store, lib, collection, coll_keys)
             tags = [t.tag for t in snapshot.item_tags.get(item_key, [])]
             # 独立附件（无 parent item）或有 parent item 但 Zotero 侧就是没填书目字段时，
             # `att.filename` 若长得像「作者 (年份) - 标题」，可确定性提取一份猜测；Zotero 自带
@@ -606,14 +607,18 @@ class ZoteroSyncPipeline:
 
     async def _apply_removals(
         self, cfg: ZoteroSyncConfig, snapshot: ZoteroSnapshot, *, result: ZoteroSyncResult,
-        claims: dict[str, str] | None = None,
+        claims: dict[str, str], retired: set[str],
     ) -> None:
+        lib = snapshot.library.library_id
+        pdfs = [a for a in snapshot.attachments if _is_pdf(a.content_type, a.filename)]
+        current_ids = current_document_ids(lib, pdfs, claims)
+        if retired:
+            result.merged_document_ids = await merge_retired_copies(
+                self._store, snapshot, current_ids, retired,
+                delete=self._delete_document, library_dir=self._ingest.library_dir)
         if cfg.sync_mode == ZOTERO_SYNC_ARCHIVE:
             return  # 归档堆栈：只增不删。
 
-        lib = snapshot.library.library_id
-        pdfs = [a for a in snapshot.attachments if _is_pdf(a.content_type, a.filename)]
-        current_ids = current_document_ids(lib, pdfs, claims or {})
         existing_docs = await self._store.list_documents()
         for doc in existing_docs:
             if doc.origin != DocumentOrigin.ZOTERO or doc.library_id != lib:
@@ -621,12 +626,8 @@ class ZoteroSyncPipeline:
             if doc.doc_id in current_ids:
                 continue
             if cfg.sync_mode == ZOTERO_SYNC_STRICT:
-                # 严格镜像：硬删除（含 Milvus + LRAG 清理；旧版遗留的 detached 也一并清掉）。
-                if self._remove_index is not None:
-                    await _safe(self._remove_index(doc.doc_id))
-                if self._lightrag_cleanup is not None:
-                    await _safe(self._lightrag_cleanup(doc.doc_id, doc.collection))
-                await self._store.delete_document(doc.doc_id)
+                # 严格镜像：硬删除（旧版遗留的 detached 也一并清掉）。
+                await self._delete_document(doc)
                 result.removed_document_ids.append(doc.doc_id)
             else:  # conservative：脱管，保留 LRAG workspace + 制品包，移除 Milvus，标 detached。
                 if doc.lifecycle_state != DocumentLifecycle.DETACHED:
@@ -640,57 +641,13 @@ class ZoteroSyncPipeline:
             await asyncio.to_thread(remove_orphan_bundles, self._ingest.library_dir, lib, known,
                                     result.removed_document_ids)
 
-    # ── 助手 ──────────────────────────────────────────────────
-
-    async def _sync_zotero_tree_into_collections(self, snapshot: ZoteroSnapshot) -> None:
-        """把 Zotero 集合树派生进统一 collections 表（树形 + 只读）。
-
-        统一表是 zotero_collections 镜像表的「投影」：coll_key=lib:zkey、parent_key=lib:父zkey，
-        origin=ZOTERO/read_only=1。同步后清理本 library 中不在快照内的 zotero 集合
-        （含 Zotero 侧删除的集合，以及 018 迁移产生的无命名空间临时行），保持树形与上游一致。
-        """
-        lib = snapshot.library.library_id
-        snapshot_keys: set[str] = set()
-        for coll in snapshot.collections:
-            ck = _zotero_coll_key(lib, coll.collection_key)
-            parent = (
-                _zotero_coll_key(lib, coll.parent_collection_key)
-                if coll.parent_collection_key
-                else ""
-            )
-            await self._store.upsert_collection(
-                Collection(
-                    name=coll.name,
-                    coll_key=ck,
-                    parent_key=parent,
-                    origin=DocumentOrigin.ZOTERO,
-                    read_only=True,
-                    zotero_collection_key=coll.collection_key,
-                    library_id=lib,
-                )
-            )
-            snapshot_keys.add(ck)
-        # 清理陈旧 zotero 集合：本库内不在快照的 + 无命名空间的迁移临时行（coll_key 无冒号）。
-        for c in await self._store.list_collections():
-            if c.origin != DocumentOrigin.ZOTERO or c.coll_key in snapshot_keys:
-                continue
-            if c.library_id == lib or ":" not in c.coll_key:
-                await self._store.delete_collection_by_key(c.coll_key)
-
-    async def _ensure_unfiled_home(
-        self, library_id: str, name: str, coll_keys: list[str]
-    ) -> None:
-        """确保 item 归属的集合在统一表中存在；未挂任何 Zotero 集合时建合成 unfiled home。"""
-        if coll_keys == [_unfiled_coll_key(library_id)]:
-            await self._store.upsert_collection(
-                Collection(
-                    name=name or DEFAULT_ZOTERO_COLLECTION,
-                    coll_key=_unfiled_coll_key(library_id),
-                    origin=DocumentOrigin.ZOTERO,
-                    read_only=True,
-                    library_id=library_id,
-                )
-            )
+    async def _delete_document(self, doc: SourceDocument) -> None:
+        """删记录、向量与图谱贡献；制品包由 `remove_orphan_bundles` 收走。"""
+        if self._remove_index is not None:
+            await _safe(self._remove_index(doc.doc_id))
+        if self._lightrag_cleanup is not None:
+            await _safe(self._lightrag_cleanup(doc.doc_id, doc.collection))
+        await self._store.delete_document(doc.doc_id)
 
 
 def _is_pdf(content_type: str, filename: str) -> bool:

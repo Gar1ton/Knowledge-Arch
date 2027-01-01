@@ -374,6 +374,20 @@ async def test_pull_derives_unified_tree_and_membership(tmp_path: Path) -> None:
     assert [d.doc_id for d in listed] == [DOC_ID]
 
 
+async def test_unfiled_papers_keep_their_collection_on_the_next_sync(tmp_path: Path) -> None:
+    """没归入任何集合的论文：再同步一次（论文没变、跳过入库），所在的集合不能消失。"""
+    data_dir = tmp_path / "Zotero"
+    data_dir.mkdir()
+    _build_zotero_db(data_dir, version=1)
+    _add_standalone_attachment(data_dir, "SOLO", "solo.pdf")
+    store, pipeline, *_ = _pipeline(tmp_path, data_dir, "strict")
+    for _ in range(2):
+        await pipeline.pull()
+        [doc] = [d for d in await store.list_documents() if d.attachment_key == "SOLO"]
+        known = {c.coll_key for c in await store.list_collections()}
+        assert doc.collection_keys == [f"{LIB}:__unfiled__"] and set(doc.collection_keys) <= known
+
+
 async def test_pull_strict_hard_deletes_removed(tmp_path: Path) -> None:
     data_dir = tmp_path / "Zotero"
     data_dir.mkdir()

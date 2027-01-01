@@ -367,48 +367,6 @@ class SQLiteZoteroMixin:
         await self._db.commit()
 
 
-    async def get_zotero_account_identity(self, namespace: str) -> dict[str, str] | None:
-        async with self._db.execute(
-            "SELECT account_key, library_id, access_mode "
-            "FROM zotero_account_identities WHERE namespace = ?",
-            (namespace,),
-        ) as cursor:
-            row = await cursor.fetchone()
-        if row is None:
-            return None
-        return {
-            "account_key": str(row[0]),
-            "library_id": str(row[1]),
-            "access_mode": str(row[2]),
-        }
-
-
-    @_locked_write
-    async def link_zotero_account_identity(
-        self, namespace: str, account_key: str, library_id: str, access_mode: str
-    ) -> None:
-        await self._db.execute(
-            """
-            INSERT INTO zotero_account_identities
-                (namespace, account_key, library_id, access_mode, linked_at)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(namespace) DO UPDATE SET
-                account_key = excluded.account_key,
-                library_id = excluded.library_id,
-                access_mode = excluded.access_mode,
-                linked_at = excluded.linked_at
-            """,
-            (
-                namespace,
-                account_key,
-                library_id,
-                access_mode,
-                datetime.now(timezone.utc).isoformat(),
-            ),
-        )
-        await self._db.commit()
-
-
     @_locked_write
     async def purge_zotero_mirror(self) -> None:
         """单事务删除 Zotero 镜像；documents 外键级联清理 chunks/sync 等。"""

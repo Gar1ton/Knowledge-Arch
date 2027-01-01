@@ -313,6 +313,11 @@ class SourceDocumentStore(FigureRepository, ToolLedgerRepository, ImportLedgerRe
         ...
 
     @abstractmethod
+    async def move_document_notes(self, from_doc_id: str, to_doc_id: str) -> None:
+        """把一篇文档的笔记改挂到另一篇（同一篇论文的两份镜像合成一份时用）。"""
+        ...
+
+    @abstractmethod
     async def get_scoped_note(self, note_id: str) -> ScopedNote | None:
         """按 note id 获取笔记；不存在返回 None。"""
         ...
@@ -611,18 +616,6 @@ class SourceDocumentStore(FigureRepository, ToolLedgerRepository, ImportLedgerRe
     @abstractmethod
     async def purge_zotero_mirror(self) -> None:
         """删除全部 Zotero-origin 镜像与统一集合；LOCAL 数据必须保留。"""
-        ...
-
-    @abstractmethod
-    async def get_zotero_account_identity(self, namespace: str) -> dict[str, str] | None:
-        """读取 `{access_mode}:{library_id}` 命名空间关联的逻辑账号身份；未链接返回 None。"""
-        ...
-
-    @abstractmethod
-    async def link_zotero_account_identity(
-        self, namespace: str, account_key: str, library_id: str, access_mode: str
-    ) -> None:
-        """把命名空间链接到某逻辑账号身份（同一 account_key 的多个命名空间视为同一账号）。"""
         ...
 
     # ── 页面级 provenance（clean.md 字符偏移）────────────────────

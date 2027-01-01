@@ -36,8 +36,7 @@ class SettingsApiMixin:
     _settings_store: SettingsStore | None
     _config: Config | None
     # 另依赖 KnowledgeRepositoryApi 提供的 _invalidate_embedding_indexes /
-    # _apply_rerank_runtime_config / _notify_auto_reindex / _check_zotero_access_mode_switch /
-    # notify_ocr。
+    # _apply_rerank_runtime_config / _notify_auto_reindex / notify_ocr。
 
     def _require_settings(self) -> SettingsStore:
         if self._settings_store is None:
@@ -90,8 +89,6 @@ class SettingsApiMixin:
             raise ValueError(f"Unknown setting: {key}") from None
         if spec.kind == "model_ref":
             self._validate_model_ref_target(key, value)
-        if key == "flow.zotero.access_mode":
-            await self._check_zotero_access_mode_switch(str(value))
         change = settings.set(key, value)
         consequence = change.effective_consequence
         if consequence == CONSEQUENCE_REBUILD:

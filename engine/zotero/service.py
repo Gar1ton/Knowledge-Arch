@@ -8,7 +8,7 @@ import time
 import uuid
 from typing import TYPE_CHECKING, Any
 
-from engine.domain.models import DocumentOrigin, SourceDocument
+from engine.domain.models import DocumentOrigin
 from engine.zotero.zotero_sync_job import (
     ZOTERO_SYNC_ERROR,
     ZOTERO_SYNC_PARTIAL,
@@ -218,16 +218,18 @@ class ZoteroService:
             raise ValueError("Zotero API key is required")
         if self._secret_store is None:
             raise RuntimeError("Secret store is unavailable")
+        client = ZoteroWebApiClient(cleaned)
         identity = await asyncio.to_thread(
-            lambda: current_key_identity(ZoteroWebApiClient(cleaned).get_current_key())
+            lambda: current_key_identity(client.get_current_key())
         )
         binding = await self._source_store.get_source_account_binding("zotero_server")
         if binding is None:
-            existing_ids = {
-                doc.library_id
+            mirrored = [
+                doc
                 for doc in await self._source_store.list_documents()
                 if doc.origin is DocumentOrigin.ZOTERO and doc.library_id
-            }
+            ]
+            existing_ids = {doc.library_id for doc in mirrored}
             if len(existing_ids) == 1 and identity["user_id"] in existing_ids:
                 await self._source_store.set_source_account_binding(
                     "zotero_server", identity["user_id"], identity["username"]
@@ -236,7 +238,14 @@ class ZoteroService:
                     "account_id": identity["user_id"],
                     "account_name": identity["username"],
                 }
-            elif existing_ids and identity["user_id"] not in existing_ids:
+            elif (
+                existing_ids
+                and identity["user_id"] not in existing_ids
+                # 本地读法的编号与账号编号本来就不同：条目对得上就是同一个库，不算换账号。
+                and not await asyncio.to_thread(
+                    client.has_any_item, identity["user_id"],
+                    [doc.attachment_key for doc in mirrored if doc.attachment_key])
+            ):
                 binding = {
                     "account_id": ",".join(sorted(existing_ids)),
                     "account_name": "existing Zotero mirror",
@@ -364,180 +373,6 @@ class ZoteroService:
         if self._index_compatibility is not None:
             for collection in collections:
                 self._index_compatibility.remove_lightrag_collection(collection)
-
-
-    async def detect_zotero_duplicate_documents(self) -> dict[str, Any]:
-        """按 (item_key, attachment_key) 跨 library_id 找重复的 Zotero 文档。
-
-        根因：本地 SQLite 与 Web API 对同一账号给出不同 library_id（local 通常为 '1'，
-        server 为数字 user_id），`doc_id` 里编了 library_id，导致同一条 Zotero 条目在
-        切换同步源后产生两份文档。这里不解析 doc_id 字符串（下划线拼接不可逆），直接用
-        `SourceDocument.zotero_item_key`/`attachment_key` 字段分组。只读，不做任何修改。
-        """
-        docs = [
-            doc
-            for doc in await self._source_store.list_documents()
-            if doc.origin is DocumentOrigin.ZOTERO and doc.zotero_item_key and doc.attachment_key
-        ]
-        groups: dict[tuple[str, str], list[SourceDocument]] = {}
-        for doc in docs:
-            groups.setdefault((doc.zotero_item_key, doc.attachment_key), []).append(doc)
-
-        duplicate_groups: list[dict[str, Any]] = []
-        for (item_key, attachment_key), group_docs in groups.items():
-            library_ids = {doc.library_id for doc in group_docs}
-            if len(library_ids) <= 1:
-                continue
-            entries = []
-            for doc in group_docs:
-                chunks = await self._source_store.list_chunks(doc.doc_id)
-                entries.append(
-                    {
-                        "doc_id": doc.doc_id,
-                        "library_id": doc.library_id,
-                        "collection": doc.collection,
-                        "title": doc.title,
-                        "chunk_count": len(chunks),
-                    }
-                )
-            duplicate_groups.append(
-                {
-                    "item_key": item_key,
-                    "attachment_key": attachment_key,
-                    "docs": entries,
-                }
-            )
-        return {
-            "groups": duplicate_groups,
-            "total_duplicate_groups": len(duplicate_groups),
-        }
-
-
-    async def preview_zotero_account_merge(
-        self, library_id_a: str, library_id_b: str
-    ) -> dict[str, Any]:
-        """只读预览：两个 library_id 之间的重复文档、受影响集合与 chunk/向量数量。
-
-        供确认合并前展示统计，不做任何修改。
-        """
-        detection = await self.detect_zotero_duplicate_documents()
-        pair = {library_id_a, library_id_b}
-        matched_groups = [
-            group
-            for group in detection["groups"]
-            if {doc["library_id"] for doc in group["docs"]} & pair == pair
-        ]
-        total_chunks = sum(
-            doc["chunk_count"]
-            for group in matched_groups
-            for doc in group["docs"]
-            if doc["library_id"] in pair
-        )
-        affected_collections = sorted(
-            {
-                doc["collection"]
-                for group in matched_groups
-                for doc in group["docs"]
-                if doc["library_id"] in pair and doc["collection"]
-            }
-        )
-        return {
-            "library_id_a": library_id_a,
-            "library_id_b": library_id_b,
-            "matched_groups": len(matched_groups),
-            "matched_docs": sum(len(group["docs"]) for group in matched_groups),
-            "affected_collections": affected_collections,
-            "total_chunks": total_chunks,
-            "groups": matched_groups,
-        }
-
-
-    async def confirm_zotero_account_merge(
-        self,
-        library_id_a: str,
-        library_id_b: str,
-        *,
-        keep: str,
-        access_mode_a: str = "",
-        access_mode_b: str = "",
-    ) -> dict[str, Any]:
-        """确认合并：保留 `keep` 一侧的 library_id，删除另一侧的重复文档。
-
-        不做「原地重写 library_id/doc_id 并迁移 chunks/向量」——那需要跨表改主键、改
-        Milvus payload key，出错半径更大。改为「确认哪份权威，删掉确认重复的那份」：
-        复用既有单文档删除代码路径（chunks + 向量 + LightRAG 贡献 + source_store 行），
-        保留侧如有缺失内容，交给正常 Zotero 同步 + build_graph() 增量补齐。
-        合并完成后把两个命名空间链接到同一逻辑账号，供后续 access_mode 切换识别。
-        """
-        if keep not in ("a", "b"):
-            raise ValueError("keep must be 'a' or 'b'")
-        canonical_lib = library_id_a if keep == "a" else library_id_b
-        losing_lib = library_id_b if keep == "a" else library_id_a
-
-        preview = await self.preview_zotero_account_merge(library_id_a, library_id_b)
-        removed_doc_ids: list[str] = []
-        errors: list[str] = []
-        for group in preview["groups"]:
-            losing_doc = next(
-                (doc for doc in group["docs"] if doc["library_id"] == losing_lib), None
-            )
-            if losing_doc is None:
-                continue
-            try:
-                await self._delete_zotero_duplicate_document(losing_doc["doc_id"])
-                removed_doc_ids.append(losing_doc["doc_id"])
-            except Exception as exc:
-                errors.append(f"{losing_doc['doc_id']}: {exc}")
-
-        account_key = f"zotero-merge-{canonical_lib}-{uuid.uuid4().hex[:8]}"
-        existing = await self._source_store.get_zotero_account_identity(
-            f"{access_mode_a or 'local'}:{canonical_lib}"
-        ) or await self._source_store.get_zotero_account_identity(
-            f"{access_mode_b or 'server'}:{canonical_lib}"
-        )
-        if existing is not None:
-            account_key = existing["account_key"]
-        for lib_id, mode in (
-            (library_id_a, access_mode_a or "local"),
-            (library_id_b, access_mode_b or "server"),
-        ):
-            await self._source_store.link_zotero_account_identity(
-                f"{mode}:{lib_id}", account_key, lib_id, mode
-            )
-
-        return {
-            "status": "merged" if not errors else "partial_failure",
-            "canonical_library_id": canonical_lib,
-            "removed_document_ids": removed_doc_ids,
-            "removed_count": len(removed_doc_ids),
-            "errors": errors,
-            "account_key": account_key,
-        }
-
-
-    async def _delete_zotero_duplicate_document(self, doc_id: str) -> None:
-        """删除单个确认重复的 Zotero 文档（chunks/向量/LightRAG 贡献/source_store 行）。
-
-        与 `delete_document()` 不同：本方法绕开 `_assert_doc_writable` 的用户侧只读保护
-        ——这不是用户删内容，是系统在用户显式确认合并后清理确认重复的副本，语义与
-        `_reset_local_zotero_mirror()` 里的单文档清理一致，只是把范围收窄到一份文档。
-        """
-        doc = await self._source_store.get_document(doc_id)
-        if doc is None:
-            return
-        chunks = await self._source_store.list_chunks(doc_id)
-        if self._vector_store is not None and chunks:
-            try:
-                await self._vector_store.delete_chunks([c.chunk_id for c in chunks])
-            except Exception as exc:
-                logger.warning("Zotero merge: Milvus cleanup failed for %s: %s", doc_id, exc)
-        if self._lightrag_registry is not None:
-            try:
-                await self._lightrag_registry.delete_doc(doc.collection, doc_id)
-            except Exception as exc:
-                logger.warning("Zotero merge: LightRAG cleanup failed for %s: %s", doc_id, exc)
-        await self._source_store.delete_document(doc_id)
-        self._unlink_managed_document(doc.file_path, doc.doc_id)
 
 
     async def delete_zotero_server_key(self) -> dict[str, Any]:
@@ -708,40 +543,6 @@ class ZoteroService:
     async def get_zotero_sync_status(self) -> dict[str, Any]:
         """返回上一次 Zotero Pull 的结果摘要（含 status；无则空）。"""
         return dict(self._last_zotero_sync)
-
-
-    async def _check_zotero_access_mode_switch(self, new_mode: str) -> None:
-        """access_mode 切换前的守卫：已知未解决的跨命名空间重复时拦截切换。
-
-        不在此处做「探测目标命名空间 library_id」这种前瞻性判断——那需要在切换前
-        建立到目标源（本地 Zotero / Web API）的真实连接，误报/漏报都有代价。改为更
-        可靠的事后信号：如果当前已经存在 `detect_zotero_duplicate_documents()` 能识别
-        出的跨 library_id 重复，说明之前至少切换过一次且未清理，此时再切换只会让重复
-        继续累积，直接拦截并指路到 preview/confirm_zotero_account_merge。
-
-        必须抛 `ValueError`、不能返回一个「看起来正常」的 dict：`update_config_value()`
-        的现有前端调用方（`SettingModal.tsx`/`FlowPageContent.tsx`）只检查
-        `rebuild_required`/`restart_required` 或吞掉 catch 之外的返回值，不会检查一个
-        新的 `status` 字段——返回 dict 会被两条既有前端路径都误报成「已保存」，而实际
-        上配置根本没有被持久化。抛异常才能复用 `update_config_value()` 已有的、被两条
-        前端路径正确处理的 `ValueError` → HTTP 400 → toast 报错路径。
-
-        真正切换（值变化）时才检查：不能对「重新提交同一个值」也拦截——`SettingModal.tsx`
-        的标签点击没有「已是当前值就不发请求」的前置判断（`ZoteroQuickConfig.tsx` 有），
-        对已存在历史遗留重复的老实例来说，点一下当前已选中的 tab 就会莫名其妙报错，
-        而用户实际上什么都没打算改。
-        """
-        if str(self._current_config_value("zotero_sync", "access_mode") or "") == new_mode:
-            return
-        duplicates = await self.detect_zotero_duplicate_documents()
-        if duplicates["total_duplicate_groups"] <= 0:
-            return
-        raise ValueError(
-            "Zotero items are duplicated across several library_id namespaces (usually from an "
-            "earlier sync-source switch that was not cleaned up). Use "
-            "preview_zotero_account_merge / confirm_zotero_account_merge to review and clean them "
-            "up before switching the sync source, so the duplicates stop growing."
-        )
 
 
 __all__ = [

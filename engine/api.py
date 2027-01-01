@@ -665,8 +665,6 @@ class KnowledgeRepositoryApi(
         # 没有 SettingsStore（极简装配 / 测试）：只更新内存 Config，并经回调落盘。
         if spec is not None:
             value = normalize_value(spec, value)
-        if section == "zotero_sync" and key == "access_mode":
-            await self._check_zotero_access_mode_switch(str(value))
 
         changed = self._current_config_value(section, key) != value
         self._persist_config_value(section, key, value)
@@ -866,15 +864,6 @@ class KnowledgeRepositoryApi(
     async def resolve_zotero_account_change(self, *args: Any, **kwargs: Any) -> Any:
         return await self.zotero.resolve_zotero_account_change(*args, **kwargs)
 
-    async def detect_zotero_duplicate_documents(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.zotero.detect_zotero_duplicate_documents(*args, **kwargs)
-
-    async def preview_zotero_account_merge(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.zotero.preview_zotero_account_merge(*args, **kwargs)
-
-    async def confirm_zotero_account_merge(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.zotero.confirm_zotero_account_merge(*args, **kwargs)
-
     async def delete_zotero_server_key(self, *args: Any, **kwargs: Any) -> Any:
         return await self.zotero.delete_zotero_server_key(*args, **kwargs)
 
@@ -889,9 +878,6 @@ class KnowledgeRepositoryApi(
 
     async def get_zotero_sync_status(self, *args: Any, **kwargs: Any) -> Any:
         return await self.zotero.get_zotero_sync_status(*args, **kwargs)
-
-    async def _check_zotero_access_mode_switch(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.zotero._check_zotero_access_mode_switch(*args, **kwargs)
 
     # ── graph 领域服务委派 ────────────────────────────────
 
