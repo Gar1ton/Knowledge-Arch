@@ -89,6 +89,9 @@ def test_setup_flow_end_to_end(tmp_path: Path) -> None:
         assert SETUP.setup_status(client)["models"]["flow.models.chat"] is None
         SETUP.settings_set(client, "flow.models.chat", ref, apply=True)
         assert SETUP.setup_status(client)["models"]["flow.models.chat"] == ref
+        assert SETUP.setup_status(client)["vision_enabled"] is False
+        SETUP.settings_set(client, "flow.import.vision.enabled", True, apply=True)
+        assert SETUP.setup_status(client)["vision_enabled"] is True
         with pytest.raises(ValueError, match="request-secret"):
             SETUP.settings_set(client, "flow.notion.token", "x", apply=True)
 

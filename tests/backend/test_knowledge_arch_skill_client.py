@@ -1379,6 +1379,24 @@ def test_doctor_reports_remote_retrieval_providers_and_catalog_collection_filter
     assert state.document_queries[-1]["descendants"] == ["1"]
 
 
+def test_doctor_does_not_report_remote_retrieval_when_embedding_is_not_in_use() -> None:
+    """`external` 是默认值：没选连接时检索不调 Embedding，助手不必为它逐个检索。"""
+    with _mock_api() as (state, url):
+        state.embedding_provider = "external"
+        state.rerank_provider = "noop"
+        client = CLIENT.KnowledgeArchClient(url, TOKEN)
+        in_use = CLIENT.doctor(client)
+        state.retrieval_engines = ["sqlite_lexical"]
+        keyword_only = CLIENT.doctor(client)
+        state.rerank_provider = "remote"
+        remote_rerank = CLIENT.doctor(client)
+
+    assert in_use["remote_retrieval_providers"] is True
+    assert keyword_only["vector_recall"] is False
+    assert keyword_only["remote_retrieval_providers"] is False
+    assert remote_rerank["remote_retrieval_providers"] is True
+
+
 def test_powershell_safe_json_file_arguments(tmp_path: Path) -> None:
     """tool-call --arguments-file 与 graph-submit --result-file 避免 PowerShell 引号剥离。"""
     args_file = tmp_path / "args.json"

@@ -190,7 +190,7 @@ def _source(name: str, answer: Any) -> type[LiteratureSource]:
                 raise answer
             if answer == "slow":
                 await asyncio.sleep(5)
-            return [Ranking(list(answer))]
+            return [] if answer is None else [Ranking(list(answer))]     # None = 这次不查
 
     return _Fake
 
@@ -245,6 +245,21 @@ async def test_openalex_title_lookup_does_not_pull_in_the_authors_other_works() 
 async def test_every_index_failing_is_an_error_not_an_empty_result() -> None:
     result = await _box(_source("broken", RuntimeError("down"))).call("search_literature", ARGS)
     assert result.is_error and "every index failed" in result.blocks[0].text
+
+
+async def test_an_index_that_skips_the_query_does_not_hide_that_the_others_failed() -> None:
+    """Crossref 只查已知的标题或作者，遇到概念查询返回 []：这是没查，不是查了没有。"""
+    box = _box(_source("broken", RuntimeError("down")), _source("skips", None))
+    result = await box.call("search_literature", ARGS)
+    assert result.is_error and "Broken: no answer (down)" in result.blocks[0].text
+
+
+async def test_an_empty_result_still_says_which_index_did_not_answer() -> None:
+    box = _box(_source("empty", []), _source("broken", RuntimeError("down")))
+    result = await box.call("search_literature", ARGS)
+    assert not result.is_error and result.blocks[0].text.startswith("No results for")
+    notes = result.blocks[-1].text
+    assert "Empty: 0 records" in notes and "Broken: no answer (down)" in notes
 
 
 async def test_all_shown_works_fit_and_their_passages_can_be_cited() -> None:

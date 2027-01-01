@@ -60,10 +60,13 @@ class SearchLiterature(Tool):
             found[source.label] = [r for ranking in answer for r in ranking.records]
             if answer:
                 notes.append(f"{source.label}: {len(found[source.label])} records")
-        if answers and all(isinstance(answer, Exception) for _, answer in answers):
-            return ToolResult.error("every index failed. " + "; ".join(notes))
         if not any(found.values()):
-            return no_results("; ".join(" | ".join(g) for g in plan.concepts) or plan.title)
+            # 返回 [] 的来源是跳过了这次查询（如 Crossref 不查概念），不算回答过。
+            answered = any(answer and not isinstance(answer, Exception) for _, answer in answers)
+            if notes and not answered:
+                return ToolResult.error("every index failed. " + "; ".join(notes))
+            empty = no_results("; ".join(" | ".join(g) for g in plan.concepts) or plan.title)
+            return ToolResult([*empty.blocks, *([_notes_block(notes)] if notes else [])])
         followed = await self._pool(
             lambda s: s.cited_together(plan, found.get(s.label, [])), FOLLOW_SECONDS
         ) if plan.concepts else []
@@ -74,8 +77,7 @@ class SearchLiterature(Tool):
         shown = merged[:RESULTS]
         await self._verify(shown)
         notes.append(f"{len(merged)} works after merging, best {len(shown)} shown")
-        return ToolResult([*render(shown, self.spec.max_chars or 0),
-                           Block("Search notes: " + "; ".join(notes))])
+        return ToolResult([*render(shown, self.spec.max_chars or 0), _notes_block(notes)])
 
     async def _verify(self, shown: Sequence[Merged]) -> None:
         assert self._pool is not None
@@ -92,6 +94,10 @@ class SearchLiterature(Tool):
                         item.record.fields[label] = checked.fields[label]
                 if checked.text("Authors"):
                     item.record.fields["Authors"] = checked.fields["Authors"]
+
+
+def _notes_block(notes: Sequence[str]) -> Block:
+    return Block("Search notes: " + "; ".join(notes))
 
 
 def render(items: Sequence[Merged], max_chars: int) -> list[Block]:

@@ -104,7 +104,7 @@ def setup_status(client: Client) -> dict[str, Any]:
         "embedding_source": values.get("flow.embedding.source"),
         "rerank_provider": values.get("flow.retrieval.rerank.provider"),
         "rerank_remote": values.get("flow.retrieval.rerank.remote"),
-        "vision_enabled": bool(values.get("flow.vision.enabled")),
+        "vision_enabled": bool(values.get("flow.import.vision.enabled")),
         "pending_secret_requests": [
             {"id": r.get("id"), "label": r.get("label")}
             for r in secrets.get("requests", [])

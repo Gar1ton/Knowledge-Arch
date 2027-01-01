@@ -604,7 +604,10 @@ def doctor(client: KnowledgeArchClient) -> dict[str, Any]:
         if isinstance(ask_detail, dict) and ask_detail.get("rerank_provider")
         else None
     )
-    remote_retrieval = (embedding_provider == "external") or (rerank_provider == "remote")
+    vector_recall = None if engines is None else "milvus" in engines
+    # `external` 是默认值，没配好时检索并不调它；拿不到引擎列表（None）时按在用算。
+    remote_embedding = embedding_provider == "external" and vector_recall is not False
+    remote_retrieval = remote_embedding or rerank_provider == "remote"
     return {
         "status": "ok",
         "url": client.base_url,
@@ -613,7 +616,7 @@ def doctor(client: KnowledgeArchClient) -> dict[str, Any]:
         "kb_collection_count": len(kb_collections),
         "config_sections": sorted(config),
         "retrieval_engines": engines,
-        "vector_recall": None if engines is None else "milvus" in engines,
+        "vector_recall": vector_recall,
         "embedding_provider": embedding_provider,
         "rerank_provider": rerank_provider,
         "remote_retrieval_providers": remote_retrieval,

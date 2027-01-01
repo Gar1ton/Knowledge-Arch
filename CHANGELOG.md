@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### 修复 (Fixed)
+
+- **skill 模式的三处误报（P75）**。
+  - *联网检索把「都没连上」说成「没有结果」*（`engine/papers/tools/search_literature.py`，应用内与 skill 共用）：Crossref 不查概念、遇到就跳过，却被算成回答了 0 条，于是其他来源全部失败时也只显示 No results。现在跳过的不算回答过，照常报错并写明各来源的原因；确实没有结果时也附「Search notes」，能看出哪个来源没回应。
+  - *`doctor` 没配 Embedding 也报告在用远程检索*（`knowledge_arch_client.py`）：`external` 是默认值，现在只有向量检索真的在用时才算，助手不再无故改成逐个检索。
+  - *`setup-status` 的识图状态永远是关闭*（`knowledge_arch_setup.py`）：设置名写错，改为 `flow.import.vision.enabled`。
+  - 测试：三处都补了修复前会失败的用例；断网的真实后端上核对过。
+
 ## [v3.2.6] — 2027-01-01
 
 > 先定为 3.2.1，没有发布；后续更新都并进来，改为 3.2.6。
