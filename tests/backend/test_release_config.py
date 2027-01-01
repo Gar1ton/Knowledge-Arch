@@ -63,6 +63,16 @@ def test_versions_are_in_sync() -> None:
             (ROOT / "frontend" / "package.json").read_text()
         )["version"],
     }
+    for name in ("desktop", "frontend"):
+        lock = json.loads((ROOT / name / "package-lock.json").read_text(encoding="utf-8"))
+        versions[f"{name}/package-lock.json"] = lock["version"]
+        versions[f"{name}/package-lock.json (root package)"] = lock["packages"][""]["version"]
+    cargo_lock = (ROOT / "desktop" / "src-tauri" / "Cargo.lock").read_text(encoding="utf-8")
+    versions["Cargo.lock"] = re.findall(
+        r'name = "knowledge-arch"\nversion = "([^"]+)"', cargo_lock)[0]
+    for name in ("README.md", "README_ZH.md"):
+        readme = (ROOT / name).read_text(encoding="utf-8")
+        versions[name] = re.findall(r"img\.shields\.io/badge/[^-]+-v([\w.]+)-", readme)[0]
     assert len(set(versions.values())) == 1, versions
 
 

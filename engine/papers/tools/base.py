@@ -47,7 +47,7 @@ from engine.domain.tool_specs import DEFAULT_RESULTS, MAX_RESULTS, search_schema
 if TYPE_CHECKING:
     from engine.search.reranker.base import Reranker
 
-USER_AGENT = "KnowledgeArch/3.0 (desktop literature assistant)"
+USER_AGENT = "KnowledgeArch (desktop literature assistant)"
 DEFAULT_TIMEOUT = 20.0
 # 429 时按 Retry-After 等待的上限（秒）；超过就不等，直接报错给模型（假设值）。
 MAX_RETRY_WAIT = 5.0
