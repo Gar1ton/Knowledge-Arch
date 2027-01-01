@@ -1,4 +1,4 @@
-"""配色令牌的约束：主题名三处一致、旧主题都有去处、各主题明暗下文字对比度达标、强调色不撞状态色。
+"""配色令牌的约束：主题名三处一致、各主题明暗下文字对比度达标、强调色不撞状态色。
 
 直接解析 ds-tokens.css 的公式计算，不需要浏览器。"""
 import re
@@ -11,7 +11,6 @@ CSS = (ROOT / "styles/ds-tokens.css").read_text(encoding="utf-8")
 THEME_TS = (ROOT / "lib/theme.ts").read_text(encoding="utf-8")
 LAYOUT = (ROOT / "app/layout.tsx").read_text(encoding="utf-8")
 THEMES = ("graphite", "mist", "plum")
-OLD_THEMES = ("nox", "juno", "augustus", "selune", "venus", "folio")
 
 
 def _block(selector: str) -> dict[str, str]:
@@ -84,10 +83,7 @@ def test_accent_hue_keeps_away_from_ok_warn_and_danger(theme: str) -> None:
         assert min(abs(accent - status), 360 - abs(accent - status)) >= 40
 
 
-def test_theme_names_agree_and_every_old_theme_has_a_successor() -> None:
-    assert re.search(r'THEMES[^=]*= \["graphite", "mist", "plum"\]', THEME_TS)
-    script = LAYOUT.split("var m={", 1)[1].split("}", 1)[0].replace(":d", ':"graphite"')
-    in_layout = dict(re.findall(r'(\w+):"(\w+)"', script))
-    in_ts = dict(re.findall(r'(\w+): "(\w+)"', THEME_TS.split("RENAMED", 1)[1].split("};", 1)[0]))
-    assert set(in_ts) == set(OLD_THEMES)
-    assert in_layout == {**{t: t for t in THEMES}, **in_ts}
+def test_theme_names_agree() -> None:
+    names = '["graphite", "mist", "plum"]'
+    assert re.search(rf"THEMES[^=]*= {re.escape(names)}", THEME_TS)
+    assert names.replace(", ", ",") + ".indexOf(t)" in LAYOUT

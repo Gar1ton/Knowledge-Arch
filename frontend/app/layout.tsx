@@ -19,13 +19,12 @@ export const metadata: Metadata = {
 
 /*
  * 防 FOUC：首帧前同步设置 html[data-theme]（与 next-themes 注入 .dark 同类机制）。
- * 旧主题名在这里只读换算，持久化迁移由 lib/theme.ts initColorTheme 完成；对照表与那里的 RENAMED 一致。
+ * 主题名与 lib/theme.ts 的 THEMES 一致；认不出的用默认。
  * 兜底分支也必须设置属性——ds-tokens.css 的等特异性级联依赖「data-theme 恒存在」。
  */
 const THEME_INIT_SCRIPT = `(function(){var d="graphite";try{
-var m={graphite:d,mist:"mist",plum:"plum",nox:d,juno:d,augustus:d,selune:"mist",venus:"plum",folio:"plum"};
-var t=localStorage.getItem("kr-theme")||localStorage.getItem("kr-palette");
-document.documentElement.setAttribute("data-theme",Object.prototype.hasOwnProperty.call(m,t)?m[t]:d);
+var t=localStorage.getItem("kr-theme");
+document.documentElement.setAttribute("data-theme",["graphite","mist","plum"].indexOf(t)<0?d:t);
 }catch(e){document.documentElement.setAttribute("data-theme",d);}})();`;
 
 export default function RootLayout({

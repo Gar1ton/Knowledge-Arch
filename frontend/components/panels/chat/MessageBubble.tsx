@@ -138,12 +138,10 @@ export function MessageBubble({
           <div className="ans-row">
             <div className="ans-row-head">
               <span className="ans-row-icon"><Icon name="globe" size={13} /></span>
-              {/* 两段各自不断开：放不下时第二段整段换行，不会把「工具调用」从中间断开。 */}
+              {/* 两段各自不断开：放不下时第二段整段换行。 */}
               <span className="ans-row-label">
                 <span>{t("chat_external_bar", { used: msg.external.used ?? 0, cited: msg.external.cited ?? 0 })}</span>
-                <span className="ans-row-sub">{msg.external.full_text == null
-                  ? t("chat_external_bar_calls", { calls: msg.external.calls ?? 0 })
-                  : t("chat_external_bar_read", { n: msg.external.full_text })}</span>
+                <span className="ans-row-sub">{t("chat_external_bar_read", { n: msg.external.full_text ?? 0 })}</span>
               </span>
               {/* 进入来源栏是这条回答的主要后续操作：做成实心按钮，不用文字链接。 */}
               <span className="ans-row-end">
