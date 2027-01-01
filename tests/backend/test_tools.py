@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from engine.domain.literature import Merged
 from engine.domain.tool_calls import (
     Block,
     CiteRequest,
@@ -16,11 +17,12 @@ from engine.domain.tool_calls import (
     ToolSpec,
     trace_check,
 )
-from engine.papers.tools.base import HttpClient, Tool, ToolEnv
+from engine.papers.tools.base import HttpClient, Tool, ToolEnv, ToolError, record_block
 from engine.papers.tools.crossref import CrossrefSearch
 from engine.papers.tools.openalex import OpenAlexSearch
 from engine.papers.tools.read_open_pdf import ReadOpenPdf
 from engine.papers.tools.registry import BUILTIN, ToolBox, builtin_specs, secret_ref
+from engine.papers.tools.search_literature import render
 from engine.search.reranker.base import Reranker, ScoredChunk
 from engine.settings.config import ToolsConfig
 from engine.settings.schema import tool_setting_specs
@@ -131,7 +133,11 @@ async def test_no_builtin_tool_leaves_markup_or_escapes_in_what_the_model_and_le
         "semantic_scholar_search": [semantic_scholar.to_block({
             "title": marked, "venue": venue, "authors": [{"name": person}]})],
         "openlibrary_search": [openlibrary.to_block({"title": marked, "author_name": [person]})],
-        "arxiv_search": arxiv.parse_feed(feed),
+        "arxiv_search": [record_block(lines) for lines in arxiv.parse_feed(feed)],
+        "search_literature": render(
+            [Merged(openalex.to_record({
+                "title": marked, "authorships": [{"author": {"display_name": person}}],
+                "primary_location": {"source": {"display_name": venue}}}))], 5000),
     }
     assert set(samples) == {c.spec.name for c in BUILTIN} - {"read_open_pdf"}
     for name, blocks in samples.items():
@@ -155,8 +161,8 @@ async def test_openalex_stops_requesting_after_the_free_quota_is_spent() -> None
     opener = _opener((json.dumps({"results": []}).encode(), spent))
     tool = OpenAlexSearch(opener=opener, clock=lambda: 1000.0)
     await tool.call({"query": "a"})
-    second = await tool.call({"query": "b"})
-    assert second.is_error and "quota" in second.blocks[0].text
+    with pytest.raises(ToolError, match="quota"):
+        await tool.call({"query": "b"})
     assert len(opener.seen) == 1 and "paused_until" in tool.status()
 
 
@@ -206,13 +212,12 @@ def _box(cfg: ToolsConfig, secrets: dict[str, str] | None = None,
 
 def test_tools_missing_a_required_setting_are_not_offered_to_the_model() -> None:
     box = _box(ToolsConfig(enabled={"semantic_scholar_search": True}), tools=BUILTIN)
-    names = {s.name for s in box.specs()}
-    assert "semantic_scholar_search" not in names and "crossref_search" in names
     status = {t["name"]: t for t in box.status()}
     assert status["semantic_scholar_search"]["missing"] == ["api_key"]
+    assert not status["semantic_scholar_search"]["ready"] and status["crossref_search"]["ready"]
     keyed = _box(ToolsConfig(enabled={"semantic_scholar_search": True}),
                  {secret_ref("semantic_scholar_search", "api_key"): "k"}, tools=BUILTIN)
-    assert "semantic_scholar_search" in {s.name for s in keyed.specs()}
+    assert {t["name"]: t for t in keyed.status()}["semantic_scholar_search"]["ready"]
 
 
 async def test_tool_failures_become_error_results_and_are_remembered() -> None:

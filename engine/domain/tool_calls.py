@@ -42,13 +42,18 @@ class ToolSetting:
 @dataclass(frozen=True)
 class ToolSpec:
     """name 只含小写字母、数字与下划线（供应商对工具名的共同限制）；description 与 input_schema
-    原样交给模型，所以写给模型看（英文）。"""
+    原样交给模型，所以写给模型看（英文）。
+
+    offered=False：不列进交给模型的工具目录（由别的工具代为调用），仍可按名字单独调用（工具面板
+    试调用、旧版 skill）。max_chars：这个工具一次结果的字数上限，不填则用全局设置。"""
 
     name: str
     description: str
     input_schema: dict[str, Any]
     settings: tuple[ToolSetting, ...] = ()
     default_enabled: bool = True
+    offered: bool = True
+    max_chars: int | None = None
 
 
 # ── 调用结果（照 MCP 的 text content）──────────────────────

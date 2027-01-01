@@ -1170,6 +1170,21 @@ def call_tool(
     return _expect_dict(payload, path)
 
 
+def search_literature(
+    client: KnowledgeArchClient,
+    args: argparse.Namespace,
+) -> dict[str, Any]:
+    """Search every literature index in one call. Plain flags instead of nested JSON, which
+    PowerShell mangles; the server splits each --concept at "|"."""
+    plan = {"concepts": args.concept, "title": args.title, "authors": args.author,
+            "year_from": args.year_from, "year_to": args.year_to, "kind": args.kind}
+    plan = {k: v for k, v in plan.items() if v}
+    if not any(plan.get(k) for k in ("concepts", "title", "authors")):
+        raise UsageError("Give at least one --concept, --title or --author")
+    return call_tool(client, "search_literature", json.dumps(plan), question=args.question,
+                     capture_id=args.capture, user_approved=args.user_approved)
+
+
 def cite_tool(
     client: KnowledgeArchClient,
     capture_id: str,
@@ -1786,6 +1801,22 @@ def build_parser() -> argparse.ArgumentParser:
     tool_call_parser.add_argument("--question", default="")
     tool_call_parser.add_argument("--capture", default="", help="capture_id of earlier calls")
     tool_call_parser.add_argument("--user-approved", action="store_true")
+    literature_parser = subparsers.add_parser(
+        "search-literature",
+        help="Search every literature index in one call (only after the user agreed)",
+    )
+    literature_parser.add_argument(
+        "--concept", action="append", default=[],
+        help='One concept as its alternative terms: "term | synonym | abbreviation"; repeatable',
+    )
+    literature_parser.add_argument("--title", default="", help="Title of one known work")
+    literature_parser.add_argument("--author", action="append", default=[])
+    literature_parser.add_argument("--year-from", type=int, default=None)
+    literature_parser.add_argument("--year-to", type=int, default=None)
+    literature_parser.add_argument("--kind", choices=("review", "book"), default="")
+    literature_parser.add_argument("--question", default="")
+    literature_parser.add_argument("--capture", default="", help="capture_id of earlier calls")
+    literature_parser.add_argument("--user-approved", action="store_true")
     tool_cite_parser = subparsers.add_parser(
         "tool-cite", help="Register a source; Knowledge Arch checks it word for word"
     )
@@ -1825,6 +1856,7 @@ def build_parser() -> argparse.ArgumentParser:
         read_parser,
         read_pages_parser,
         tool_call_parser,
+        literature_parser,
     ):
         timed_parser.add_argument("--timeout", type=float, default=argparse.SUPPRESS)
 
@@ -1971,6 +2003,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     user_approved=args.user_approved,
                     arguments_file=args.arguments_file,
                 )
+            elif args.command == "search-literature":
+                result = search_literature(client, args)
             elif args.command == "tool-cite":
                 result = cite_tool(client, args.capture, args.call, args.passage, {
                     "title": args.title, "creators": list(args.creator), "year": args.year,

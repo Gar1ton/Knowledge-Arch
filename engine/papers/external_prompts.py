@@ -48,7 +48,12 @@ def render_task(question: str, local_excerpts: Sequence[tuple[str, str]], rounds
         f"Evidence already found in the user's local library:\n{local}\n\n"
         "Find external sources for what this evidence does not cover (or, if it covers "
         "everything, the most useful complementary angle: recent work, counter-evidence or a key "
-        "primary source). Search queries work best as English keyword phrases of 3 to 8 words.\n\n"
+        "primary source).\n"
+        "Before the first call, decide which one to three angles the answer needs (for example the "
+        "founding studies, recent reviews, counter-evidence) and search all of them in the first "
+        "round. Results already hold abstracts: register sources from them in the next round, "
+        "several at once, and read a full text only when an abstract does not say enough. Search "
+        "again only for a gap you can name.\n\n"
         + budget
     )
 

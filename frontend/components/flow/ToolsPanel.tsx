@@ -33,9 +33,12 @@ async function fetchSnapshot(): Promise<Snapshot> {
   return { tools, values: Object.fromEntries(schema.items.map((i) => [i.key, i])), recent };
 }
 
+/** 试调用的参数草稿：必填项；一项必填都没有时给第一项。 */
 function argsTemplate(tool: ToolInfo | undefined): string {
+  const props = tool?.input_schema.properties ?? {};
   const required = tool?.input_schema.required ?? [];
-  return JSON.stringify(Object.fromEntries(required.map((k) => [k, ""])), null, 0);
+  const keys = required.length ? required : Object.keys(props).slice(0, 1);
+  return JSON.stringify(Object.fromEntries(keys.map((k) => [k, props[k]?.type === "array" ? [] : ""])), null, 0);
 }
 
 function shortTime(iso: string): string {
@@ -129,8 +132,11 @@ export function ToolsPanel({ t, onNotify }: { t: TFunc; onNotify: Notify }) {
         <small>{t("tools_summary", { ready: ready.length, total: tools.length })}
           {missing ? ` · ${t("tools_summary_missing", { n: missing })}` : ""}</small>
       </div>
+      {[tools.filter((tool) => tool.offered), tools.filter((tool) => !tool.offered)].map((group, i) => (
+      <React.Fragment key={i}>
+      {i === 1 && <div className="tl-section"><span>{t("tools_sources")}</span><small>{t("tools_sources_hint")}</small></div>}
       <div className="tl-cards">
-        {tools.map((tool) => (
+        {group.map((tool) => (
           <div key={tool.name} className={`tl-card ${tool.enabled ? "" : "is-off"}`}>
             <div className="tl-head">
               <Toggle checked={tool.enabled} onChange={() => void toggle(tool)} />
@@ -151,6 +157,8 @@ export function ToolsPanel({ t, onNotify }: { t: TFunc; onNotify: Notify }) {
           </div>
         ))}
       </div>
+      </React.Fragment>
+      ))}
 
       <div className="tl-section"><span>{t("tools_test")}</span><small>{t("tools_test_hint")}</small></div>
       <div className="flow-tool-test">

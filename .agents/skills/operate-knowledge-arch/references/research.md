@@ -130,18 +130,23 @@ When troubleshooting via the low-level `search` command, hits carry raw `title` 
 
 ## External literature
 
-Use this only after the user agreed to external sources for the current question (see SKILL.md). Each external function of Knowledge Arch is a tool with a name, a description and an input schema, like an MCP tool. You choose the tools and the arguments; Knowledge Arch only runs them, records every call and checks citations. It calls no model.
+Use this only after the user agreed to external sources for the current question (see SKILL.md). Each external function of Knowledge Arch is a tool with a name, a description and an input schema, like an MCP tool. You choose the tools and the search terms; Knowledge Arch only runs them, records every call and checks citations. It calls no model.
 
 ```
-KA tools
-KA tool-call crossref_search --arguments '{"query": "keyword phrase"}' --question "original user question" --user-approved
+KA search-literature --concept "algorithm aversion | algorithm appreciation | algorithmic advice" --concept "human judgment | advice taking | trust" --question "original user question" --user-approved
+KA search-literature --title "Algorithm aversion" --author Dietvorst --capture c_... --user-approved
 KA tool-call read_open_pdf --arguments-file args.json --capture c_... --user-approved
 KA tool-cite --capture c_... --call c1 --title "..." --creator "Family, Given" --year 2025 --passage "..."
 ```
 
-- On Windows PowerShell 5.1, prefer `--arguments-file <utf8-json-path>` for JSON arguments to avoid quote-stripping bugs.
-- `tools` lists every tool with `ready` and `missing` settings; call only ready tools. `tool-call` defaults to a 120s timeout and accepts `--timeout`.
-- The first `tool-call` returns a `capture_id`; pass it as `--capture` to later calls for the same question so that `tool-cite` can see all of them. Each result starts with its call id (`c1`, `c2`…).
-- Query with English keyword phrases of 3–8 words that target the gap you named. Keep names and technical terms verbatim.
+`search-literature` asks every index the user switched on at the same time, each in its own query syntax, merges duplicates, adds the works those papers cite in common, and flags retractions. One call returns up to 20 works, best first, with abstracts. Do not call the indexes one by one.
+
+- **Never pass the question itself.** Break the gap you named into 2 concepts (3 only if the topic needs it). One `--concept` is one concept, written as the 2–4 terms authors actually print for it, separated by `|`: synonyms, abbreviations, older names. Terms are 1–3 words, in English unless the literature is in another language.
+- Concepts are combined with AND, terms within one with OR. Put the most specific concept first: when too few works match, the last one is dropped. Leave out words that only describe the question (effect, role, impact).
+- Plan the angles first, then make one call per angle: the topic itself; counter-evidence or a competing term; `--kind review` for reviews; `--year-from` for recent work; `--kind book` for monographs. Two or three calls cover most questions.
+- Read the titles and abstracts before searching again. Reuse the terms the returned papers use, and search again only for a gap you can name.
+- The last block, `Search notes`, says how many records each index gave and which one did not answer. If an index failed, say so instead of claiming full coverage.
+- The first call returns a `capture_id`; pass it as `--capture` to later calls for the same question so that `tool-cite` can see all of them. Each result starts with its call id (`c1`, `c2`…).
+- `tools` lists every tool with `ready` and `missing` settings. Tools with `offered: false` are the single indexes behind `search-literature`; call one directly only to look into a problem with it. `tool-call` and `search-literature` default to a 120s timeout and accept `--timeout`. On Windows PowerShell 5.1, prefer `--arguments-file <utf8-json-path>` for `tool-call`.
 - `tool-cite` checks word for word that the passage is in the named call and that every field you give is in some call of the capture. Copy them exactly; leave out what you cannot copy. A rejected citation must not be used. An accepted one returns `harvard_in_text` and `harvard_reference`; cite with those and mark the source as external in your answer.
 - Every call and citation is recorded in the app's ledger; the user sees it in the app.

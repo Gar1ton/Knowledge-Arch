@@ -8,7 +8,7 @@
 import React, { useState } from "react";
 import { Button } from "@/components/ds/Button";
 import { openExternalUrl } from "@/lib/backend";
-import { authorsLabel, type ExternalSourceDetail, type ToolBlock, type ToolCallRecord } from "@/lib/externalApi";
+import { argumentText, authorsLabel, type ExternalSourceDetail, type ToolBlock, type ToolCallRecord } from "@/lib/externalApi";
 import type { I18nKey } from "@/lib/i18n";
 import { blockTitle, findPassage, parseRecordBlock } from "@/lib/sourceBlocks";
 import { callArgument, type T } from "./SourcesViews";
@@ -154,7 +154,7 @@ export function CallDetail({ c, t }: { c: ToolCallRecord; t: T }) {
         {Object.entries(c.arguments).map(([k, v]) => (
           <React.Fragment key={k}>
             <span className="src-kv-k mono">{k}</span>
-            <span className="src-kv-v">{typeof v === "string" ? v : JSON.stringify(v)}</span>
+            <span className="src-kv-v">{argumentText(v)}</span>
           </React.Fragment>
         ))}
       </div>

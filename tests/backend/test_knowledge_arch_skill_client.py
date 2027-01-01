@@ -1136,6 +1136,25 @@ def test_tool_call_refuses_without_user_approval() -> None:
                          user_approved=False)
 
 
+def test_search_literature_sends_one_call_built_from_plain_flags() -> None:
+    """一条命令查完所有库：--concept 原样交给服务端拆分，没填的参数不发；同样先问再查。"""
+    command = [sys.executable, "-I", str(CLIENT_PATH), "search-literature",
+               "--concept", "algorithm aversion | algorithmic advice", "--concept", "trust",
+               "--year-from", "2015", "--question", "q"]
+    with _mock_api() as (state, url):
+        env = {**os.environ, "KNOWLEDGE_ARCH_URL": url, "KNOWLEDGE_ARCH_TOKEN": TOKEN}
+        refused, sent = (
+            subprocess.run([*command, *extra], check=False, capture_output=True, text=True,
+                           encoding="utf-8", env=env, timeout=10)
+            for extra in ([], ["--user-approved"]))
+    assert refused.returncode != 0 and "Ask the user first" in refused.stdout + refused.stderr
+    assert sent.returncode == 0, sent.stderr
+    [body] = state.tool_call_bodies
+    assert body["arguments"] == {
+        "concepts": ["algorithm aversion | algorithmic advice", "trust"], "year_from": 2015}
+    assert body["user_approved"] is True and body["question"] == "q"
+
+
 def test_emit_json_survives_cp1252_stdout() -> None:
     """模拟 Windows `python -I` 下的 cp1252 stdout：非 ASCII JSON 不抛 UnicodeEncodeError。"""
     import io

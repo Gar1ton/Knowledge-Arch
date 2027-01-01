@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### 增强 (Added & Improved)
+
+- **联网检索按各文献库的特性写查询，应用内与 skill 共用一个检索工具 `search_literature`（P67）。** 以前模型把同一串词原样发给每个库，结果各占一份又截掉三到四成。现在模型只给 2–3 组概念（每组是同义写法，可加作者、标题、年份、综述 / 图书），其余由代码完成。
+  - *各库查询*（`engine/papers/tools/{openalex,arxiv,crossref,openlibrary,semantic_scholar}.py`，接口 `LiteratureSource` 在 `base.py`）：OpenAlex 在标题与摘要里做布尔 + 短语匹配，相关度与被引量各排一次，控制在 5 个操作符以内（超过时每秒只准 1 次）；arXiv 每个词都带字段前缀（它把空格当「或」）；Open Library 只比最具体的那组概念；Semantic Scholar 改走支持布尔的批量接口；Crossref 只查已知的标题或作者。不满一页就去掉最后一组概念再查。
+  - *合并*（新增 `engine/domain/literature.py`、`engine/papers/tools/search_literature.py`；`registry.py`）：各库并行，一个库失败或超时只少它那一份，最后一块「Search notes」写明；按 DOI、arXiv 编号、标题去重，正式发表的版本作主记录；再取这批论文共同引用的文献（奠基论文的用词常与后来不同，靠词找不到）；最后用 Crossref 一次核对撤稿、作者的姓与名，并补缺字段。最多 20 篇、2 万字，书目完整，摘要平分剩下的字数。
+  - *应用内*（`external_prompts.py`）：只把 `search_literature` 与 `read_open_pdf` 交给模型，提示它第一轮就把几个角度一起查完。
+  - *skill*：新增命令 `search-literature --concept "a | b" --concept "c | d"`，一次查完所有库，不用写嵌套 JSON；`research.md` 改写检索方法。旧版 skill 的单库命令仍可用。
+  - *界面*（`ToolsPanel.tsx`、`SourcesViews.tsx`、`SourceDetail.tsx`、`externalApi.ts`）：工具面板把文献库单独成组；检索词写成「a | b + c | d」。
+  - 测试：新增 `test_literature_search.py`（21 项），补充 `test_tools.py`、`test_knowledge_arch_skill_client.py`。
+
 ## [v3.2.0] — 2026-12-27
 
 ### 增强 (Added & Improved)
