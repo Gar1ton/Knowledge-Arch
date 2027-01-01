@@ -115,8 +115,6 @@
   gap: 8px;
 }
 
-.flow-node-advanced-slot:empty { display: none; }
-
 /* ── Zotero: 同步动作条 ── */
 .flow-quick-syncbar {
   display: flex;

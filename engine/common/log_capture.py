@@ -225,10 +225,6 @@ class MemoryLogHandler(logging.Handler):
             entry["seq"] = self._next_seq
             self._records.append(entry)
 
-    def get_lines(self, after_ts: float = 0.0, limit: int = 200) -> list[dict[str, Any]]:
-        """兼容旧调用：返回 after_ts 之后最多 limit 条日志。"""
-        return self.get_batch(after_ts=after_ts, limit=limit)["lines"]
-
     def get_batch(
         self,
         *,

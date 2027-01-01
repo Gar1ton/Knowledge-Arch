@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from engine.domain.tool_calls import Block, Citation, ToolCall, normalize_text
+from engine.domain.tool_calls import Block, Citation, ToolCall, normalize_text, source_id
 from engine.domain.tool_specs import READ_OPEN_PDF_SPEC
 
 if TYPE_CHECKING:
@@ -48,7 +48,7 @@ class Evidence:
 def reading_for(calls: Sequence[ToolCall], ord_: int) -> ToolCall | None:
     """为这条来源读全文的那次调用。"""
     return next((c for c in calls if c.tool == READ_TOOL
-                 and c.arguments.get("for") == f"E{ord_}"), None)
+                 and c.arguments.get("for") == source_id(ord_)), None)
 
 
 async def gather_evidence(session: ToolSession, citations: Sequence[Citation],
@@ -71,7 +71,7 @@ def _reading_arguments(session: ToolSession, citation: Citation,
     if not identifier and found is None:
         return None
     wanted = session.look_for.get(citation.ord, "")
-    return {"for": f"E{citation.ord}", "identifier": identifier,
+    return {"for": source_id(citation.ord), "identifier": identifier,
             "url": found[1] if found else "", "title": str(citation.fields.get("title") or ""),
             "query": " ".join(t for t in (wanted or question, citation.passage) if t),
             "passages": PASSAGES}

@@ -129,7 +129,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger("KnowledgeRepositoryApi")
 
 _LEGACY_EMBEDDING_KEYS = frozenset({"provider", "model", "base_url"})
-HighPrecisionQueryError = GraphMixedQueryError
 
 
 def _config_update_response(restart_required: bool, rebuild_required: bool) -> dict[str, Any]:
@@ -824,9 +823,6 @@ class KnowledgeRepositoryApi(
     async def sync_documents(self, *args: Any, **kwargs: Any) -> Any:
         return await self.backup.sync_documents(*args, **kwargs)
 
-    async def get_sync_status(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.backup.get_sync_status(*args, **kwargs)
-
     async def backup_now(self, *args: Any, **kwargs: Any) -> Any:
         return await self.backup.backup_now(*args, **kwargs)
 
@@ -947,9 +943,6 @@ class KnowledgeRepositoryApi(
     async def restore_paused_build_job(self, *args: Any, **kwargs: Any) -> Any:
         return await self.graph.restore_paused_build_job(*args, **kwargs)
 
-    async def get_graph_stats(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.graph.get_graph_stats(*args, **kwargs)
-
     async def _mark_lightrag_pending(self, *args: Any, **kwargs: Any) -> Any:
         return await self.graph._mark_lightrag_pending(*args, **kwargs)
 
@@ -1050,9 +1043,6 @@ class KnowledgeRepositoryApi(
     async def _invalidate_embedding_indexes(self, *args: Any, **kwargs: Any) -> Any:
         return await self.index._invalidate_embedding_indexes(*args, **kwargs)
 
-    async def test_embedding_connection(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.index.test_embedding_connection(*args, **kwargs)
-
     # ── documents 领域服务委派 ────────────────────────────────
 
     async def list_collections(self, *args: Any, **kwargs: Any) -> Any:
@@ -1111,9 +1101,6 @@ class KnowledgeRepositoryApi(
 
     async def get_document_markdown_content(self, *args: Any, **kwargs: Any) -> Any:
         return await self.documents.get_document_markdown_content(*args, **kwargs)
-
-    async def get_document_footnotes(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.documents.get_document_footnotes(*args, **kwargs)
 
     async def _load_fulltext_document(self, *args: Any, **kwargs: Any) -> Any:
         return await self.documents._load_fulltext_document(*args, **kwargs)
@@ -1183,7 +1170,6 @@ __all__ = [
     "FullTextDocumentUnavailableError",
     "FullTextGenerationFailedError",
     "GraphMixedQueryError",
-    "HighPrecisionQueryError",
     "KnowledgeRepositoryApi",
     "LIGHTRAG_BUILD_CIRCUIT_BREAKER_THRESHOLD",
     "LIGHTRAG_PREFLIGHT_PROBE_TIMEOUT_SECONDS",

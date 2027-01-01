@@ -171,6 +171,20 @@ class IndexService:
         }
 
 
+    async def _record_index_failure(
+        self, doc_id: str, exc: Exception, job: MilvusBuildJob | None, *, context: str
+    ) -> dict[str, str]:
+        """一篇论文重试后仍写不进向量库：标记待重建，计入任务进度，返回错误条目。"""
+        logger.error("Milvus indexing failed after retries for %s during %s: %s",
+                     doc_id, context, exc)
+        await self._mark_document_needs_reindex(doc_id)
+        error = {"doc_id": doc_id, "stage": MILVUS_BUILD_STAGE_INDEXING, "error": str(exc)}
+        if job is not None:
+            job.failed_docs += 1
+            job.errors.append(dict(error))
+        return error
+
+
     @serialized_processing
     async def rebuild_vector_store(self, job: MilvusBuildJob | None = None) -> dict[str, Any]:
         """清除并从 SQLite 事实源全量 rebuild 本地向量数据库。
@@ -214,29 +228,8 @@ class IndexService:
                     job.total_chunks += chunks
                     self._record_milvus_progress(job)
             except Exception as exc:
-                logger.error(
-                    "Milvus indexing failed after retries for %s during full rebuild: %s",
-                    doc.doc_id,
-                    exc,
-                )
-                await self._mark_document_needs_reindex(doc.doc_id)
-                failed_doc_ids.add(doc.doc_id)
-                errors.append(
-                    {
-                        "doc_id": doc.doc_id,
-                        "stage": MILVUS_BUILD_STAGE_INDEXING,
-                        "error": str(exc),
-                    }
-                )
-                if job is not None:
-                    job.failed_docs += 1
-                    job.errors.append(
-                        {
-                            "doc_id": doc.doc_id,
-                            "stage": MILVUS_BUILD_STAGE_INDEXING,
-                            "error": str(exc),
-                        }
-                    )
+                errors.append(await self._record_index_failure(
+                    doc.doc_id, exc, job, context="full rebuild"))
 
         if job is not None:
             job.stage = MILVUS_BUILD_STAGE_FINALIZING
@@ -323,29 +316,8 @@ class IndexService:
                     job.total_chunks += chunks
                     self._record_milvus_progress(job)
             except Exception as exc:
-                logger.error(
-                    "Milvus indexing failed after retries for %s during pending rebuild: %s",
-                    doc.doc_id,
-                    exc,
-                )
-                await self._mark_document_needs_reindex(doc.doc_id)
-                failed_doc_ids.add(doc.doc_id)
-                errors.append(
-                    {
-                        "doc_id": doc.doc_id,
-                        "stage": MILVUS_BUILD_STAGE_INDEXING,
-                        "error": str(exc),
-                    }
-                )
-                if job is not None:
-                    job.failed_docs += 1
-                    job.errors.append(
-                        {
-                            "doc_id": doc.doc_id,
-                            "stage": MILVUS_BUILD_STAGE_INDEXING,
-                            "error": str(exc),
-                        }
-                    )
+                errors.append(await self._record_index_failure(
+                    doc.doc_id, exc, job, context="pending rebuild"))
 
         if job is not None:
             job.stage = MILVUS_BUILD_STAGE_FINALIZING
@@ -967,27 +939,6 @@ class IndexService:
             self._config.add_diagnostic(
                 "Embedding configuration changed; restart and rebuild Milvus/LightRAG indexes."
             )
-
-
-    async def test_embedding_connection(self, base_url: str, model_name: str) -> dict:
-        """临时创建一个 ExternalEmbeddingProvider 并发送测试请求，验证云端 API 可连通性。"""
-        from engine.search.embedding.external import ExternalEmbeddingProvider
-
-        if (
-            not isinstance(base_url, str)
-            or not isinstance(model_name, str)
-            or not model_name.strip()
-        ):
-            return {
-                "status": "error",
-                "message": "Testing embedding needs a valid address and model name",
-            }
-        try:
-            provider = ExternalEmbeddingProvider(base_url=base_url, model_name=model_name)
-            vec = await provider.embed_query("ping")
-            return {"status": "ok", "dimension": len(vec), "model": model_name}
-        except Exception as exc:
-            return {"status": "error", "message": str(exc)}
 
 
 __all__ = [

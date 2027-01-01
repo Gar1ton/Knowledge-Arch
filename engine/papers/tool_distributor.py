@@ -34,6 +34,7 @@ from engine.domain.tool_calls import (
     ToolResult,
     Turn,
     UserTurn,
+    call_label,
     normalize_text,
     render_blocks,
     trace_check,
@@ -72,11 +73,6 @@ class ExternalUnavailable(RuntimeError):
 REASON_NO_TOOLS = "no_tools"
 REASON_NO_MODEL = "no_model"
 REASON_UNSUPPORTED = "unsupported"
-
-
-def call_label(ord_: int) -> str:
-    """交给模型的调用编号：c1、c2…（本次运行内）。"""
-    return f"c{ord_}"
 
 
 class ToolSession:
@@ -271,5 +267,4 @@ __all__ = [
     "ExternalUnavailable",
     "ToolDistributor",
     "ToolSession",
-    "call_label",
 ]

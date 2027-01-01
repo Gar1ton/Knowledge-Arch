@@ -6,7 +6,6 @@
 机密约定：密钥优先从环境变量读取，原始 dict 仅作回退，且密钥不应提交进仓库。
     - R2 Secret Access Key：env `KR_R2_SECRET_ACCESS_KEY`
     - Embedding API Key：env `KR_EMBEDDING_API_KEY`（仅 provider=external）
-    - LightRAG 专用 LLM API Key：env `KR_LIGHTRAG_LLM_API_KEY`
 """
 
 from __future__ import annotations
@@ -36,8 +35,6 @@ if TYPE_CHECKING:
 
 ENV_R2_SECRET_ACCESS_KEY = "KR_R2_SECRET_ACCESS_KEY"
 ENV_EMBEDDING_API_KEY = "KR_EMBEDDING_API_KEY"
-ENV_LIGHTRAG_LLM_API_KEY = "KR_LIGHTRAG_LLM_API_KEY"
-ENV_DEEP_THINKING_LLM_API_KEY = "KR_DEEP_THINKING_LLM_API_KEY"
 ENV_ZOTERO_API_KEY = "KR_ZOTERO_API_KEY"
 DEFAULT_RERANK_MODEL = "Alibaba-NLP/gte-reranker-modernbert-base"
 
@@ -1073,7 +1070,6 @@ def _mask(value: str) -> str:
 __all__ = [
     "ENV_R2_SECRET_ACCESS_KEY",
     "ENV_EMBEDDING_API_KEY",
-    "ENV_LIGHTRAG_LLM_API_KEY",
     "ENV_ZOTERO_API_KEY",
     "ZOTERO_STORAGE_MANAGED",
     "ZOTERO_STORAGE_LINKED",

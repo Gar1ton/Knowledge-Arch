@@ -125,8 +125,7 @@ export function ToolsPanel({ t, onNotify }: { t: TFunc; onNotify: Notify }) {
   const missing = tools.filter((tool) => tool.enabled && tool.missing.length).length;
 
   return (
-    <div className="flow-node-actions tl-panel" onClick={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}>
+    <div className="flow-node-actions tl-panel">
       <div className="tl-section">
         <span>{t("tools_title")}</span>
         <small>{t("tools_summary", { ready: ready.length, total: tools.length })}

@@ -43,6 +43,7 @@ from engine.domain.paper_import import (
     paper_filename,
     pdf_candidates,
 )
+from engine.domain.tool_calls import call_label, source_id
 
 if TYPE_CHECKING:
     from engine.domain.models import Collection
@@ -241,8 +242,8 @@ def _source(capture: Capture, citation: Citation, calls: list[ToolCall]) -> dict
     return {
         "conversation_id": capture.conv_id, "msg_idx": capture.msg_idx,
         "question": capture.question, "captured_at": capture.captured_at,
-        "source_id": f"E{citation.ord}", "tool": call.tool if call else "",
-        "call_label": f"c{call.ord}" if call else "", "locator": citation.locator,
+        "source_id": source_id(citation.ord), "tool": call.tool if call else "",
+        "call_label": call_label(call.ord) if call else "", "locator": citation.locator,
         "page": citation.page,
     }
 

@@ -295,7 +295,7 @@ async def test_zotero_reset_removes_linked_artifacts_but_not_external_original(
     assert await store.get_document("local-doc") is not None
 
 
-async def test_notion_failed_ledger_is_visible_without_sync_records_and_takes_precedence() -> None:
+async def test_notion_failures_are_summarised_from_the_ledger() -> None:
     from engine.domain.models import NotionEntityRecord
     from engine.settings.config import Config
 
@@ -307,13 +307,7 @@ async def test_notion_failed_ledger_is_visible_without_sync_records_and_takes_pr
     api = KnowledgeRepositoryApi(
         source_store=store, config=Config({}),
     )
-    assert len(await api.get_sync_status()) == 106
     await store.upsert_sync_record(SyncRecord("0", SyncTargetKind.NOTION, status=SyncStatus.SYNCED))
-    await store.upsert_sync_record(SyncRecord("0", SyncTargetKind.R2, status=SyncStatus.SYNCED))
-    rows = await api.get_sync_status()
-    assert len(rows) == 107
-    notion = next(row for row in rows if row["doc_id"] == "0" and row["target"] == "notion")
-    assert notion["status"] == "failed"
     summary = await api.get_notion_push_status()
     assert summary["documents"]["failed"] == 106
     assert summary["errors"] == [{"message": "Notion token 无效", "count": 106}]
@@ -712,43 +706,6 @@ async def test_lightrag_build_resets_incompatible_workspace(tmp_path: Path) -> N
     assert calls == ["reset:papers", "insert:papers:d1"]
     assert api._graph_build_jobs["job"].status == "success"
     assert compatibility.is_lightrag_compatible("papers", "new-fp")
-
-
-async def test_graph_stats_skip_pending_lightrag_workspace(tmp_path: Path) -> None:
-    from engine.search.index_compatibility import IndexCompatibilityStore
-
-    class Registry:
-        exports = 0
-
-        def existing_collections(self) -> list[str]:
-            return ["papers"]
-
-        def has_workspace(self, collection: str) -> bool:
-            return True
-
-        async def export_graph(self, collection: str) -> dict:
-            self.exports += 1
-            return {"nodes": [{"id": "n1"}], "edges": []}
-
-    store = InMemorySourceDocumentStore()
-    await store.add_document(_doc("d1", "papers"))
-    await store.set_lightrag_index_status("d1", "papers", "pending")
-    compatibility = IndexCompatibilityStore(tmp_path / "compat.json")
-    compatibility.mark_lightrag_compatible("papers", "fp")
-    registry = Registry()
-    api = KnowledgeRepositoryApi(
-        source_store=store,
-        lightrag_registry=registry,  # type: ignore[arg-type]
-        index_compatibility=compatibility,
-        embedding_fingerprint="fp",
-    )
-
-    assert await api.get_graph_stats() == {
-        "entities_count": 0,
-        "relations_count": 0,
-        "collections_covered": 0,
-    }
-    assert registry.exports == 0
 
 
 async def test_lightrag_build_only_indexes_pending_docs_when_workspace_is_compatible(

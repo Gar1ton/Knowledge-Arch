@@ -276,14 +276,6 @@ async def handle_reprocess_cleaning(request: web.Request) -> web.Response:
 
 
 
-async def handle_document_footnotes(request: web.Request) -> web.Response:
-    notes = await _api(request).get_document_footnotes(request.match_info["doc_id"])
-    if notes is None:
-        return web.json_response({"error": "document not found"}, status=404)
-    return web.json_response(notes)
-
-
-
 async def handle_reextract_document(request: web.Request) -> web.Response:
     doc_id = request.match_info["doc_id"]
     _mw_logger.info("Re-extract document: doc_id=%s", doc_id)
@@ -550,7 +542,6 @@ def register_document_routes(app: web.Application) -> None:
     app.router.add_patch("/api/documents/{doc_id}/meta", handle_document_meta_patch)
     app.router.add_delete("/api/documents/{doc_id}", handle_delete_document)
     app.router.add_post("/api/documents/reprocess-cleaning", handle_reprocess_cleaning)
-    app.router.add_get("/api/documents/{doc_id}/footnotes", handle_document_footnotes)
     app.router.add_post("/api/documents/{doc_id}/reextract", handle_reextract_document)
     app.router.add_get("/api/documents/{doc_id}/content", handle_document_content)
     app.router.add_get("/api/documents/{doc_id}/content/page", handle_document_content_page)

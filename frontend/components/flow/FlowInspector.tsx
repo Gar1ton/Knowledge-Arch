@@ -84,10 +84,7 @@ function Segmented({
             className={`flow-segmented-option ${active ? "is-active" : ""} ${locked ? "is-locked" : ""} ${active && justActivatedValue === option ? "seg-flash" : ""} ${STATUS_CLASS[status]}`}
             disabled={disabled || active || locked}
             title={locked ? lockedTitle : undefined}
-            onClick={(event) => {
-              event.stopPropagation();
-              if (!active && !locked) onChange(option);
-            }}
+            onClick={() => { if (!active && !locked) onChange(option); }}
           >
             {locked && <span className="flow-seg-lock"><LockIcon /></span>}
             {backendLabel(option, lang)}
@@ -120,7 +117,7 @@ function DepRow({
   const runtimeBroken = dep.installed && dep.runtime_ready === false;
   const hint = dep.runtime_hint ?? "";
   return (
-    <div className="flow-dep-row" onClick={(event) => event.stopPropagation()}>
+    <div className="flow-dep-row">
       <span className="flow-dep-icon"><AlertIcon /></span>
       <div className="flow-dep-text">
         <span className="flow-dep-name">
@@ -134,10 +131,7 @@ function DepRow({
         type="button"
         className="flow-dep-button"
         disabled={isInstalling}
-        onClick={(event) => {
-          event.stopPropagation();
-          onInstall(dep);
-        }}
+        onClick={() => onInstall(dep)}
       >
         {isInstalling ? t("flow_deps_installing") : t("flow_install_now")}
       </button>
@@ -211,8 +205,6 @@ export function FlowInspector({
   const panelRef = useRef<QuickConfigHandle>(null);
   const [dirty, setDirty] = useState<QuickConfigDirty>({ count: 0, canSave: false });
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  // 高级折叠通过 Portal 渲到内容最底部的槽位。
-  const [advancedSlot, setAdvancedSlot] = useState<HTMLElement | null>(null);
   const handleDirtyChange = useCallback((state: QuickConfigDirty) => {
     setDirty((prev) => (prev.count === state.count && prev.canSave === state.canSave ? prev : state));
   }, []);
@@ -326,7 +318,7 @@ export function FlowInspector({
           )}
 
           {showEmbeddingAlert && (
-            <div className="flow-dep-row flow-dep-row--detail" onClick={(event) => event.stopPropagation()}>
+            <div className="flow-dep-row flow-dep-row--detail">
               <div className="flow-dep-head">
                 <span className="flow-dep-icon"><AlertIcon /></span>
                 <span className="flow-dep-name">{embeddingAlertTitle}</span>
@@ -335,10 +327,7 @@ export function FlowInspector({
                     type="button"
                     className="flow-dep-button"
                     disabled={restarting}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onRestartService();
-                    }}
+                    onClick={() => onRestartService()}
                   >
                     {restarting
                       ? t("flow_restart_running")
@@ -383,7 +372,6 @@ export function FlowInspector({
             onDirtyChange={handleDirtyChange}
             advancedOpen={advancedOpen}
             onToggleAdvanced={handleToggleAdvanced}
-            advancedSlot={advancedSlot}
           />
 
           {missingDeps.map((dep) => (
@@ -391,7 +379,7 @@ export function FlowInspector({
           ))}
 
           {needsMilvusRebuild && (
-            <div className="flow-dep-row" onClick={(event) => event.stopPropagation()}>
+            <div className="flow-dep-row">
               <span className="flow-dep-icon"><AlertIcon /></span>
               <div className="flow-dep-text">
                 <span className="flow-dep-name">{t("flow_milvus_rebuild_required")}</span>
@@ -401,10 +389,7 @@ export function FlowInspector({
                 type="button"
                 className="flow-dep-button"
                 disabled={rebuildingIndex}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onRebuildIndex();
-                }}
+                onClick={() => onRebuildIndex()}
               >
                 {rebuildingIndex ? t("flow_milvus_rebuild_running") : t("flow_milvus_rebuild")}
               </button>
@@ -412,7 +397,7 @@ export function FlowInspector({
           )}
 
           {needsMilvusRebuild && milvusLockDetected && onClearMilvusLock && (
-            <div className="flow-dep-row" onClick={(event) => event.stopPropagation()}>
+            <div className="flow-dep-row">
               <span className="flow-dep-icon"><AlertIcon /></span>
               <div className="flow-dep-text">
                 <span className="flow-dep-name">{t("flow_milvus_lock_detected")}</span>
@@ -421,10 +406,7 @@ export function FlowInspector({
                 type="button"
                 className="flow-dep-button"
                 disabled={clearingMilvusLock}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onClearMilvusLock();
-                }}
+                onClick={() => onClearMilvusLock()}
               >
                 {clearingMilvusLock ? t("flow_milvus_clear_lock_running") : t("flow_milvus_clear_lock")}
               </button>
@@ -436,7 +418,7 @@ export function FlowInspector({
               <button
                 type="button"
                 className={`flow-open-link ${meta.link.primary ? "flow-open-link--primary" : ""}`}
-                onClick={(event) => { event.stopPropagation(); onClose(); }}
+                onClick={() => onClose()}
               >
                 {t(meta.link.labelKey)}
                 <span className="flow-open-arrow"><ArrowIcon /></span>
@@ -445,16 +427,12 @@ export function FlowInspector({
               <Link
                 href={meta.link.href}
                 className={`flow-open-link ${meta.link.primary ? "flow-open-link--primary" : ""}`}
-                onClick={(event) => event.stopPropagation()}
               >
                 {t(meta.link.labelKey)}
                 <span className="flow-open-arrow"><ArrowIcon /></span>
               </Link>
             )
           )}
-
-          {/* 高级折叠槽位：始终是内容的最后一项，折叠按钮经 Portal 渲到此处。 */}
-          <div ref={setAdvancedSlot} className="flow-node-advanced-slot" />
         </div>
       </div>
 

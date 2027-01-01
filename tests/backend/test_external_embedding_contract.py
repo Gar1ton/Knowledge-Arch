@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from engine.api import KnowledgeRepositoryApi
 from engine.search.embedding import external
 from engine.search.embedding.base import EmbeddingProvider
 from engine.search.embedding.cached import CachedEmbeddingProvider
@@ -275,20 +274,6 @@ async def test_cache_validates_custom_provider_before_any_write(tmp_path, bad):
         await cached.embed_documents(["first", "second"])
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT count(*) FROM embedding_cache").fetchone()[0] == 0
-
-
-async def test_connection_probe_uses_production_validation(http):
-    queue, calls = http
-    api = KnowledgeRepositoryApi(source_store=None)  # type: ignore[arg-type]
-    queue.extend([response([[1, 2]]), response([[float("nan")]])])
-    assert await api.test_embedding_connection("https://example.org/v1/embeddings", "alias") == {
-        "status": "ok", "dimension": 2, "model": "alias",
-    }
-    assert calls[0][0] == "https://example.org/v1/embeddings"
-    bad = await api.test_embedding_connection("https://example.org/v1", "alias")
-    assert bad["status"] == "error"
-    assert (await api.test_embedding_connection("not-a-url", "alias"))["status"] == "error"
-    assert (await api.test_embedding_connection("https://example.org", ""))["status"] == "error"
 
 
 async def test_queries_share_one_request_with_the_same_payload_as_single_queries(http, tmp_path):

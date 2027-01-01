@@ -92,8 +92,6 @@ python3 tools/reprocess_cleaning.py --url http://127.0.0.1:8080 --username admin
   文档下次只补索引。SQLite integrity_check=ok 不能替代页映射/处理状态/召回验证。
 - 旧 v3 chunks 不因代码更新自动成为新清洗产物。要使用新脚注/修订身份，仍需执行本维护；
   升级前保留数据库、文档制品和向量索引的一致备份。
-- `GET /api/documents/{doc_id}/footnotes` 返回全部脚注（包括未关联脚注和仅含脚注的页面），
-  文档不存在返回 404；请求保持只读，脚注原始 offset 不冒充正文 offset。
 - 维护不自动启动全库同步、不删除原 PDF。旧向量的清理发生在新向量成功写入之后。
 - Milvus 正常关闭前显式 flush，避免把未落盘数据留到解释器退出时才交给 PyArrow 处理。
 

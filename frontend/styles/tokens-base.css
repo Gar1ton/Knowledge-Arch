@@ -33,37 +33,3 @@
     text-box: trim-both cap alphabetic;
   }
 }
-
-/* ─── 动画 keyframes ──────────────────────────────────────────── */
-@keyframes dotTwinkle {
-  0%, 100% { opacity: 0.10; }
-  50% { opacity: 0.32; }
-}
-@keyframes sunSpin {
-  to { transform: rotate(360deg); }
-}
-@keyframes sunBreathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.04); }
-}
-@keyframes sparkleFloat {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
-}
-@keyframes dotPulse {
-  0%, 100% { transform: scale(1);   opacity: 1; }
-  50%       { transform: scale(1.8); opacity: 0.45; }
-}
-@keyframes dotGlow {
-  0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 30%, transparent); }
-  50%       { box-shadow: 0 0 0 6px color-mix(in srgb, var(--warn)  8%, transparent); }
-}
-@keyframes connectorDraw {
-  to { stroke-dashoffset: 0; }
-}
-@keyframes tileActivate {
-  0%   { background-color: color-mix(in srgb, var(--accent) 34%, var(--surface)); }
-  100% { background-color: var(--accent-soft); }
-}
-
-

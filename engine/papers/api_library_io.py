@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from engine.domain.collection_tree import collection_paths
 from engine.domain.models import DocumentOrigin
 from engine.domain.paper_import import (
     IMPORT_IMPORTED,
@@ -18,6 +19,7 @@ from engine.domain.paper_import import (
     ImportRecord,
     browser_links,
 )
+from engine.domain.tool_calls import source_id
 from engine.papers.library_identity import LibraryIdentity
 
 if TYPE_CHECKING:
@@ -171,17 +173,8 @@ class LibraryIoApiMixin:
     async def _local_targets(self) -> list[dict[str, str]]:
         """可入库的集合：本地、可写；path 用「 › 」连接父子集合名。"""
         collections = await self._source_store.list_collections()
-        by_key = {c.coll_key: c for c in collections}
-
-        def path_of(key: str) -> str:
-            names, seen = [], set()
-            while key and key in by_key and key not in seen:
-                seen.add(key)
-                names.append(by_key[key].name)
-                key = by_key[key].parent_key
-            return " › ".join(reversed(names))
-
-        rows = [{"coll_key": c.coll_key, "path": path_of(c.coll_key)} for c in collections
+        paths = collection_paths(collections)
+        rows = [{"coll_key": c.coll_key, "path": paths.get(c.coll_key, "")} for c in collections
                 if c.origin is DocumentOrigin.LOCAL and not c.read_only]
         return sorted(rows, key=lambda r: r["path"].casefold())
 
@@ -190,17 +183,8 @@ class LibraryIoApiMixin:
         if self._zotero_pusher is None:
             return []
         collections = await self._source_store.list_collections()
-        by_key = {c.coll_key: c for c in collections}
-
-        def path_of(key: str) -> str:
-            names, seen = [], set()
-            while key and key in by_key and key not in seen:
-                seen.add(key)
-                names.append(by_key[key].name)
-                key = by_key[key].parent_key
-            return " › ".join(reversed(names))
-
-        rows = [{"coll_key": c.coll_key, "path": path_of(c.coll_key)} for c in collections
+        paths = collection_paths(collections)
+        rows = [{"coll_key": c.coll_key, "path": paths.get(c.coll_key, "")} for c in collections
                 if c.origin is DocumentOrigin.ZOTERO and c.zotero_collection_key]
         return sorted(rows, key=lambda r: r["path"].casefold())
 
@@ -208,7 +192,8 @@ class LibraryIoApiMixin:
         target = await self._source_store.get_collection(record.target)
         return {
             "import_id": record.import_id, "capture_id": record.capture_id, "ord": record.ord,
-            "source_id": f"E{record.ord}", "fields": record.fields, "filename": record.filename,
+            "source_id": source_id(record.ord), "fields": record.fields,
+            "filename": record.filename,
             "target": record.target, "target_name": target.name if target else "",
             "status": record.status, "doc_id": record.doc_id, "pdf_url": record.pdf_url,
             "pdf_sha256": record.pdf_sha256, "source": record.source, "tried": record.tried,

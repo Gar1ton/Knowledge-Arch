@@ -115,11 +115,6 @@ class ZoteroWebApiClient:
             raise ZoteroWebApiError("Zotero did not return the new item key")
         return {"key": key, "version": int(created.get("version") or 0)}
 
-    def delete_item(self, user_id: str, key: str, version: int) -> None:
-        """DELETE users/{id}/items/{key} (only used to remove the push write-test item)."""
-        self._request_bytes(f"users/{user_id}/items/{key}", method="DELETE",
-                            headers={"If-Unmodified-Since-Version": str(version)})
-
     def _paginate_json(self, path: str, params: dict[str, str | int]) -> list[dict[str, Any]]:
         url_or_path: str = path
         current_params: dict[str, str | int] | None = params

@@ -55,7 +55,6 @@
 
   /* 强调 */
   --accent: oklch(0.48 var(--a-c) var(--a-h));
-  --accent-strong: oklch(0.41 var(--a-c) var(--a-h));
   --accent-fg: #ffffff;
   --accent-soft: oklch(0.935 var(--a-soft) var(--a-h));
   --accent-softer: oklch(0.965 calc(var(--a-soft) * 0.5) var(--a-h));
@@ -120,7 +119,6 @@
   --fg-subtle: oklch(0.66 var(--n-c) var(--n-h));
 
   --accent: oklch(0.76 calc(var(--a-c) * 0.8) var(--a-h));
-  --accent-strong: oklch(0.83 calc(var(--a-c) * 0.65) var(--a-h));
   --accent-fg: oklch(0.17 var(--n-c) var(--n-h));
   --accent-soft: oklch(0.31 calc(var(--a-c) * 0.48) var(--a-h));
   --accent-softer: oklch(0.26 calc(var(--a-c) * 0.33) var(--a-h));
@@ -169,15 +167,12 @@
   --flow-ink: var(--fg);
   --flow-muted: var(--fg-muted);
   --flow-faint: var(--fg-subtle);
-  --flow-conn: var(--border-strong);
 
   --flow-st-ready: var(--ok);
   --flow-st-warn: var(--warn);
   --flow-st-off: var(--fg-subtle);
   --flow-st-info: var(--info);
-  --flow-st-optional: var(--cat-optional);
   /* 改了还没保存 = 当前要操作的地方；改了要重启 = 要注意 */
-  --flow-st-dirty: var(--accent);
   --flow-st-restart: var(--warn);
 
   --flow-shadow-node: 0 1px 2px rgba(20, 22, 28, 0.04), 0 4px 16px rgba(20, 22, 28, 0.06);
@@ -269,7 +264,6 @@
 
 /* ─── Motion keyframes ──────────────────────────────────────── */
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes fadeUp { from { transform: translateY(8px); } to { transform: translateY(0); } }
 
 /* Branch pulse: active tree row connector line */
 @keyframes branchPulse {
@@ -293,12 +287,6 @@
 @keyframes modalIn {
   from { opacity: 0; transform: translateY(12px) scale(0.985); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-/* Spinner for build progress dots */
-@keyframes dotDrift {
-  0%, 100% { transform: translate(0, 0); }
-  50% { transform: translate(2px, -3px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

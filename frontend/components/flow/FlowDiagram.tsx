@@ -147,7 +147,10 @@ export function FlowDiagram({
 
   const drag = useRef<{ x: number; y: number; from: View; moved: boolean } | null>(null);
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || !view || (e.target as HTMLElement).closest("button, [data-flow-overlay]")) return;
+    const target = e.target as HTMLElement;
+    // 详细栏打开的弹窗挂在页面别处，但 React 事件会冒泡到这里：不在画布里的一律不管。
+    if (e.button !== 0 || !view || !e.currentTarget.contains(target)) return;
+    if (target.closest("button, [data-flow-overlay]")) return;
     drag.current = { x: e.clientX, y: e.clientY, from: view, moved: false };
     e.currentTarget.setPointerCapture(e.pointerId);
   };

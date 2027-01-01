@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import React, { useCallback, useEffect, useState } from "react";
 import { browseDir, type FsBrowseResult } from "@/lib/api";
 import type { TFunc } from "@/lib/i18n";
@@ -59,13 +60,10 @@ export function DirPickerDialog({ initialPath, t, onSelect, onClose }: DirPicker
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  return (
-    <div className="dir-picker-overlay" onPointerDown={onClose}>
-      <div
-        className="dir-picker-dialog"
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
-      >
+  // 挂到页面顶层：留在详细栏里会被画布的缩放条和顶栏盖住。
+  return createPortal(
+    <div className="dir-picker-overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="dir-picker-dialog">
         <div className="dir-picker-header">
           <span className="dir-picker-title">{t("dir_picker_title")}</span>
           <button type="button" className="dir-picker-close" onClick={onClose} aria-label="close">
@@ -130,7 +128,8 @@ export function DirPickerDialog({ initialPath, t, onSelect, onClose }: DirPicker
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

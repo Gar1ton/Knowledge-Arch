@@ -79,24 +79,6 @@ def paragraph_block(text: str) -> dict[str, Any]:
 # ── 集合树展开（文件树 → 可筛选属性）────────────────────────────
 
 
-def build_collection_paths(collections: list[Collection]) -> dict[str, str]:
-    """coll_key → 完整路径（"根 / 子 / 孙"）。脏数据成环时截断该支并保留已解析前缀。"""
-    by_key = {c.coll_key: c for c in collections if c.coll_key}
-    paths: dict[str, str] = {}
-    for coll in collections:
-        if not coll.coll_key:
-            continue
-        names: list[str] = []
-        seen: set[str] = set()
-        node: Collection | None = coll
-        while node is not None and node.coll_key not in seen:
-            seen.add(node.coll_key)
-            names.append(node.name)
-            node = by_key.get(node.parent_key) if node.parent_key else None
-        paths[coll.coll_key] = PATH_SEPARATOR.join(reversed(names))
-    return paths
-
-
 def expand_ancestor_names(
     coll_keys: list[str], collections: list[Collection]
 ) -> list[str]:
@@ -311,7 +293,6 @@ __all__ = [
     "MAX_BODY_BLOCKS",
     "PATH_SEPARATOR",
     "sanitize_option_name",
-    "build_collection_paths",
     "expand_ancestor_names",
     "primary_collection_path",
     "articles_db_properties",

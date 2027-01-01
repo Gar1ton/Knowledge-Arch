@@ -59,7 +59,7 @@ def test_categorize_keyword_fallback_for_cross_domain_logger():
 def test_emit_captures_location():
     handler = MemoryLogHandler()
     handler.emit(_record(lineno=123))
-    [entry] = handler.get_lines()
+    [entry] = handler.get_batch()["lines"]
     assert entry["location"] == "some_module:123"
     assert entry["source"] == "backend"
 
@@ -72,7 +72,7 @@ def test_emit_separates_traceback_from_msg():
         import sys
 
         handler.emit(_record(msg="operation failed", exc_info=sys.exc_info()))
-    [entry] = handler.get_lines()
+    [entry] = handler.get_batch()["lines"]
     assert entry["msg"] == "operation failed"
     assert "ValueError: boom" in entry["exc"]
     assert "Traceback" in entry["exc"]
@@ -81,11 +81,11 @@ def test_emit_separates_traceback_from_msg():
 def test_emit_drops_third_party_debug_keeps_project_debug():
     handler = MemoryLogHandler()
     handler.emit(_record(name="faiss.loader", level=logging.DEBUG))
-    assert handler.get_lines() == []
+    assert handler.get_batch()["lines"] == []
     handler.emit(_record(name="faiss.loader", level=logging.INFO))
-    assert len(handler.get_lines()) == 1
+    assert len(handler.get_batch()["lines"]) == 1
     handler.emit(_record(name="LightRAGCore", level=logging.DEBUG))
-    assert len(handler.get_lines()) == 2
+    assert len(handler.get_batch()["lines"]) == 2
 
 
 def test_emit_drops_noisy_chatter_but_keeps_warnings_and_errors():
@@ -93,10 +93,11 @@ def test_emit_drops_noisy_chatter_but_keeps_warnings_and_errors():
     handler.emit(_record(name="httpx", level=logging.INFO))
     handler.emit(_record(name="aiohttp.access", level=logging.WARNING, msg="slow client"))
     handler.emit(_record(name="aiohttp.server", level=logging.ERROR, msg="connection failed"))
-    assert [line["msg"] for line in handler.get_lines()] == ["slow client", "connection failed"]
+    messages = [line["msg"] for line in handler.get_batch()["lines"]]
+    assert messages == ["slow client", "connection failed"]
 
 
-# ── add_event / get_lines ────────────────────────────────────
+# ── add_event / get_batch ────────────────────────────────────
 
 
 def test_add_event_structure():
@@ -110,7 +111,7 @@ def test_add_event_structure():
         msg="upload failed",
         metadata={"route": "/documents", "elapsed_ms": 12.5},
     )
-    [entry] = handler.get_lines()
+    [entry] = handler.get_batch()["lines"]
     assert entry["name"] == "frontend.toast"
     assert entry["location"] == ""
     assert entry["exc"] == ""
@@ -119,25 +120,25 @@ def test_add_event_structure():
     assert entry["metadata"] == {"route": "/documents"}
 
 
-def test_get_lines_after_and_limit():
+def test_get_batch_after_and_limit():
     handler = MemoryLogHandler()
     for i in range(5):
         handler.add_event(
             source="backend", category="system", operation="op",
             status="ok", msg=f"m{i}",
         )
-    lines = handler.get_lines()
+    lines = handler.get_batch()["lines"]
     assert [line["msg"] for line in lines] == ["m0", "m1", "m2", "m3", "m4"]
     after = lines[1]["ts"]
-    assert all(line["ts"] > after for line in handler.get_lines(after_ts=after))
-    assert [line["msg"] for line in handler.get_lines(limit=2)] == ["m3", "m4"]
+    assert all(line["ts"] > after for line in handler.get_batch(after_ts=after)["lines"])
+    assert [line["msg"] for line in handler.get_batch(limit=2)["lines"]] == ["m3", "m4"]
 
 
 def test_ring_buffer_maxlen():
     handler = MemoryLogHandler(maxlen=3)
     for i in range(5):
         handler.emit(_record(msg=f"m{i}"))
-    assert [line["msg"] for line in handler.get_lines()] == ["m2", "m3", "m4"]
+    assert [line["msg"] for line in handler.get_batch()["lines"]] == ["m2", "m3", "m4"]
 
 
 def test_status_from_level():
@@ -145,7 +146,7 @@ def test_status_from_level():
     handler.emit(_record(level=logging.ERROR))
     handler.emit(_record(level=logging.WARNING))
     handler.emit(_record(level=logging.INFO))
-    statuses = [line["status"] for line in handler.get_lines()]
+    statuses = [line["status"] for line in handler.get_batch()["lines"]]
     assert statuses == ["error", "warning", "ok"]
 
 
@@ -171,7 +172,7 @@ def test_model_stack_warnings_are_kept_but_chatter_is_dropped():
         )
     )
 
-    lines = handler.get_lines()
+    lines = handler.get_batch()["lines"]
     assert [line["msg"] for line in lines] == ["401 Client Error: Unauthorized for url"]
     assert lines[0]["category"] == "embedding"
 
@@ -209,7 +210,7 @@ def test_sequence_is_unique_under_concurrent_appends():
     for thread in threads:
         thread.join()
 
-    seqs = [line["seq"] for line in handler.get_lines(limit=1000)]
+    seqs = [line["seq"] for line in handler.get_batch(limit=1000)["lines"]]
     assert seqs == list(range(1, 501))
 
 
@@ -258,7 +259,7 @@ def test_milvus_data_dir_lock_gets_actionable_diagnostic():
             )
         )
 
-    [line] = handler.get_lines()
+    [line] = handler.get_batch()["lines"]
     assert line["metadata"]["exception_type"] == "DataDirLockedError"
     assert line["metadata"]["root_cause_type"] == "PermissionError"
     assert line["metadata"]["diagnostic_code"] == "milvus_data_dir_locked"

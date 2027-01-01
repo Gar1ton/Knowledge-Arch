@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from notion_tools import notion_client
 
+from engine.domain.collection_tree import collection_paths
 from engine.domain.models import (
     Collection,
     DocumentChunk,
@@ -568,7 +569,7 @@ def test_expand_ancestor_names_covers_subtree_filtering() -> None:
     ]
     # 文章挂在「孙」：祖先链全部进 multi_select → 在 Notion 筛「根」即可命中
     assert schema.expand_ancestor_names(["k-leaf"], cols) == ["子", "孙", "根"]
-    paths = schema.build_collection_paths(cols)
+    paths = collection_paths(cols, separator=schema.PATH_SEPARATOR)
     assert paths["k-leaf"] == "根 / 子 / 孙"
 
 
@@ -578,7 +579,7 @@ def test_expand_ancestor_names_survives_cycles() -> None:
         Collection(name="B", coll_key="kb", parent_key="ka"),  # 脏数据环
     ]
     assert schema.expand_ancestor_names(["ka"], cols) == ["A", "B"]
-    assert set(schema.build_collection_paths(cols)) == {"ka", "kb"}
+    assert set(collection_paths(cols, separator=schema.PATH_SEPARATOR)) == {"ka", "kb"}
 
 
 def test_metadata_hash_reacts_to_collection_rename() -> None:

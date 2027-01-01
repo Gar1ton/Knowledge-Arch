@@ -43,8 +43,17 @@
   - *界面*（`ToolsPanel.tsx`、`SourcesViews.tsx`、`SourceDetail.tsx`、`externalApi.ts`）：工具面板把文献库单独成组；检索词写成「a | b + c | d」。
   - 测试：新增 `test_literature_search.py`（21 项），补充 `test_tools.py`、`test_knowledge_arch_skill_client.py`。
 
+### 清理 (Removed & Simplified)
+
+- **清掉没人用的代码，合并重复逻辑（P73）。**
+  - *删掉的接口*：`POST /api/config/test-embedding`（已由「模型供应商」的连接测试取代）、`GET /api/sync/status`、`/api/graph/stats`、`/api/documents/{doc_id}/figures`、`/api/documents/{doc_id}/footnotes`——界面、skill 与桌面壳都不再调用。图表识别与脚注处理本身不变。
+  - *删掉的常量与样式*：旧的状态集合、别名、两个不再读取的环境变量名，10 段动画与 4 个颜色变量。
+  - *合并*：集合路径只在 `engine/domain/collection_tree.py` 算；E1 / c1 编号只在 `tool_calls.py` 写；全量与增量重建共用失败处理；全文确认与建图确认共用 `FactsDialog.tsx`（也因此能按 Esc 关闭）。
+  - *数据流详细栏*：去掉设置还在节点里时留下的点击拦截与 Portal，改由画布统一忽略弹窗传来的事件。
+
 ### 修复 (Fixed)
 
+- **数据流页里选文件夹的窗口没有盖住顶栏和缩放条（P73）**（`DirPickerDialog.tsx`）。
 - **按题目找某一篇时，同名的那篇可能排在别的论文后面（P72）**（`engine/domain/literature.py`）：题目对得上的现在一律排最前。
 - **PDF 放大到比窗口宽时左半边滚不到、查找时缩放会跳回命中处、按钮缩放后位置跑偏、进出全屏后丢失当前页（P68）**（`PdfViewer.tsx`、`PdfPage.tsx`）。
 

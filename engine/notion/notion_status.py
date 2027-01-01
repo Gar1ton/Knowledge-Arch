@@ -1,31 +1,13 @@
-"""同步状态聚合：Notion 实体账本优先，保留既有同步列表和其他目标。"""
+"""Notion 推送失败的汇总：只看实体账本与待发箱。"""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from engine.domain.models import NOTION_ENTITY_DOCUMENT, NOTION_PUSH_FAILED, SyncTargetKind
+from engine.domain.models import NOTION_PUSH_FAILED
 
 if TYPE_CHECKING:
     from engine.storage.base import SourceDocumentStore
-
-
-async def sync_status(store: SourceDocumentStore) -> list[dict[str, Any]]:
-    """按文档/目标去重；Notion 的真实账本覆盖冗余 sync_records。"""
-    records = await store.list_sync_records()
-    rows = {(r.doc_id, r.target.value): {
-        "doc_id": r.doc_id, "target": r.target.value, "remote_ref": r.remote_ref,
-        "status": r.status.value, "synced_at": r.synced_at.isoformat() if r.synced_at else None,
-        "message": r.message,
-    } for r in records}
-    for rec in await store.list_notion_entities(NOTION_ENTITY_DOCUMENT):
-        rows[(rec.entity_key, SyncTargetKind.NOTION.value)] = {
-            "doc_id": rec.entity_key, "target": SyncTargetKind.NOTION.value,
-            "remote_ref": rec.page_id, "status": rec.status,
-            "synced_at": rec.synced_at.isoformat() if rec.synced_at else None,
-            "message": rec.message,
-        }
-    return list(rows.values())
 
 
 async def failure_summary(store: SourceDocumentStore) -> list[dict[str, Any]]:

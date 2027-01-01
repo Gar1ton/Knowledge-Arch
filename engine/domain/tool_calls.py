@@ -284,6 +284,16 @@ def trace_check(cite: CiteRequest, calls: Mapping[str, ToolCall]) -> TraceCheck:
     return TraceCheck(True, source.call_id, block)
 
 
+def call_label(ord_: int) -> str:
+    """一次运行内的调用编号：c1、c2…（交给模型，模型在 cite 里用它指明出处）。"""
+    return f"c{ord_}"
+
+
+def source_id(ord_: int) -> str:
+    """外部来源的编号：E1、E2…（来源栏、回答与入库记录都用它定位）。"""
+    return f"E{ord_}"
+
+
 # ── 账本记录 ────────────────────────────────────────────────
 
 
@@ -340,8 +350,10 @@ __all__ = [
     "TraceCheck",
     "Turn",
     "UserTurn",
+    "call_label",
     "clip_blocks",
     "normalize_text",
     "render_blocks",
+    "source_id",
     "trace_check",
 ]

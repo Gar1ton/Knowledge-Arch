@@ -88,7 +88,6 @@ async def test_cleaning_maintenance_requires_auth_and_defaults_to_preview(tmp_pa
 
     api = SimpleNamespace(
         reprocess_documents_with_stale_cleaning=AsyncMock(return_value={"dry_run": True}),
-        get_document_footnotes=AsyncMock(return_value=[]),
     )
     client = TestClient(TestServer(build_app(api=api, upload_dir=tmp_path, token=TOKEN)))
     await client.start_server()
@@ -99,8 +98,6 @@ async def test_cleaning_maintenance_requires_auth_and_defaults_to_preview(tmp_pa
         response = await client.post("/api/documents/reprocess-cleaning", json={})
         assert response.status == 200
         api.reprocess_documents_with_stale_cleaning.assert_awaited_once_with(dry_run=True)
-        response = await client.get("/api/documents/doc/footnotes")
-        assert response.status == 200 and await response.json() == []
         response = await client.post("/api/documents/reprocess-cleaning", json={"dry_run": "false"})
         assert response.status == 400
     finally:
@@ -599,18 +596,7 @@ async def test_reserved_endpoints_return_501(
         await client.close()
 
 
-async def test_sync_status_endpoint_returns_200(tmp_path: Path) -> None:
-    client = await _client(tmp_path)
-    try:
-        resp = await client.get("/api/sync/status")
-        assert resp.status == 200
-        body = await resp.json()
-        assert isinstance(body, list)
-    finally:
-        await client.close()
-
-
-async def test_sync_status_routes_show_notion_ledger_failures(tmp_path: Path) -> None:
+async def test_notion_status_route_shows_ledger_failures(tmp_path: Path) -> None:
     from engine.domain.models import NotionEntityRecord
 
     api = await _make_api()
@@ -623,8 +609,6 @@ async def test_sync_status_routes_show_notion_ledger_failures(tmp_path: Path) ->
     )), headers=AUTH)
     await client.start_server()
     try:
-        records = await (await client.get("/api/sync/status")).json()
-        assert records[0]["status"] == "failed"
         summary = await (await client.get("/api/sync/notion/status")).json()
         assert summary["documents"]["failed"] == 1
         assert summary["errors"] == [{"message": "Notion token 无效", "count": 1}]
@@ -2112,30 +2096,6 @@ async def test_ask_progress_route_found(tmp_path: Path) -> None:
         await client.close()
 
 
-async def test_graph_stats_route(tmp_path: Path) -> None:
-    """GET /api/graph/stats 应返回 entities_count / relations_count / collections_covered。"""
-    api = KnowledgeRepositoryApi(
-        source_store=InMemorySourceDocumentStore(),
-    )
-    app = build_app(
-        api=api,
-        upload_dir=tmp_path / "uploads",
-        token=TOKEN,
-    )
-    client = TestClient(TestServer(app), headers=AUTH)
-    await client.start_server()
-    try:
-        resp = await client.get("/api/graph/stats")
-        assert resp.status == 200
-        body = await resp.json()
-        assert "entities_count" in body
-        assert "relations_count" in body
-        assert "collections_covered" in body
-        assert isinstance(body["entities_count"], int)
-    finally:
-        await client.close()
-
-
 async def test_lightrag_readiness_route(tmp_path: Path) -> None:
     """GET /api/lightrag/readiness：聊天据此决定图谱档位；未配置 LightRAG 时不就绪且不可建。"""
     app = build_app(
@@ -2306,7 +2266,7 @@ async def test_mutating_request_is_recorded_even_when_web_logger_disabled(tmp_pa
         assert resp.status == 503
         request_id = resp.headers["X-KA-Request-ID"]
         events = [
-            line for line in log_handler.get_lines()
+            line for line in log_handler.get_batch()["lines"]
             if line["operation"] == "http_request"
             and line["metadata"].get("route") == "/api/documents/rebuild-index"
         ]
@@ -2332,9 +2292,9 @@ async def test_successful_poll_get_is_quiet_but_failed_mutation_is_not(tmp_path:
     await client.start_server()
     try:
         assert (await client.get("/api/documents/rebuild-index/active")).status == 200
-        assert log_handler.get_lines() == []
+        assert log_handler.get_batch()["lines"] == []
         assert (await client.post("/api/documents/rebuild-index")).status == 503
-        assert len(log_handler.get_lines()) == 2
+        assert len(log_handler.get_batch()["lines"]) == 2
     finally:
         await client.close()
 
@@ -2365,7 +2325,7 @@ async def test_request_observability_never_logs_token_or_request_body(tmp_path: 
         assert ok.status in {200, 201}
         listed = await client.get(f"/api/collections?access_token={secret_token}")
         assert listed.status == 200
-        serialized = str(log_handler.get_lines())
+        serialized = str(log_handler.get_batch()["lines"])
         assert secret_token not in serialized
         assert "wrong-secret-guess" not in serialized
         assert secret_body not in serialized
@@ -2413,7 +2373,7 @@ async def test_http_exception_response_carries_request_id(tmp_path: Path) -> Non
         resp = await client.get("/api/route-that-does-not-exist")
         assert resp.status == 404
         request_id = resp.headers["X-KA-Request-ID"]
-        event = log_handler.get_lines()[-1]
+        event = log_handler.get_batch()["lines"][-1]
         assert event["metadata"]["request_id"] == request_id
         assert event["metadata"]["http_status"] == 404
     finally:
@@ -2515,8 +2475,6 @@ async def test_vision_routes_report_status_and_refuse_when_off(tmp_path: Path) -
         assert (await (await client.post("/api/vision/build/cancel")).json()) == {"job": None}
         tested = await (await client.post("/api/vision/test")).json()
         assert tested["status"] == "error"
-        figures = await client.get("/api/documents/missing-doc/figures")
-        assert (await figures.json()) == {"figures": []}
     finally:
         await client.close()
 

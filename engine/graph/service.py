@@ -1278,31 +1278,6 @@ class GraphService:
         return cols[0].name if cols else "default"
 
 
-    async def get_graph_stats(self) -> dict:
-        """返回图谱摘要统计（实体数、关系数、涉及集合数）。"""
-        if self._lightrag_registry is None:
-            return {"entities_count": 0, "relations_count": 0, "collections_covered": 0}
-        nodes: set[str] = set()
-        edges: set[str] = set()
-        collections = 0
-        for collection in self._lightrag_registry.existing_collections():
-            readiness = await self.get_lightrag_readiness(collection)
-            if not readiness["ready"]:
-                continue
-            try:
-                graph = await self._lightrag_registry.export_graph(collection)
-                nodes.update(f"{collection}:{item['id']}" for item in graph.get("nodes", []))
-                edges.update(f"{collection}:{item['id']}" for item in graph.get("edges", []))
-                collections += 1
-            except Exception as exc:
-                logger.warning("Skipping LightRAG stats for %s: %s", collection, exc)
-        return {
-            "entities_count": len(nodes),
-            "relations_count": len(edges),
-            "collections_covered": collections,
-        }
-
-
     def _graph_build_running(self, collection: str) -> bool:
         return any(
             job.collection == collection and job.status in _GRAPH_JOB_ACTIVE_STATUSES

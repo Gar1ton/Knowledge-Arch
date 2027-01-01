@@ -21,7 +21,6 @@ INGEST_RUNNING = "running"
 INGEST_SUCCESS = "success"
 INGEST_ERROR = "error"
 
-INGEST_TERMINAL_STATUSES = frozenset({INGEST_SUCCESS, INGEST_ERROR})
 
 # ── 阶段常量与标签 ────────────────────────────────────────────
 INGEST_STAGE_PARSING = "parsing"
