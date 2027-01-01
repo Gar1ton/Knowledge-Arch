@@ -17,6 +17,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
+from engine.domain.collection_tree import collection_paths
 from engine.domain.models import (
     NOTION_ENTITY_DOCUMENT,
     NOTION_OUTBOX_PUSHED,
@@ -122,7 +123,7 @@ class NotionSyncPipeline:
             started = time.monotonic()
             requests_before = self._target.request_count
             collections = await self._store.list_collections()
-            paths = schema.build_collection_paths(collections)
+            paths = collection_paths(collections, separator=schema.PATH_SEPARATOR)
             docs = await self._store.list_documents()
             strict = self._config.sync_mode == NOTION_SYNC_STRICT
             if progress is not None:
@@ -297,7 +298,7 @@ class NotionSyncPipeline:
                 message=result.message,
             )
         )
-        # 冗余写 sync_records，保 /api/sync/status 与既有测试兼容。
+        # 删除文档时按 sync_records 里的页面编号归档远端页面（documents/service.py）。
         sync_status = SyncStatus.SYNCED
         if result.skipped_binary:
             sync_status = SyncStatus.SKIPPED
@@ -380,7 +381,7 @@ class NotionSyncPipeline:
             ): "The Notion Q&A database is not set up; run the database setup first."}
 
         collections = await self._store.list_collections()
-        paths = schema.build_collection_paths(collections)
+        paths = collection_paths(collections, separator=schema.PATH_SEPARATOR)
         page_ids, resolved_labels, unresolved = await self._resolve_citations(
             citations, collections, paths
         )

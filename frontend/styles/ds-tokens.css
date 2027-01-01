@@ -3,246 +3,162 @@
  * 消费方只需 import 本文件。
  * 字体随应用自带（app/fonts/fonts.css，由 app/layout.tsx 引入）；这里不得再引用网络字体。
  *
- * ── 颜色架构：种子 + 派生（seed + derivation）────────────────
- * 6 套命名主题（venus/nox/juno/augustus/selune/folio）× 亮/暗双模式。
- * 每套主题每模式只定义 4 个种子变量：
- *   --theme-bg          页面底色
- *   --theme-ink         正文墨色（携带主题色温，是全部中间灰阶的混合来源）
- *   --theme-primary     主强调色
- *   --theme-primary-fg  主强调色上的前景色
- * 其余全部 token（背景层/表面/边框/文字层级/accent 家族/select/语义软底/标注底色）
- * 由「派生块」用 color-mix 公式统一生成，只写一次。
+ * ── 调色盘分五类，每类只回答一个问题；新界面先想清楚要回答哪个，再取色 ──
+ *   中性 --bg* --surface* --border* --fg* --heading   「谁在上、谁更重要」：层次全靠它。
+ *   强调 --accent* --select-* --ring                  「我在哪、能点什么」：只用于当前位置与选中、主按钮与打开的
+ *                                                      开关、链接与引用编号、键盘焦点。图标、标题、页码、数字等
+ *                                                      装饰一律用中性色；一屏里实心强调色只留给主操作。
+ *   状态 --ok --warn --danger --info（各有 -soft）     「好 / 要注意 / 坏 / 进行中」：只表达状态，不当链接或分类用。
+ *   分类 --cat-external --cat-optional --ann-*        「这是哪一种东西」：外部来源、可选连接、Zotero 五色批注。
+ *   标记 --mark-*                                      PDF 纸面上的查找与引用高亮；纸面恒为白色，不随主题变。
+ *
+ * ── 主题 = 4 个种子，其余由派生块统一生成 ──
+ *   --n-h / --n-c   中性色的色相与彩度（冷暖）
+ *   --a-h / --a-c   强调色的色相与彩度；--a-soft 是浅底的彩度
+ * 明度阶梯各主题共用，所以换主题不会改变对比度：正文、次要、辅助文字在面板与输入框底色上都 ≥ 4.5:1。
+ * 强调色的色相必须避开状态色（绿 152、橙 62–75、红 25–27），否则「选中」看起来像「出错」。
  *
  * 关键机制（勿"简化"）：CSS 自定义属性按计算值继承——派生公式若只挂 :root，
  * 后代元素覆盖种子不会触发重算。因此派生块选择器必须是
  *   浅色: `:root, [data-theme]`   深色: `.dark, .dark [data-theme]`
  * 任何带 data-theme 属性的元素都构成「主题边界」（设置面板的预览卡片依赖此机制）。
- * html 上的 data-theme 属性恒被设置（含默认 nox，由 app/layout.tsx 内联脚本保证）；
- * :root/.dark 的种子值 = nox，仅作兜底。
+ * html 上的 data-theme 属性恒被设置（由 app/layout.tsx 内联脚本保证）；:root 的种子 = graphite，仅作兜底。
  */
 
 /* ═══════════════════════════════════════════════════════════════
    颜色 tokens
    ═══════════════════════════════════════════════════════════════ */
 
-/* ─── 全局固定色（不随主题变化） ─────────────────────────────── */
-:root {
-  /* 语义色基色（软底 -soft 在派生块中混入主题 surface 生成） */
-  --ok: #2f9e63;
-  --warn: #d98414;
-  --danger: #d5453c;
-  --info: #4e79c7;
+/* ─── 主题种子 ───────────────────────────────────────────────── */
+/* Graphite — 石墨灰 + 钴蓝（默认） */
+:root, [data-theme="graphite"] { --n-h: 258; --n-c: 0.006; --a-h: 258; --a-c: 0.15; --a-soft: 0.042; }
+/* Mist — 雾灰 + 青 */
+[data-theme="mist"] { --n-h: 210; --n-c: 0.006; --a-h: 212; --a-c: 0.09; --a-soft: 0.027; }
+/* Plum — 暖灰 + 梅紫 */
+[data-theme="plum"] { --n-h: 40; --n-c: 0.004; --a-h: 345; --a-c: 0.115; --a-soft: 0.022; }
 
-  /* 标注高亮基色（Zotero 5 色；-bg/-border 在派生块中生成） */
-  --ann-purple: #7a5af5;
-  --ann-yellow: #b98a1d;
-  --ann-green: #2f9e63;
-  --ann-red: #d5453c;
-  --ann-blue: #3b76d6;
-}
-
-/* ─── 主题种子：nox 兜底（黑白极简，默认主题） ────────────────── */
-:root {
-  --theme-bg: #ffffff;
-  --theme-ink: #171717;
-  --theme-primary: #171717;
-  --theme-primary-fg: #ffffff;
-}
-.dark {
-  --theme-bg: #0a0a0a;
-  --theme-ink: #e5e5e5;
-  --theme-primary: #e5e5e5;
-  --theme-primary-fg: #171717;
-}
-
-/* ─── 主题种子 · 浅色变体 ────────────────────────────────────── */
-/* Venus — 红金、暖白 */
-[data-theme="venus"] {
-  --theme-bg: #f9f6f2;
-  --theme-ink: #262019;
-  --theme-primary: #c40e22;
-  --theme-primary-fg: #ffffff;
-}
-/* Nox — 黑白极简 */
-[data-theme="nox"] {
-  --theme-bg: #ffffff;
-  --theme-ink: #171717;
-  --theme-primary: #171717;
-  --theme-primary-fg: #ffffff;
-}
-/* Juno — 冷灰蓝 */
-[data-theme="juno"] {
-  --theme-bg: #f5f9fb;
-  --theme-ink: #22303c;
-  --theme-primary: #457b9f;
-  --theme-primary-fg: #ffffff;
-}
-/* Augustus — 金色、深海军蓝 */
-/* 金色 primary 上白字对比仅 3.3:1，改配主题 ink 深海军蓝（4.7:1，且与暗色变体用字一致） */
-[data-theme="augustus"] {
-  --theme-bg: #f9f7f1;
-  --theme-ink: #1e2433;
-  --theme-primary: #ba8400;
-  --theme-primary-fg: #1e2433;
-}
-/* Selune — 青绿、蓝灰 */
-/* 青绿 primary 上白字对比仅 3.3:1，改配深字（5.6:1，与暗色变体同款前景） */
-[data-theme="selune"] {
-  --theme-bg: #f1f6fa;
-  --theme-ink: #1f2e36;
-  --theme-primary: #249e85;
-  --theme-primary-fg: #07131a;
-}
-/* Folio — 羊皮纸、复古灰 */
-[data-theme="folio"] {
-  --theme-bg: #f4e3bf;
-  --theme-ink: #33363e;
-  --theme-primary: #3e424b;
-  --theme-primary-fg: #f6eedb;
-}
-
-/* ─── 主题种子 · 暗色变体 ────────────────────────────────────── */
-/* 带后代形式（.dark [data-theme]）供暗色页面下的预览卡片取到暗色种子 */
-.dark[data-theme="venus"], .dark [data-theme="venus"] {
-  --theme-bg: #050b0e;
-  --theme-ink: #f0eae6;
-  --theme-primary: #ee343b;
-  --theme-primary-fg: #ffffff;
-}
-.dark[data-theme="nox"], .dark [data-theme="nox"] {
-  --theme-bg: #0a0a0a;
-  --theme-ink: #e5e5e5;
-  --theme-primary: #e5e5e5;
-  --theme-primary-fg: #171717;
-}
-.dark[data-theme="juno"], .dark [data-theme="juno"] {
-  --theme-bg: #040e1a;
-  --theme-ink: #d8e2ec;
-  --theme-primary: #5996c1;
-  --theme-primary-fg: #06121f;
-}
-.dark[data-theme="augustus"], .dark [data-theme="augustus"] {
-  --theme-bg: #01050b;
-  --theme-ink: #e9e4d8;
-  --theme-primary: #e4a400;
-  --theme-primary-fg: #0a0f1a;
-}
-.dark[data-theme="selune"], .dark [data-theme="selune"] {
-  --theme-bg: #070e16;
-  --theme-ink: #d6e0e6;
-  --theme-primary: #249e85;
-  --theme-primary-fg: #07131a;
-}
-.dark[data-theme="folio"], .dark [data-theme="folio"] {
-  --theme-bg: #0f1216;
-  --theme-ink: #d3cdbe;
-  --theme-primary: #beb7a6;
-  --theme-primary-fg: #14171c;
-}
-
-/* ─── 派生块 · 浅色公式 ──────────────────────────────────────── */
+/* ─── 派生块 · 浅色 ──────────────────────────────────────────── */
 :root, [data-theme] {
-  /* LightRAG 模式挂钩：--bg 是背景链条唯一入口，tint 使全站向主题 primary 偏色 */
-  --mode-tint: 0%;
-  --bg: color-mix(in srgb, var(--theme-primary) var(--mode-tint), var(--theme-bg));
-  --bg-subtle: color-mix(in srgb, var(--theme-ink) 3%, var(--bg));
-  --bg-inset: color-mix(in srgb, var(--theme-ink) 6%, var(--bg));
-
-  /* 浅色表面 = 向白提亮（浮起感） */
-  --surface: color-mix(in srgb, #ffffff 60%, var(--bg));
-  --surface-hover: color-mix(in srgb, var(--theme-ink) 3%, var(--surface));
+  /* 中性：页面 < 面板（近白，浮起）；输入框、分组头、悬停 = 凹下去的一级 */
+  --bg: oklch(0.95 var(--n-c) var(--n-h));
+  --bg-subtle: oklch(0.97 var(--n-c) var(--n-h));
+  --bg-inset: oklch(0.945 var(--n-c) var(--n-h));
+  --surface: oklch(0.992 calc(var(--n-c) * 0.3) var(--n-h));
+  --surface-hover: oklch(0.965 var(--n-c) var(--n-h));
   --surface-raised: var(--surface);
+  --border: oklch(0.885 var(--n-c) var(--n-h));
+  --border-strong: oklch(0.8 var(--n-c) var(--n-h));
+  --heading: oklch(0.2 calc(var(--n-c) * 1.5) var(--n-h));
+  --fg: oklch(0.27 calc(var(--n-c) * 1.5) var(--n-h));
+  --fg-muted: oklch(0.44 calc(var(--n-c) * 1.5) var(--n-h));
+  --fg-subtle: oklch(0.515 calc(var(--n-c) * 1.5) var(--n-h));
 
-  --border: color-mix(in srgb, var(--theme-ink) 9%, var(--bg));
-  --border-strong: color-mix(in srgb, var(--theme-ink) 16%, var(--bg));
+  /* 强调 */
+  --accent: oklch(0.48 var(--a-c) var(--a-h));
+  --accent-fg: #ffffff;
+  --accent-soft: oklch(0.935 var(--a-soft) var(--a-h));
+  --accent-softer: oklch(0.965 calc(var(--a-soft) * 0.5) var(--a-h));
+  --accent-border: oklch(0.76 calc(var(--a-c) * 0.5) var(--a-h));
+  --ring: oklch(0.48 var(--a-c) var(--a-h) / 0.28);
+  /* 选中行：带色的浅底 + 深色字，比反色轻，又比悬停重 */
+  --select-bg: oklch(0.9 calc(var(--a-soft) * 1.35) var(--a-h));
+  --select-fg: oklch(0.3 calc(var(--a-c) * 0.75) var(--a-h));
+  --select-muted: oklch(0.44 calc(var(--a-c) * 0.6) var(--a-h));
 
-  --fg: var(--theme-ink);
-  --fg-muted: color-mix(in srgb, var(--theme-ink) 64%, var(--bg));
-  --fg-subtle: color-mix(in srgb, var(--theme-ink) 44%, var(--bg));
-  --heading: color-mix(in srgb, #000000 25%, var(--theme-ink));
-
-  /* Accent 家族 */
-  --accent: var(--theme-primary);
-  --accent-strong: color-mix(in srgb, var(--accent) 82%, #000000);
-  --accent-fg: var(--theme-primary-fg);
-  --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface));
-  --accent-softer: color-mix(in srgb, var(--accent) 5%, var(--surface));
-  --accent-border: color-mix(in srgb, var(--accent) 34%, var(--border));
-  --ring: color-mix(in srgb, var(--accent) 28%, transparent);
-
-  /* 反色选中（文件树激活行） */
-  --select-bg: var(--heading);
-  --select-fg: var(--surface);
-  --select-muted: color-mix(in srgb, var(--surface) 62%, transparent);
-
-  /* 浮层遮罩 / danger 前景 */
-  --overlay: rgba(12, 14, 16, 0.4);
+  /* 状态 */
+  --ok: oklch(0.5 0.115 152);
+  --warn: oklch(0.53 0.115 62);
+  --danger: oklch(0.51 0.18 27);
+  --info: oklch(0.5 0.1 235);
   --danger-fg: #ffffff;
+  --soft-mix: 11%;
 
-  /* 语义软底：混入主题 surface，贴合各主题底色 */
-  --ok-soft: color-mix(in srgb, var(--ok) 12%, var(--surface));
-  --warn-soft: color-mix(in srgb, var(--warn) 12%, var(--surface));
-  --danger-soft: color-mix(in srgb, var(--danger) 12%, var(--surface));
-  --info-soft: color-mix(in srgb, var(--info) 12%, var(--surface));
+  /* 分类 */
+  --cat-external: oklch(0.5 0.14 300);
+  --cat-optional: oklch(0.55 0.1 300);
+  --ann-purple: oklch(0.5 0.16 295);
+  --ann-yellow: oklch(0.55 0.11 90);
+  --ann-green: oklch(0.5 0.12 145);
+  --ann-red: oklch(0.52 0.18 22);
+  --ann-blue: oklch(0.5 0.13 245);
 
-  /* 标注底色/描边 */
-  --ann-purple-bg: color-mix(in srgb, var(--ann-purple) 10%, var(--surface));
+  --overlay: rgba(16, 18, 22, 0.42);
+
+  /* 各色的浅底与描边：混入本主题的面板色 */
+  --ok-soft: color-mix(in srgb, var(--ok) var(--soft-mix), var(--surface));
+  --warn-soft: color-mix(in srgb, var(--warn) var(--soft-mix), var(--surface));
+  --danger-soft: color-mix(in srgb, var(--danger) var(--soft-mix), var(--surface));
+  --info-soft: color-mix(in srgb, var(--info) var(--soft-mix), var(--surface));
+  --cat-external-soft: color-mix(in srgb, var(--cat-external) var(--soft-mix), var(--surface));
+  --ann-purple-bg: color-mix(in srgb, var(--ann-purple) var(--soft-mix), var(--surface));
   --ann-purple-border: color-mix(in srgb, var(--ann-purple) 40%, var(--border));
-  --ann-yellow-bg: color-mix(in srgb, var(--ann-yellow) 10%, var(--surface));
+  --ann-yellow-bg: color-mix(in srgb, var(--ann-yellow) var(--soft-mix), var(--surface));
   --ann-yellow-border: color-mix(in srgb, var(--ann-yellow) 40%, var(--border));
-  --ann-green-bg: color-mix(in srgb, var(--ann-green) 10%, var(--surface));
+  --ann-green-bg: color-mix(in srgb, var(--ann-green) var(--soft-mix), var(--surface));
   --ann-green-border: color-mix(in srgb, var(--ann-green) 40%, var(--border));
-  --ann-red-bg: color-mix(in srgb, var(--ann-red) 10%, var(--surface));
+  --ann-red-bg: color-mix(in srgb, var(--ann-red) var(--soft-mix), var(--surface));
   --ann-red-border: color-mix(in srgb, var(--ann-red) 40%, var(--border));
-  --ann-blue-bg: color-mix(in srgb, var(--ann-blue) 10%, var(--surface));
+  --ann-blue-bg: color-mix(in srgb, var(--ann-blue) var(--soft-mix), var(--surface));
   --ann-blue-border: color-mix(in srgb, var(--ann-blue) 40%, var(--border));
 }
 
-/* ─── 派生块 · 暗色差异公式（未列出的沿用浅色公式，var 自动取暗色种子） ─ */
+/* ─── 派生块 · 暗色（未列出的沿用浅色公式，var 自动取暗色值） ────── */
 .dark, .dark [data-theme] {
-  --bg-subtle: color-mix(in srgb, var(--theme-ink) 4%, var(--bg));
-  --bg-inset: color-mix(in srgb, var(--theme-ink) 7%, var(--bg));
-
-  /* 暗色表面 = 向 ink 提亮（保住主题色温，而非发灰的纯白混合） */
-  --surface: color-mix(in srgb, var(--theme-ink) 8%, var(--bg));
-  --surface-hover: color-mix(in srgb, var(--theme-ink) 12%, var(--bg));
+  /* 暗色里越靠前越亮：页面 < 面板 < 输入框与悬停 */
+  --bg: oklch(0.165 var(--n-c) var(--n-h));
+  --bg-subtle: oklch(0.195 var(--n-c) var(--n-h));
+  --bg-inset: oklch(0.265 var(--n-c) var(--n-h));
+  --surface: oklch(0.215 var(--n-c) var(--n-h));
+  --surface-hover: oklch(0.245 var(--n-c) var(--n-h));
   --surface-raised: var(--surface-hover);
+  --border: oklch(0.315 var(--n-c) var(--n-h));
+  --border-strong: oklch(0.42 var(--n-c) var(--n-h));
+  --heading: oklch(0.97 calc(var(--n-c) * 0.5) var(--n-h));
+  --fg: oklch(0.91 calc(var(--n-c) * 0.6) var(--n-h));
+  --fg-muted: oklch(0.76 var(--n-c) var(--n-h));
+  --fg-subtle: oklch(0.66 var(--n-c) var(--n-h));
 
-  --border: color-mix(in srgb, var(--theme-ink) 14%, var(--bg));
-  --border-strong: color-mix(in srgb, var(--theme-ink) 20%, var(--bg));
+  --accent: oklch(0.76 calc(var(--a-c) * 0.8) var(--a-h));
+  --accent-fg: oklch(0.17 var(--n-c) var(--n-h));
+  --accent-soft: oklch(0.31 calc(var(--a-c) * 0.48) var(--a-h));
+  --accent-softer: oklch(0.26 calc(var(--a-c) * 0.33) var(--a-h));
+  --accent-border: oklch(0.48 calc(var(--a-c) * 0.7) var(--a-h));
+  --ring: oklch(0.76 calc(var(--a-c) * 0.8) var(--a-h) / 0.4);
+  --select-bg: oklch(0.35 calc(var(--a-c) * 0.55) var(--a-h));
+  --select-fg: oklch(0.97 calc(var(--n-c) * 0.5) var(--n-h));
+  --select-muted: oklch(0.8 calc(var(--a-c) * 0.25) var(--a-h));
 
-  --fg-muted: color-mix(in srgb, var(--theme-ink) 62%, var(--bg));
-  --fg-subtle: color-mix(in srgb, var(--theme-ink) 42%, var(--bg));
-  --heading: color-mix(in srgb, #ffffff 45%, var(--theme-ink));
+  --ok: oklch(0.76 0.13 152);
+  --warn: oklch(0.8 0.125 75);
+  --danger: oklch(0.72 0.16 25);
+  --info: oklch(0.76 0.09 235);
+  --danger-fg: oklch(0.17 var(--n-c) var(--n-h));
+  --soft-mix: 16%;
 
-  --accent-strong: color-mix(in srgb, var(--accent) 82%, #ffffff);
-  --accent-soft: color-mix(in srgb, var(--accent) 18%, var(--surface));
-  --accent-softer: color-mix(in srgb, var(--accent) 9%, var(--surface));
-  --accent-border: color-mix(in srgb, var(--accent) 40%, var(--border));
-  --ring: color-mix(in srgb, var(--accent) 40%, transparent);
+  --cat-external: oklch(0.78 0.11 300);
+  --cat-optional: oklch(0.72 0.1 300);
+  --ann-purple: oklch(0.77 0.12 295);
+  --ann-yellow: oklch(0.82 0.13 92);
+  --ann-green: oklch(0.77 0.13 145);
+  --ann-red: oklch(0.73 0.15 22);
+  --ann-blue: oklch(0.76 0.11 245);
 
-  --select-fg: var(--theme-bg);
-  --select-muted: color-mix(in srgb, var(--theme-bg) 60%, transparent);
-
-  --overlay: rgba(0, 0, 0, 0.55);
-
-  --ok-soft: color-mix(in srgb, var(--ok) 16%, var(--surface));
-  --warn-soft: color-mix(in srgb, var(--warn) 16%, var(--surface));
-  --danger-soft: color-mix(in srgb, var(--danger) 16%, var(--surface));
-  --info-soft: color-mix(in srgb, var(--info) 16%, var(--surface));
-
-  --ann-purple-bg: color-mix(in srgb, var(--ann-purple) 15%, var(--surface));
-  --ann-yellow-bg: color-mix(in srgb, var(--ann-yellow) 15%, var(--surface));
-  --ann-green-bg: color-mix(in srgb, var(--ann-green) 15%, var(--surface));
-  --ann-red-bg: color-mix(in srgb, var(--ann-red) 15%, var(--surface));
-  --ann-blue-bg: color-mix(in srgb, var(--ann-blue) 15%, var(--surface));
+  --overlay: rgba(0, 0, 0, 0.58);
 }
 
-/* ─── Flow 拓扑图 token ──────────────────────────────────────── */
-/* 灰阶全部别名到 DS token（随主题/明暗自动生效）；状态语义色与阴影保持固定 */
+/* ─── 标记：PDF 纸面恒为白色，明暗与主题都不影响 ───────────────── */
 :root {
+  --mark-hit: rgb(255 196 0 / 0.42);
+  --mark-hit-current: rgb(255 120 0 / 0.6);
+  --mark-hit-outline: rgb(200 80 0 / 0.8);
+  --mark-cite: rgb(37 99 235);
+}
+
+/* ─── Flow 拓扑图：全部别名到上面的类别，同一状态在哪一页都是同一个颜色 ─ */
+/* 必须挂在会重算的选择器上：--flow-st-* 引用的 token 随明暗变化。 */
+:root, .dark {
   --flow-bg: var(--bg);
-  --flow-canvas: var(--bg-inset);
+  --flow-canvas: var(--bg);
   --flow-node: var(--surface);
   --flow-node-bd: var(--border);
   --flow-node-bd-strong: var(--border-strong);
@@ -251,29 +167,19 @@
   --flow-ink: var(--fg);
   --flow-muted: var(--fg-muted);
   --flow-faint: var(--fg-subtle);
-  --flow-conn: var(--border-strong);
 
-  --flow-st-ready: #4f9d5b;
-  --flow-st-warn: #cc8a2e;
-  --flow-st-off: #b4b4ad;
-  --flow-st-info: #6c79c4;
-  --flow-st-optional: #7a5cd0;
-  --flow-st-dirty: #2f76d6;
-  --flow-st-restart: #c76b2c;
+  --flow-st-ready: var(--ok);
+  --flow-st-warn: var(--warn);
+  --flow-st-off: var(--fg-subtle);
+  --flow-st-info: var(--info);
+  /* 改了还没保存 = 当前要操作的地方；改了要重启 = 要注意 */
+  --flow-st-restart: var(--warn);
 
-  --flow-shadow-node: 0 1px 2px rgba(28, 24, 16, 0.04), 0 4px 16px rgba(28, 24, 16, 0.06);
-  --flow-shadow-pop: 0 10px 34px rgba(28, 24, 16, 0.14);
-  --flow-shadow-dest: 0 2px 5px rgba(28, 24, 16, 0.06), 0 16px 40px rgba(28, 24, 16, 0.13);
+  --flow-shadow-node: 0 1px 2px rgba(20, 22, 28, 0.04), 0 4px 16px rgba(20, 22, 28, 0.06);
+  --flow-shadow-pop: 0 10px 34px rgba(20, 22, 28, 0.14);
+  --flow-shadow-dest: 0 2px 5px rgba(20, 22, 28, 0.06), 0 16px 40px rgba(20, 22, 28, 0.13);
 }
 .dark {
-  --flow-st-ready: #6abf75;
-  --flow-st-warn: #e0a23b;
-  --flow-st-off: #686862;
-  --flow-st-info: #8c98ee;
-  --flow-st-optional: #a78bfa;
-  --flow-st-dirty: #5b9bf0;
-  --flow-st-restart: #e0913f;
-
   --flow-shadow-node: 0 1px 2px rgba(0, 0, 0, 0.38), 0 8px 24px rgba(0, 0, 0, 0.32);
   --flow-shadow-pop: 0 14px 40px rgba(0, 0, 0, 0.55);
   --flow-shadow-dest: 0 2px 5px rgba(0, 0, 0, 0.45), 0 16px 44px rgba(0, 0, 0, 0.55);
@@ -358,7 +264,6 @@
 
 /* ─── Motion keyframes ──────────────────────────────────────── */
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes fadeUp { from { transform: translateY(8px); } to { transform: translateY(0); } }
 
 /* Branch pulse: active tree row connector line */
 @keyframes branchPulse {
@@ -382,12 +287,6 @@
 @keyframes modalIn {
   from { opacity: 0; transform: translateY(12px) scale(0.985); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-/* Spinner for build progress dots */
-@keyframes dotDrift {
-  0%, 100% { transform: translate(0, 0); }
-  50% { transform: translate(2px, -3px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

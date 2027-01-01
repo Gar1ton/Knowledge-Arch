@@ -60,7 +60,7 @@ function editableFields(config: QuickConfigPanelProps["config"], tab: AccessMode
 const ADVANCED_KEYS = new Set(["sync_mode", "storage_mode", "linked_root", "zotmoov_root", "auto_sync_enabled", "auto_sync_interval_sec"]);
 
 export const ZoteroQuickConfig = forwardRef<QuickConfigHandle, QuickConfigPanelProps>(function ZoteroQuickConfig(
-  { config, lang, t, saving, onSave, onRefresh, onDirtyChange, advancedOpen, onToggleAdvanced, advancedSlot },
+  { config, lang, t, saving, onSave, onRefresh, onDirtyChange, advancedOpen, onToggleAdvanced },
   ref,
 ) {
   const { toast } = useToast();
@@ -92,7 +92,7 @@ export const ZoteroQuickConfig = forwardRef<QuickConfigHandle, QuickConfigPanelP
 
   const canSave = visibleUpdates.length > 0 && !hasInvalidNumber && !saving;
 
-  // 头部徽章充当唯一保存入口：上报草稿态 + 暴露 save。access_mode 标签切换/服务器 Key/立即同步仍各自保留按钮。
+  // 详细栏底部的按钮是唯一保存入口：上报草稿态 + 暴露 save。access_mode 标签切换/服务器 Key/立即同步仍各自保留按钮。
   useImperativeHandle(
     ref,
     () => ({
@@ -283,8 +283,6 @@ export const ZoteroQuickConfig = forwardRef<QuickConfigHandle, QuickConfigPanelP
     <>
       <div
         className="flow-quick-config"
-        onClick={(event) => event.stopPropagation()}
-        onPointerDown={(event) => event.stopPropagation()}
       >
         {/* 标签式连接模式切换（local / server） */}
         <div className="flow-quick-modetab" role="tablist">
@@ -378,8 +376,8 @@ export const ZoteroQuickConfig = forwardRef<QuickConfigHandle, QuickConfigPanelP
           </>
         )}
 
-        {/* 高级（折叠浮层；Portal 到节点底部槽位，不影响节点测量高度） */}
-        <AdvancedSection open={advancedOpen} onToggle={onToggleAdvanced} label={t("flow_quick_zotero_advanced")} slot={advancedSlot}>
+        {/* 高级（默认折叠） */}
+        <AdvancedSection open={advancedOpen} onToggle={onToggleAdvanced} label={t("flow_quick_zotero_advanced")}>
           <div className="flow-quick-grid">{advancedFields.map(renderField)}</div>
           {dirProbe && (
             <div className="flow-quick-diag">

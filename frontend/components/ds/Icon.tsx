@@ -16,6 +16,9 @@ const PATHS: Record<string, string> = {
   maximize: "M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3",
   minimize: "M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3",
   fitWidth: "M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4",
+  // PDF 双页：两页对开；封面单独一页：右侧单页 + 下方对开。
+  spread: "M12 5v14M4 5h16v14H4z",
+  spreadCover: "M12 3h7v8h-7zM5 13h14v8H5zM12 13v8",
   winMinimize: "M5 12h14",
   winMaximize: "M5 5h14v14H5z",
   winRestore: "M8 8h11v11H8zM5 16V5h11",

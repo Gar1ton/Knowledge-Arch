@@ -169,7 +169,7 @@ export function TopBar() {
           variant="tab"
           size="sm"
           style={{ height: 30, gap: 6 }}
-          onClick={() => openPrefs("local_models")}
+          onClick={() => openPrefs("runtime", "local_models")}
         >
           <Icon name="chip" size={14} /> {t("topbar_models")}
         </Button>

@@ -220,9 +220,9 @@ const DocRowTwoLine = React.memo(function DocRowTwoLine({
         {issue && (
           <span
             title={(issue === "ocr_failed" && doc.ocr?.error) || undefined}
-            style={{ flexShrink: 0, color: "var(--warn)", display: "inline-flex", alignItems: "center", gap: 4 }}
+            style={{ flexShrink: 0, color: active ? "var(--select-muted)" : "var(--fg-muted)", display: "inline-flex", alignItems: "center", gap: 4 }}
           >
-            <span aria-hidden>⚠</span>
+            <span aria-hidden style={{ color: "var(--warn)" }}>⚠</span>
             {t(ISSUE_TEXT[issue])}
           </span>
         )}
@@ -279,21 +279,33 @@ const DocRowOneLine = React.memo(function DocRowOneLine({
       title={[title, byline, issue ? t(ISSUE_TEXT[issue]) : ocrStatus].filter(Boolean).join("\n")}
       style={{
         display: "flex",
-        alignItems: "center",
+        alignItems: "baseline",
         gap: 6,
         margin: "1px 6px",
-        padding: "4px 8px",
+        padding: "5px 8px",
         borderRadius: "var(--radius-md)",
         cursor: "pointer",
-        fontSize: 12.5,
+        fontSize: 13,
+        lineHeight: 1.35,
         fontWeight: active ? 600 : 400,
         background: active ? "var(--select-bg)" : cursor ? "var(--bg-inset)" : undefined,
         color: active ? "var(--select-fg)" : "var(--fg)",
         contentVisibility: "auto",
-        containIntrinsicSize: "auto 28px",
+        containIntrinsicSize: "auto 45px",
       }}
     >
-      <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      {/* 左栏窄，论文题目又常以相同的词开头：折到两行才认得出是哪一篇。 */}
+      <span
+        style={{
+          flex: 1,
+          minWidth: 0,
+          display: "-webkit-box",
+          WebkitBoxOrient: "vertical",
+          WebkitLineClamp: 2,
+          overflow: "hidden",
+          overflowWrap: "anywhere",
+        }}
+      >
         {title}
       </span>
       {issue && <span aria-hidden style={{ color: "var(--warn)", flexShrink: 0 }}>⚠</span>}
@@ -317,6 +329,7 @@ function GroupHeader({
   onToggle: () => void;
 }) {
   const label = path.length ? path.join(" › ") : rootLabel;
+  const parents = path.slice(0, -1).join(" › ");
   return (
     <div
       role="button"
@@ -341,7 +354,27 @@ function GroupHeader({
         size={12}
         style={{ transform: collapsed ? undefined : "rotate(90deg)", transition: "transform .15s", flexShrink: 0 }}
       />
-      <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
+      {/* 放不下时先截上级路径，自己的名字留着。 */}
+      {parents && (
+        <span
+          style={{
+            flex: "0 1 auto",
+            minWidth: 0,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            fontWeight: 400,
+            color: "var(--fg-subtle)",
+          }}
+        >
+          {parents} ›
+        </span>
+      )}
+      <span
+        style={{ flexShrink: 0, maxWidth: "80%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+      >
+        {path.length ? path[path.length - 1] : rootLabel}
+      </span>
       <span style={{ fontFamily: "var(--font-mono)", fontWeight: 600, color: "var(--fg-subtle)", flexShrink: 0 }}>
         {count}
       </span>

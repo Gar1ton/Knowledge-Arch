@@ -7,7 +7,7 @@
  */
 import React from "react";
 import { Icon } from "@/components/ds/Icon";
-import { authorsLabel, type ExternalCapture, type ExternalSourceDetail, type ToolCallRecord } from "@/lib/externalApi";
+import { argumentText, authorsLabel, basisKey, type ExternalCapture, type ExternalSourceDetail, type ToolCallRecord } from "@/lib/externalApi";
 import type { I18nKey } from "@/lib/i18n";
 import type { CollectionNode } from "@/lib/sourceBlocks";
 
@@ -31,7 +31,10 @@ function SourceCard({ s, selected, onSelect, t }: {
       <div className="src-card-origin">
         <Icon name="link" size={11} />
         {t("src_origin_line", { tool: s.tool, call: s.call_label, n: s.block + 1 })}
-        {s.import && <span className={`src-pill ${s.import.status === "imported" ? "is-info" : "is-warn"}`}>
+        {!!s.evidence?.length && <span className="src-pill">
+          {t(basisKey(s.evidence.some((e) => e.basis === "full_text") ? "full_text" : "abstract_only"))}
+        </span>}
+        {s.import && <span className={`src-pill ${s.import.status === "imported" ? "is-ok" : "is-warn"}`}>
           {s.import.status === "imported" ? t("imp_state_imported") : t("imp_state_pending")}
         </span>}
       </div>
@@ -66,8 +69,7 @@ export const CITE_TOOL = "cite";
 
 export function callArgument(c: ToolCallRecord): string {
   const a = c.arguments;
-  const main = a.query ?? a.url ?? a.id ?? Object.values(a)[0];
-  return typeof main === "string" ? main : JSON.stringify(main ?? "");
+  return argumentText(a.query ?? a.concepts ?? a.url ?? a.id ?? Object.values(a)[0]);
 }
 
 export function CallList({ data, selected, onSelect, onSelectSource, t }: {

@@ -60,7 +60,6 @@ MODES: dict[str, ModeSpec] = {
     )
 }
 
-VALID_RETRIEVAL_MODES = frozenset(MODES)
 # 不走联网补充的模式（由能力表推出）；开关开着时结果带 external.reason = "mode"。
 EXTERNAL_SKIPPED_MODES = frozenset(m for m, spec in MODES.items() if not spec.supports_external)
 # 全文检索的**确认阈值，不是上限**——超过它只要求调用方显式确认一次，确认后照常读完整篇。
@@ -93,7 +92,6 @@ __all__ = [
     "MODE_FULLTEXT",
     "MODE_GRAPH_MIXED",
     "MODE_GRAPH_ONLY",
-    "VALID_RETRIEVAL_MODES",
     "ModeSpec",
     "invalid_mode_message",
     "normalize_retrieval_mode",

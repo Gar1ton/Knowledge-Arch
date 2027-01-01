@@ -18,7 +18,6 @@ FIGURE_PENDING = "pending"  # 已找到，尚未描述
 FIGURE_DONE = "done"  # 已有模型描述
 FIGURE_FAILED = "failed"  # 描述失败（error 记原因），下次「仅补缺失」会重试
 FIGURE_SKIPPED = "skipped"  # 不值得描述（如过小、重复），不再重试
-FIGURE_STATUSES = frozenset({FIGURE_PENDING, FIGURE_DONE, FIGURE_FAILED, FIGURE_SKIPPED})
 # 「补全图表描述（仅缺失）」要处理的状态。
 FIGURE_MISSING_STATUSES = frozenset({FIGURE_PENDING, FIGURE_FAILED})
 
@@ -132,7 +131,6 @@ __all__ = [
     "FIGURE_MISSING_STATUSES",
     "FIGURE_PENDING",
     "FIGURE_SKIPPED",
-    "FIGURE_STATUSES",
     "KIND_MIXED",
     "KIND_RASTER",
     "KIND_VECTOR",

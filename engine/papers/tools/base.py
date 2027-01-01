@@ -11,6 +11,9 @@
 - `fetch_file(url)`（可选）：能把一个链接下载成本地全文文件的工具覆盖它（入库用，3.0.0）；
   返回文件路径，不是全文或下载失败抛 ToolError。默认不支持，返回 None。
 
+文献库类工具实现 `LiteratureSource`：除了单独调用，还能按 `SearchPlan` 检索——把同一份计划编译成
+自己的查询。合并检索工具经 `ToolEnv.pool` 并行问所有开着的来源，不认识任何具体来源。
+
 HTTP 一律同步 urllib，放进线程执行；请求函数可注入，便于离线测试。
 """
 from __future__ import annotations
@@ -25,18 +28,26 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
+from engine.domain.literature import (
+    Copies,
+    Ranking,
+    Record,
+    SearchPlan,
+    is_phrase,
+    words_of,
+)
 from engine.domain.tool_calls import Block, ToolResult, ToolSpec
 from engine.domain.tool_specs import DEFAULT_RESULTS, MAX_RESULTS, search_schema
 
 if TYPE_CHECKING:
     from engine.search.reranker.base import Reranker
 
-USER_AGENT = "KnowledgeArch/3.0 (desktop literature assistant)"
+USER_AGENT = "KnowledgeArch (desktop literature assistant)"
 DEFAULT_TIMEOUT = 20.0
 # 429 时按 Retry-After 等待的上限（秒）；超过就不等，直接报错给模型（假设值）。
 MAX_RETRY_WAIT = 5.0
@@ -52,12 +63,20 @@ class ToolError(RuntimeError):
         self.status = status
 
 
+# 并行问所有开着的文献来源：(要问的事, 每个来源最多等几秒) → [(来源, 结果或异常)]。由工具箱提供。
+SourcePool = Callable[
+    [Callable[["LiteratureSource"], Awaitable[Any]], float],
+    Awaitable[list[tuple["LiteratureSource", Any]]],
+]
+
+
 @dataclass(frozen=True)
 class ToolEnv:
-    """装配工具时可用的本机资源（由组合根给出）；工具按需取用。"""
+    """装配工具时可用的本机资源（由组合根给出）；工具按需取用。pool 由工具箱自己填上。"""
 
     cache_dir: Path
     reranker: Reranker | None = None
+    pool: SourcePool | None = None
 
 
 class Tool(ABC):
@@ -76,6 +95,31 @@ class Tool(ABC):
 
     async def fetch_file(self, url: str) -> Path | None:
         """把 url 下载成本地全文文件；默认不支持（None）。"""
+        return None
+
+
+class LiteratureSource(Tool):
+    """一个文献库。label 是写给读者看的名字（合并结果里的「Found in」）。
+
+    这几个方法都可能联网，失败抛异常即可（由 pool 记下并交回）；用不上的保持默认（不发请求）。
+    """
+
+    label: ClassVar[str] = ""
+
+    @abstractmethod
+    async def search(self, plan: SearchPlan) -> list[Ranking]:
+        """按计划检索，返回若干份名次列表；这个库不适合这份计划时返回空列表。"""
+
+    async def cited_together(self, plan: SearchPlan, found: Sequence[Record]) -> list[Ranking]:
+        """found 是本来源刚找到的记录；返回被其中多篇共同引用、但检索没直接找到的文献。"""
+        return []
+
+    async def verify(self, dois: Sequence[str]) -> dict[str, Record]:
+        """按 DOI 核对登记信息（撤稿、缺的字段），返回 小写 DOI → 记录。"""
+        return {}
+
+    async def copies(self, identifier: str) -> Copies | None:
+        """一篇文献（DOI 或 arXiv 编号）的完整摘要与公开的 PDF；不认识这个编号时返回 None。"""
         return None
 
 
@@ -187,7 +231,7 @@ def strip_markup(text: str) -> str:
 def decode_entities(blocks: Sequence[Block]) -> list[Block]:
     """工具箱出口：把每块文字里的 HTML 转义（`&amp;` `&#39;` …）还原成字符，只做一次。
     账本存的、模型看到的、引用核验比对的都是这份文字，模型照抄「&」才能通过核验。"""
-    return [Block(html.unescape(b.text), b.locator, b.page) for b in blocks]
+    return [Block(html.unescape(b.text), b.locator, b.page, b.label) for b in blocks]
 
 
 def record_block(lines: Sequence[tuple[str, object]]) -> Block:
@@ -200,6 +244,39 @@ def record_block(lines: Sequence[tuple[str, object]]) -> Block:
         if text:
             out.append(f"{label}: {text}")
     return Block("\n".join(out))
+
+
+# 一条记录里最多列几位作者（大型合作论文有上千位；引用写法三位以上就用 et al.）。
+_AUTHORS_SHOWN = 8
+
+
+def record_of(lines: Sequence[tuple[str, Any]], *, key: str = "",
+              refs: Sequence[str] = ()) -> Record:
+    """各库的「标签, 值」列表 → 合并检索用的 Record（空值去掉，作者只留前几位）。"""
+    fields = {label: value for label, value in lines if value not in (None, "", [])}
+    authors = fields.get("Authors")
+    if isinstance(authors, list):
+        fields["Authors"] = authors[:_AUTHORS_SHOWN]
+    return Record(fields, key, tuple(refs))
+
+
+def boolean_query(concepts: Sequence[Sequence[str]], *, max_operators: int = 99,
+                  and_: str = " AND ", or_: str = " OR ",
+                  term: Callable[[str], str] | None = None) -> str:
+    """几组概念 → 布尔查询：组间用 and_，组内用 or_。
+
+    操作符超过 max_operators 时，从写法最多的组里去掉最后一个同义写法（各库对复杂查询限速）。"""
+    groups = [list(group) for group in concepts if group]
+    while sum(len(g) for g in groups) - 1 > max_operators and any(len(g) > 1 for g in groups):
+        max(groups, key=len).pop()
+    write = term or phrase
+    parts = [or_.join(write(t) for t in group) for group in groups]
+    return and_.join(f"({p})" for p in parts)
+
+
+def phrase(term: str) -> str:
+    """短说法按短语匹配；长说法很少原样出现，改成每个词都要有（空格即「且」的库用）。"""
+    return f'"{term}"' if is_phrase(term) else f"({' '.join(words_of(term))})"
 
 
 def no_results(query: str) -> ToolResult:
@@ -217,15 +294,20 @@ __all__ = [
     "MAX_RESULTS",
     "USER_AGENT",
     "HttpClient",
+    "LiteratureSource",
     "Opener",
+    "SourcePool",
     "Tool",
     "ToolEnv",
     "ToolError",
+    "boolean_query",
     "decode_entities",
     "fetch_json",
     "no_results",
+    "phrase",
     "query_args",
     "record_block",
+    "record_of",
     "search_schema",
     "strip_markup",
     "year_of",

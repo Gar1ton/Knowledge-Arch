@@ -26,7 +26,7 @@ desktop/
 4. 退出应用时 `POST /api/shutdown`，10 秒内没退出再强制结束；壳被强杀时后端靠 `--parent-pid` 自行退出。
 
 `-I` 会忽略 PYTHONPATH，所以打包脚本在内置解释器的 site-packages 里写 `knowledge_arch.pth`
-（相对路径指向 `ka/`），后端才可导入。数据目录覆盖（偏好设置 › 存储）保存在壳自己的
+（相对路径指向 `ka/`），后端才可导入。数据目录覆盖（偏好设置 › 数据与备份）保存在壳自己的
 `<系统配置目录>/Knowledge Arch/shell.json`，通过 `--data-dir` 传给后端。
 
 ## 本地出包
@@ -60,7 +60,7 @@ bash desktop/scripts/appimage_inject_python.sh desktop/src-tauri/target/release/
 
 内置运行时 Linux 约 460 MB（未压缩），大头是核心依赖：milvus-lite 带来的 pyarrow / faiss、pymilvus 带来的
 pandas、PyMuPDF。torch / sentence-transformers、lightrag、boto3 不进安装包，由用户在
-「偏好设置 › 组件」按需安装到数据目录。
+「偏好设置 › 运行与组件」按需安装到数据目录。
 
 打包脚本的裁剪（`prune_runtime`）：
 - 不带字节码：运行时由 `server/bytecode_cache.py` 把 `sys.pycache_prefix` 指到用户缓存目录

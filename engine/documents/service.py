@@ -642,24 +642,6 @@ class DocumentService:
         return await asyncio.to_thread(artifact_path.read_text, encoding="utf-8")
 
 
-    async def get_document_footnotes(self, doc_id: str) -> list[dict[str, Any]] | None:
-        """显式读取所有脚注（含无正文页面）；不触发重建，找不到文档返回 None。"""
-        from dataclasses import asdict
-
-        from engine.documents.artifact_provenance import load_provenance
-
-        doc = await self._source_store.get_document(doc_id)
-        if doc is None:
-            return None
-        if doc.local_meta.get("processing_pending"):
-            raise RuntimeError(f"Document processing recovery required: {doc_id}")
-        path = self._resolve_document_artifact_path(doc, doc.markdown_rel_path or "clean.md")
-        if path is None:
-            return []
-        _, notes = await asyncio.to_thread(load_provenance, path.parent)
-        return [asdict(note) for note in notes]
-
-
     async def _load_fulltext_document(self, doc_id: str) -> tuple[SourceDocument, str]:
         """读出文档实体与整篇 clean.md；任一环节缺失统一转成可分类的领域异常。
 

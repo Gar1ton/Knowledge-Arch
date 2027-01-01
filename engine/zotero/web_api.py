@@ -1,7 +1,7 @@
 """Zotero Web API v3 client and personal-library snapshot reader.
 
-Reads build the pull snapshot. The only writes (3.0.0 push) create standalone linked_file
-attachments in the user's own library and, for the push write test, delete one by key.
+Reads build the pull snapshot. The only write (3.0.0 push) creates standalone linked_file
+attachments in the user's own library.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -45,7 +45,7 @@ class ZoteroWebApiError(RuntimeError):
 
 
 class ZoteroWebApiClient:
-    """Minimal Zotero Web API client: GET for the pull, plus item create / delete for the push."""
+    """Minimal Zotero Web API client: GET for the pull, plus item create for the push."""
 
     def __init__(
         self,
@@ -74,6 +74,13 @@ class ZoteroWebApiClient:
             f"users/{user_id}/items",
             {"format": "json", "include": "data", "limit": 100},
         )
+
+    def has_any_item(self, user_id: str, item_keys: Sequence[str]) -> bool:
+        """Whether this account's library holds any of the keys (at most 50 are asked)."""
+        payload, _ = self._request_json(
+            f"users/{user_id}/items",
+            {"itemKey": ",".join(item_keys[:50]), "format": "json", "limit": 1})
+        return bool(payload)
 
     def download_user_file(self, user_id: str, item_key: str, target_path: Path) -> Path:
         raw, _ = self._request_bytes(f"users/{user_id}/items/{item_key}/file")
@@ -114,11 +121,6 @@ class ZoteroWebApiClient:
         if not key:
             raise ZoteroWebApiError("Zotero did not return the new item key")
         return {"key": key, "version": int(created.get("version") or 0)}
-
-    def delete_item(self, user_id: str, key: str, version: int) -> None:
-        """DELETE users/{id}/items/{key} (only used to remove the push write-test item)."""
-        self._request_bytes(f"users/{user_id}/items/{key}", method="DELETE",
-                            headers={"If-Unmodified-Since-Version": str(version)})
 
     def _paginate_json(self, path: str, params: dict[str, str | int]) -> list[dict[str, Any]]:
         url_or_path: str = path

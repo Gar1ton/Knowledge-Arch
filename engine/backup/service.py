@@ -87,13 +87,6 @@ class BackupService:
         raise NotImplementedError("sync_documents: available in v0.3.0 (r2) / v0.4.0 (notion)")
 
 
-    async def get_sync_status(self) -> list[dict]:
-        """按文档/目标列出真实状态；Notion 实体账本优先于冗余同步记录。"""
-        from engine.notion.notion_status import sync_status
-
-        return await sync_status(self._source_store)
-
-
     async def backup_now(self, force: bool = False, background: bool = False) -> dict:
         """创建 R2 v1 完整快照；background=True 时立即返回共享 job。"""
         if self._r2_backup_manager is not None:

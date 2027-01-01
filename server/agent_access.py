@@ -1,6 +1,6 @@
 """AI 助手接入（shell 层）：独立的 agent token 与连接文件。
 
-「偏好设置 › 通用 › 允许 AI 助手连接」（`prefs.general.agent_access`）打开时，本进程把端口与一个
+「偏好设置 › AI 助手 › 允许 AI 助手连接」（`prefs.general.agent_access`）打开时，本进程把端口与一个
 与界面 token 无关的 agent token 写进连接文件；skill 客户端（Codex / Claude Code 里运行）每次调用都
 重新读取，所以后端重启换 token 也不需要重新登记。agent token 能访问的接口由 `web/agent_routes.py`
 的白名单限定，且不能写入任何机密。

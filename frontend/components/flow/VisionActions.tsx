@@ -41,7 +41,7 @@ export function VisionActions({ t, onNotify }: { t: TFunc; onNotify: Notify }) {
 
   const done = status.counts.done ?? 0;
   return (
-    <div className="flow-node-actions" onClick={(e) => e.stopPropagation()}>
+    <div className="flow-node-actions">
       <div className="flow-meta-strip">
         <span className="flow-meta-chip">{status.model || t("vision_no_model_hint")}</span>
         <span className="flow-meta-chip">

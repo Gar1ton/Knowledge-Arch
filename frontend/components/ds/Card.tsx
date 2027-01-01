@@ -68,7 +68,7 @@ export function Card({
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 0 4px" }}>
-        {icon && <Icon name={icon} size={16} style={{ color: "var(--accent)" }} />}
+        {icon && <Icon name={icon} size={16} style={{ color: "var(--fg-muted)" }} />}
         <span style={{ fontSize: 13.5, fontWeight: 650, color: "var(--heading)", flex: 1 }}>
           {title}
         </span>

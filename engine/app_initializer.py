@@ -55,7 +55,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("AppInitializer")
 
-_EmbeddingProbeTimeout = EmbeddingProbeTimeoutError
 
 
 class AppInitializer:

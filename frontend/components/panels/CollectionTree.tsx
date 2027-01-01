@@ -2,14 +2,18 @@
 /**
  * 左栏的集合树：「全部文档」+ Zotero 与本地两组，一棵树、每行含子集合的篇数。
  * 图谱只是行上的状态点（建好 / 正在建 / 中断），没建不画；集合操作收进行尾 ⋯ 菜单（右键同样打开）。
+ * 展开的集合与折叠的分组记在本机。键盘：↑↓ 移动，← → 折叠 / 展开，Enter 选中。
  */
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ds/Icon";
 import { IconButton } from "@/components/ds/IconButton";
 import { Popover } from "@/components/ds/Popover";
 import type { Collection } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { Z } from "@/lib/zLayers";
+import styles from "./CollectionTree.module.css";
+
+const cx = (...names: Array<string | false | undefined>) => names.filter(Boolean).join(" ");
 
 export type GraphState = "success" | "building" | "interrupted" | null;
 
@@ -31,6 +35,12 @@ interface RowProps {
   depth: number;
   label: string;
   active: boolean;
+  /** 选中项的祖先。 */
+  onPath?: boolean;
+  /** 选中项经过的引导线在第几级（-1 = 没有）。 */
+  pathGuide?: number;
+  /** 键盘焦点从哪一行进入树。 */
+  tabStop: boolean;
   count?: number;
   hasKids: boolean;
   open: boolean;
@@ -43,7 +53,7 @@ interface RowProps {
 function GraphDot({ state }: { state: GraphState }) {
   const { t } = useI18n();
   if (!state) return null;
-  const color = state === "success" ? "var(--ok)" : state === "building" ? "var(--ann-purple)" : "var(--warn)";
+  const color = state === "success" ? "var(--ok)" : state === "building" ? "var(--info)" : "var(--warn)";
   const title =
     state === "success" ? t("file_graph_built")
     : state === "building" ? t("file_graph_building")
@@ -63,100 +73,77 @@ function GraphDot({ state }: { state: GraphState }) {
   );
 }
 
-function Row({ depth, label, active, count, hasKids, open, onToggle, onClick, graph, menu }: RowProps) {
+function Row({
+  depth, label, active, onPath, pathGuide = -1, tabStop, count, hasKids, open, onToggle, onClick, graph, menu,
+}: RowProps) {
   const { t } = useI18n();
-  const [hover, setHover] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLSpanElement>(null);
-  const showMenuButton = !!menu?.length && (hover || active || menuOpen);
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.target !== e.currentTarget) return; // ⋯ 按钮自己处理
+    if (e.key === "Enter" || e.key === " ") onClick();
+    else if (e.key === "ArrowRight" && hasKids && !open) onToggle();
+    else if (e.key === "ArrowLeft" && hasKids && open) onToggle();
+    else if (!moveFocus(e.currentTarget, e.key)) return;
+    e.preventDefault();
+  }
+
   return (
     <div
+      role="treeitem"
+      aria-level={depth + 1}
+      aria-selected={active}
+      aria-expanded={hasKids ? open : undefined}
+      tabIndex={tabStop ? 0 : -1}
+      data-depth={depth}
+      className={cx(
+        styles.row, hasKids && styles.branch, active && styles.active, onPath && styles.onPath,
+        onPath && !open && styles.holdsSelection,
+      )}
+      style={{ ["--depth" as string]: depth }}
       onClick={onClick}
+      onKeyDown={onKeyDown}
       onContextMenu={(e) => {
         if (!menu?.length) return;
         e.preventDefault();
         setMenuOpen(true);
       }}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
       title={label}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 6,
-        minHeight: 26,
-        padding: `3px 6px 3px ${6 + depth * 14}px`,
-        margin: "1px 0",
-        borderRadius: "var(--radius-md)",
-        cursor: "pointer",
-        userSelect: "none",
-        backgroundColor: active ? "var(--select-bg)" : hover ? "var(--bg-inset)" : "rgba(0,0,0,0)",
-        color: active ? "var(--select-fg)" : "var(--fg)",
-        transition: "background-color .12s, color .12s",
-      }}
     >
+      {Array.from({ length: depth }, (_, at) => (
+        <span key={at} aria-hidden className={cx(styles.guide, at === pathGuide && styles.onPath)}
+          style={{ ["--at" as string]: at }} />
+      ))}
       <span
+        className={styles.chevron}
+        data-open={open}
         onClick={(e) => {
           if (!hasKids) return;
           e.stopPropagation();
           onToggle();
         }}
-        style={{ width: 14, display: "inline-flex", justifyContent: "center", flexShrink: 0 }}
       >
-        {hasKids && (
-          <Icon
-            name="chevR"
-            size={12}
-            style={{
-              transform: open ? "rotate(90deg)" : undefined,
-              transition: "transform .15s",
-              color: active ? "var(--select-muted)" : "var(--fg-subtle)",
-            }}
-          />
-        )}
+        {hasKids && <Icon name="chevR" size={12} />}
       </span>
-      <span
-        style={{
-          flex: 1,
-          minWidth: 0,
-          fontSize: 12.5,
-          fontWeight: active ? 600 : 450,
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
-        }}
-      >
-        {label}
-      </span>
+      <span className={styles.label}>{label}</span>
       <GraphDot state={graph ?? null} />
-      {count != null && (
-        <span
-          style={{
-            fontSize: 10.5,
-            fontWeight: 600,
-            fontFamily: "var(--font-mono)",
-            color: active ? "var(--select-muted)" : "var(--fg-subtle)",
-            flexShrink: 0,
-          }}
-        >
-          {count}
-        </span>
-      )}
-      {menu?.length ? (
-        <span ref={menuRef} style={{ display: "inline-flex", flexShrink: 0, width: 20, justifyContent: "center" }}>
-          {showMenuButton && (
+      <span className={styles.slot}>
+        {menu?.length ? (
+          <span ref={menuRef} className={cx(styles.menu, menuOpen && styles.open)}>
             <IconButton
               name="dots"
-              size={13}
+              size={14}
               side="left"
               label={t("file_action_more")}
               active={menuOpen}
               onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v); }}
-              style={{ width: 20, height: 20, color: active ? "var(--select-fg)" : "var(--fg-muted)", background: "transparent" }}
+              style={{ width: 24, height: 22, color: active ? "var(--select-fg)" : "var(--fg-muted)", background: "transparent" }}
             />
-          )}
-        </span>
-      ) : null}
+          </span>
+        ) : null}
+        {count != null && <span className={cx(styles.count, count === 0 && styles.zero)}>{count}</span>}
+      </span>
       {menu?.length ? (
         <Popover
           open={menuOpen}
@@ -196,6 +183,24 @@ function Row({ depth, label, active, count, hasKids, open, onToggle, onClick, gr
   );
 }
 
+/** ↑ ↓ Home End 在看得见的行之间移动焦点；← 回到上一级，→ 进入第一个子集合。处理了返回 true。 */
+function moveFocus(from: HTMLElement, key: string): boolean {
+  const rows = Array.from(from.closest("[role=tree]")?.querySelectorAll<HTMLElement>("[role=treeitem]") ?? []);
+  const index = rows.indexOf(from);
+  const level = (el: HTMLElement) => Number(el.dataset.depth);
+  const target =
+    key === "ArrowDown" ? rows[index + 1]
+    : key === "ArrowUp" ? rows[index - 1]
+    : key === "Home" ? rows[0]
+    : key === "End" ? rows[rows.length - 1]
+    : key === "ArrowLeft" ? rows.slice(0, index).reverse().find((el) => level(el) < level(from))
+    : key === "ArrowRight" ? (rows[index + 1] && level(rows[index + 1]) > level(from) ? rows[index + 1] : undefined)
+    : undefined;
+  target?.focus();
+  target?.scrollIntoView({ block: "nearest" });
+  return key.startsWith("Arrow") || key === "Home" || key === "End";
+}
+
 function MenuRow({ item, onPick }: { item: TreeMenuItem; onPick: () => void }) {
   const [hover, setHover] = useState(false);
   return (
@@ -224,25 +229,33 @@ function MenuRow({ item, onPick }: { item: TreeMenuItem; onPick: () => void }) {
   );
 }
 
-function SectionHead({ label, actions }: { label: string; actions?: React.ReactNode }) {
-  const { lang } = useI18n();
+function Section({ label, open, onToggle, actions, children }: {
+  label: string; open: boolean; onToggle: () => void; actions?: React.ReactNode; children: React.ReactNode;
+}) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "10px 4px 3px 8px" }}>
-      <span
-        style={{
-          flex: 1,
-          fontSize: lang === "zh" ? 11 : 10.5,
-          fontWeight: 700,
-          letterSpacing: lang === "zh" ? 0 : ".07em",
-          textTransform: lang === "zh" ? "none" : "uppercase",
-          color: "var(--fg-subtle)",
-        }}
-      >
-        {label}
-      </span>
-      {actions && <div style={{ display: "flex", gap: 1 }}>{actions}</div>}
-    </div>
+    <>
+      <div className={styles.section}>
+        <button type="button" className={styles.sectionToggle} aria-expanded={open} onClick={onToggle}>
+          <span className={styles.chevron} data-open={open}><Icon name="chevR" size={12} /></span>
+          {label}
+        </button>
+        {actions && <div style={{ display: "flex", gap: 1 }}>{actions}</div>}
+      </div>
+      {open && <div className={styles.sectionBody}>{children}</div>}
+    </>
   );
+}
+
+const OPEN_KEY = "ka-tree-open";
+
+/** 展开状态：集合默认折叠、分组默认展开，只记与默认不同的。 */
+function loadOpen(): Record<string, boolean> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}");
+    return saved && typeof saved === "object" && !Array.isArray(saved) ? saved as Record<string, boolean> : {};
+  } catch {
+    return {};
+  }
 }
 
 // ─── Tree ─────────────────────────────────────────────────────
@@ -273,7 +286,14 @@ export function CollectionTree({
   emptyZoteroHint,
 }: CollectionTreeProps) {
   const { t } = useI18n();
-  const [openKeys, setOpenKeys] = useState<Record<string, boolean>>({});
+  const [openKeys, setOpenKeys] = useState<Record<string, boolean>>(loadOpen);
+  useEffect(() => {
+    try {
+      localStorage.setItem(OPEN_KEY, JSON.stringify(openKeys));
+    } catch {
+      // 本机存储不可用：本次会话内仍然生效。
+    }
+  }, [openKeys]);
 
   const childrenByParent = React.useMemo(() => {
     const m: Record<string, Collection[]> = {};
@@ -284,24 +304,27 @@ export function CollectionTree({
 
   const prefixOf = (c: Collection) => (c.origin === "zotero" ? "z:" : "l:");
   const keyOf = (c: Collection) => `${prefixOf(c)}${c.name}`;
+  const sectionKey = (c: Collection) => (c.origin === "zotero" ? "section:zotero" : "section:local");
+  const sectionOpen = (key: string) => openKeys[key] !== false;
+  const toggleSection = (key: string) => setOpenKeys((o) => ({ ...o, [key]: o[key] === false }));
 
   // 选中的集合（含恢复上次的选择）在折叠的父集合里时，展开它的祖先，让它看得见。
   // 选择或集合列表变了才算一次（渲染期间调整，不放进 effect）。
+  const byKey = new Map(collections.map((c) => [c.coll_key ?? "", c]));
+  const selected = selectedCollection ? collections.find((c) => keyOf(c) === selectedCollection) : undefined;
+  const ancestors: string[] = [];
+  for (let p = selected ? byKey.get(selected.parent_key ?? "") : undefined;
+    p?.coll_key && !ancestors.includes(p.coll_key); p = byKey.get(p.parent_key ?? "")) {
+    ancestors.push(p.coll_key);
+  }
   const revealKey = `${selectedCollection ?? ""}|${collections.length}`;
   const [revealed, setRevealed] = useState("");
   if (revealed !== revealKey) {
     setRevealed(revealKey);
-    const byKey = new Map(collections.map((c) => [c.coll_key ?? "", c]));
-    const sel = selectedCollection ? collections.find((c) => keyOf(c) === selectedCollection) : undefined;
-    const ancestors: string[] = [];
-    let p = sel ? byKey.get(sel.parent_key ?? "") : undefined;
-    while (p?.coll_key && !ancestors.includes(p.coll_key)) {
-      ancestors.push(p.coll_key);
-      p = byKey.get(p.parent_key ?? "");
-    }
-    if (ancestors.some((k) => !openKeys[k])) {
+    if (ancestors.some((k) => !openKeys[k]) || (selected && !sectionOpen(sectionKey(selected)))) {
       const next = { ...openKeys };
       for (const k of ancestors) next[k] = true;
+      if (selected) next[sectionKey(selected)] = true;
       setOpenKeys(next);
     }
   }
@@ -318,12 +341,17 @@ export function CollectionTree({
     const kids = childrenByParent[c.coll_key || ""] ?? [];
     const open = !!openKeys[nodeKey];
     const active = selectedCollection === keyOf(c);
+    // 选中项的那条分支（它的同级与祖先之间的引导线）画深一点，往上一眼能找到属于谁。
+    const inBranch = !!selected?.parent_key && depth > 0 && c.parent_key === selected.parent_key;
     return (
       <div key={nodeKey}>
         <Row
           depth={depth}
           label={c.name}
           active={active}
+          onPath={ancestors.includes(c.coll_key ?? "")}
+          pathGuide={inBranch ? depth - 1 : -1}
+          tabStop={active}
           count={c.doc_count_total ?? c.doc_count}
           hasKids={kids.length > 0}
           open={open}
@@ -344,11 +372,12 @@ export function CollectionTree({
   const local = collections.filter((c) => c.origin !== "zotero");
 
   return (
-    <div style={{ padding: "6px 8px 14px" }}>
+    <div role="tree" aria-label={t("panel_file")} className={styles.tree}>
       <Row
         depth={0}
         label={t("file_all_documents")}
         active={selectedCollection === null}
+        tabStop={!selected}
         count={libraryTotal ?? undefined}
         hasKids={false}
         open={false}
@@ -356,14 +385,16 @@ export function CollectionTree({
         onClick={() => onSelect(null)}
       />
 
-      <SectionHead label={t("file_section_zotero")} actions={zoteroActions} />
-      {roots(zotero).map((c) => renderNode(c, 0))}
-      {zotero.length === 0 && (
-        <div style={{ padding: "4px 10px 4px 26px", fontSize: 11, color: "var(--fg-subtle)" }}>{emptyZoteroHint}</div>
-      )}
+      <Section label={t("file_section_zotero")} actions={zoteroActions}
+        open={sectionOpen("section:zotero")} onToggle={() => toggleSection("section:zotero")}>
+        {roots(zotero).map((c) => renderNode(c, 0))}
+        {zotero.length === 0 && <div className={styles.hint}>{emptyZoteroHint}</div>}
+      </Section>
 
-      <SectionHead label={t("file_section_local")} actions={localActions} />
-      {roots(local).map((c) => renderNode(c, 0))}
+      <Section label={t("file_section_local")} actions={localActions}
+        open={sectionOpen("section:local")} onToggle={() => toggleSection("section:local")}>
+        {roots(local).map((c) => renderNode(c, 0))}
+      </Section>
     </div>
   );
 }

@@ -79,7 +79,7 @@ async def test_external_citation_is_used_in_the_answer_and_marked_cited() -> Non
 
     result = await api.ask(question="alpha", collection="c1", external=True)
 
-    assert "[2] Persona Drift [external]" in llm.prompts[-1]
+    assert "[2] Persona Drift [external, abstract only]" in llm.prompts[-1]
     local, ext = result["sources"]
     assert local["n"] == 1 and local["origin"] != "external"
     assert ext["n"] == 2 and ext["origin"] == "external" and ext["tool"] == "fake_search"

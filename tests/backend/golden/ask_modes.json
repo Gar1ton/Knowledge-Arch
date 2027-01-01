@@ -382,6 +382,7 @@
      "url": "",
      "item_type": "",
      "pages": [],
+     "page_labels": [],
      "text": "Drift grows over long dialogue.",
      "metadata": {},
      "origin": "external",
@@ -389,7 +390,8 @@
      "ord": 1,
      "capture_id": "<HEX>",
      "tool": "fake_search",
-     "locator": "",
+     "locator": "abstract",
+     "basis": "abstract_only",
      "harvard_in_text": "Gao, 2025",
      "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
     }
@@ -425,6 +427,7 @@
     "status": "ok",
     "capture_id": "<HEX>",
     "calls": 1,
+    "full_text": 0,
     "registered": 1,
     "rejected": 0,
     "used": 1,
@@ -438,8 +441,8 @@
   "llm_calls": [
    {
     "m": "generate_result",
-    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, date or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If a specific named paper, event or required evidence link is genuinely absent from the context, state plainly what is missing instead of inventing facts or filling the gap with outside knowledge, and briefly summarize what the retrieved sources actually report on the related topic when present. Only when the premises hold: do NOT refuse merely because the combined answer, count, comparison or time calculation is not stated verbatim in a single passage. Whenever the context supplies the underlying atomic facts with [n] citations, chain those facts across passages or sources and compute the result explicitly; if the evidence only partially bears on a relationship, synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports ...' / 'from [n] it can be inferred that ...') and cite each supporting source. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Start your response with a line containing exactly ===ANALYSIS=== (before any answer text) followed by a concise, structured scratchpad where you: (1) decompose the question's conditions, time bounds, entities and exact metric/unit requested; (2) check each premise against the context; (3) copy exact verbatim facts, dates, numbers and formulas from [n] chunks; and (4) perform any multi-hop chaining, comparison, counting or arithmetic explicitly step by step. Then output a line containing exactly ===ANSWER=== and write ONLY the clean, complete final answer after it (do not mention the scratchpad in the final answer). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] (Source: Marlowe and Sorel (1995) - Situations.pdf (Marlowe, 1995)) situations shape traits\n\n---\n\n[2] (Source: Persona Drift (Gao, 2025)) Drift grows over long dialogue.\n\nQuestion: situations",
+    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, date or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If a specific named paper, event or required evidence link is genuinely absent from the context, state plainly what is missing instead of inventing facts or filling the gap with outside knowledge, and briefly summarize what the retrieved sources actually report on the related topic when present. Only when the premises hold: do NOT refuse merely because the combined answer, count, comparison or time calculation is not stated verbatim in a single passage. Whenever the context supplies the underlying atomic facts with [n] citations, chain those facts across passages or sources and compute the result explicitly; if the evidence only partially bears on a relationship, synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports ...' / 'from [n] it can be inferred that ...') and cite each supporting source. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Start your response with a line containing exactly ===ANALYSIS=== (before any answer text) followed by a concise, structured scratchpad where you: (1) decompose the question's conditions, time bounds, entities and exact metric/unit requested; (2) check each premise against the context; (3) copy exact verbatim facts, dates, numbers and formulas from [n] chunks; and (4) perform any multi-hop chaining, comparison, counting or arithmetic explicitly step by step. Then output a line containing exactly ===ANSWER=== and write ONLY the clean, complete final answer after it (do not mention the scratchpad in the final answer).  Evidence marked [external, abstract only] is just the abstract of a paper whose full text could not be read: report what it states, but never infer the study's methods, sample, conditions or other details from it; if the answer depends on them, say they are not in the evidence.Answer in the same language as the question.",
+    "user": "Context:\n\n[1] (Source: Marlowe and Sorel (1995) - Situations.pdf (Marlowe, 1995)) situations shape traits\n\n---\n\n[2] (Source: Persona Drift (Gao, 2025)) [external, abstract only] Drift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -517,6 +520,7 @@
       "url": "",
       "item_type": "",
       "pages": [],
+      "page_labels": [],
       "text": "Drift grows over long dialogue.",
       "metadata": {},
       "origin": "external",
@@ -524,7 +528,8 @@
       "ord": 1,
       "capture_id": "<HEX>",
       "tool": "fake_search",
-      "locator": "",
+      "locator": "abstract",
+      "basis": "abstract_only",
       "harvard_in_text": "Gao, 2025",
       "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
      }
@@ -562,6 +567,7 @@
       "status": "ok",
       "capture_id": "<HEX>",
       "calls": 1,
+      "full_text": 0,
       "registered": 1,
       "rejected": 0,
       "used": 1,
@@ -665,6 +671,21 @@
     "category": "llm",
     "operation": "ask",
     "status": "running",
+    "msg": "Ask stage: external_read",
+    "level": "INFO",
+    "metadata": {
+     "operation_id": "conv",
+     "phase": "external_read",
+     "conversation_id": "conv",
+     "collection": "c1",
+     "mode": "deep_thinking",
+     "progress_percent": 76
+    }
+   },
+   {
+    "category": "llm",
+    "operation": "ask",
+    "status": "running",
     "msg": "Ask stage: llm_generate",
     "level": "INFO",
     "metadata": {
@@ -736,6 +757,10 @@
    [
     "external_round",
     72
+   ],
+   [
+    "external_read",
+    76
    ],
    [
     "llm_generate",
@@ -1124,6 +1149,7 @@
      "url": "",
      "item_type": "",
      "pages": [],
+     "page_labels": [],
      "text": "Drift grows over long dialogue.",
      "metadata": {},
      "origin": "external",
@@ -1131,7 +1157,8 @@
      "ord": 1,
      "capture_id": "<HEX>",
      "tool": "fake_search",
-     "locator": "",
+     "locator": "abstract",
+     "basis": "abstract_only",
      "harvard_in_text": "Gao, 2025",
      "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
     }
@@ -1167,6 +1194,7 @@
     "status": "ok",
     "capture_id": "<HEX>",
     "calls": 1,
+    "full_text": 0,
     "registered": 1,
     "rejected": 0,
     "used": 1,
@@ -1180,8 +1208,8 @@
   "llm_calls": [
    {
     "m": "generate_result",
-    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, date or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If a specific named paper, event or required evidence link is genuinely absent from the context, state plainly what is missing instead of inventing facts or filling the gap with outside knowledge, and briefly summarize what the retrieved sources actually report on the related topic when present. Only when the premises hold: do NOT refuse merely because the combined answer, count, comparison or time calculation is not stated verbatim in a single passage. Whenever the context supplies the underlying atomic facts with [n] citations, chain those facts across passages or sources and compute the result explicitly; if the evidence only partially bears on a relationship, synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports ...' / 'from [n] it can be inferred that ...') and cite each supporting source. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Start your response with a line containing exactly ===ANALYSIS=== (before any answer text) followed by a concise, structured scratchpad where you: (1) decompose the question's conditions, time bounds, entities and exact metric/unit requested; (2) check each premise against the context; (3) copy exact verbatim facts, dates, numbers and formulas from [n] chunks; and (4) perform any multi-hop chaining, comparison, counting or arithmetic explicitly step by step. Then output a line containing exactly ===ANSWER=== and write ONLY the clean, complete final answer after it (do not mention the scratchpad in the final answer). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] (Source: Marlowe and Sorel (1995) - Situations.pdf (Marlowe, 1995)) situations shape traits\n\n---\n\n[2] (Source: Persona Drift (Gao, 2025)) Drift grows over long dialogue.\n\nQuestion: situations",
+    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, date or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If a specific named paper, event or required evidence link is genuinely absent from the context, state plainly what is missing instead of inventing facts or filling the gap with outside knowledge, and briefly summarize what the retrieved sources actually report on the related topic when present. Only when the premises hold: do NOT refuse merely because the combined answer, count, comparison or time calculation is not stated verbatim in a single passage. Whenever the context supplies the underlying atomic facts with [n] citations, chain those facts across passages or sources and compute the result explicitly; if the evidence only partially bears on a relationship, synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports ...' / 'from [n] it can be inferred that ...') and cite each supporting source. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Start your response with a line containing exactly ===ANALYSIS=== (before any answer text) followed by a concise, structured scratchpad where you: (1) decompose the question's conditions, time bounds, entities and exact metric/unit requested; (2) check each premise against the context; (3) copy exact verbatim facts, dates, numbers and formulas from [n] chunks; and (4) perform any multi-hop chaining, comparison, counting or arithmetic explicitly step by step. Then output a line containing exactly ===ANSWER=== and write ONLY the clean, complete final answer after it (do not mention the scratchpad in the final answer).  Evidence marked [external, abstract only] is just the abstract of a paper whose full text could not be read: report what it states, but never infer the study's methods, sample, conditions or other details from it; if the answer depends on them, say they are not in the evidence.Answer in the same language as the question.",
+    "user": "Context:\n\n[1] (Source: Marlowe and Sorel (1995) - Situations.pdf (Marlowe, 1995)) situations shape traits\n\n---\n\n[2] (Source: Persona Drift (Gao, 2025)) [external, abstract only] Drift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -1259,6 +1287,7 @@
       "url": "",
       "item_type": "",
       "pages": [],
+      "page_labels": [],
       "text": "Drift grows over long dialogue.",
       "metadata": {},
       "origin": "external",
@@ -1266,7 +1295,8 @@
       "ord": 1,
       "capture_id": "<HEX>",
       "tool": "fake_search",
-      "locator": "",
+      "locator": "abstract",
+      "basis": "abstract_only",
       "harvard_in_text": "Gao, 2025",
       "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
      }
@@ -1304,6 +1334,7 @@
       "status": "ok",
       "capture_id": "<HEX>",
       "calls": 1,
+      "full_text": 0,
       "registered": 1,
       "rejected": 0,
       "used": 1,
@@ -1407,6 +1438,21 @@
     "category": "llm",
     "operation": "ask",
     "status": "running",
+    "msg": "Ask stage: external_read",
+    "level": "INFO",
+    "metadata": {
+     "operation_id": "conv",
+     "phase": "external_read",
+     "conversation_id": "conv",
+     "collection": "c1",
+     "mode": "deep_thinking",
+     "progress_percent": 76
+    }
+   },
+   {
+    "category": "llm",
+    "operation": "ask",
+    "status": "running",
     "msg": "Ask stage: llm_generate",
     "level": "INFO",
     "metadata": {
@@ -1478,6 +1524,10 @@
    [
     "external_round",
     72
+   ],
+   [
+    "external_read",
+    76
    ],
    [
     "llm_generate",
@@ -1875,6 +1925,7 @@
      "url": "",
      "item_type": "",
      "pages": [],
+     "page_labels": [],
      "text": "Drift grows over long dialogue.",
      "metadata": {},
      "origin": "external",
@@ -1882,7 +1933,8 @@
      "ord": 1,
      "capture_id": "<HEX>",
      "tool": "fake_search",
-     "locator": "",
+     "locator": "abstract",
+     "basis": "abstract_only",
      "harvard_in_text": "Gao, 2025",
      "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
     }
@@ -1899,6 +1951,7 @@
     "status": "ok",
     "capture_id": "<HEX>",
     "calls": 1,
+    "full_text": 0,
     "registered": 1,
     "rejected": 0,
     "used": 1,
@@ -1912,8 +1965,8 @@
   "llm_calls": [
    {
     "m": "generate_result",
-    "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations",
+    "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question. Evidence marked [external, abstract only] is just the abstract of a paper whose full text could not be read: report what it states, but never infer the study's methods, sample, conditions or other details from it; if the answer depends on them, say they are not in the evidence.",
+    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external, abstract only]\nDrift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -2004,6 +2057,7 @@
       "url": "",
       "item_type": "",
       "pages": [],
+      "page_labels": [],
       "text": "Drift grows over long dialogue.",
       "metadata": {},
       "origin": "external",
@@ -2011,7 +2065,8 @@
       "ord": 1,
       "capture_id": "<HEX>",
       "tool": "fake_search",
-      "locator": "",
+      "locator": "abstract",
+      "basis": "abstract_only",
       "harvard_in_text": "Gao, 2025",
       "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
      }
@@ -2029,6 +2084,7 @@
       "status": "ok",
       "capture_id": "<HEX>",
       "calls": 1,
+      "full_text": 0,
       "registered": 1,
       "rejected": 0,
       "used": 1,
@@ -2132,6 +2188,21 @@
     "category": "llm",
     "operation": "ask",
     "status": "running",
+    "msg": "Ask stage: external_read",
+    "level": "INFO",
+    "metadata": {
+     "operation_id": "conv",
+     "phase": "external_read",
+     "conversation_id": "conv",
+     "collection": "c1",
+     "mode": "default",
+     "progress_percent": 76
+    }
+   },
+   {
+    "category": "llm",
+    "operation": "ask",
+    "status": "running",
     "msg": "Ask stage: llm_generate",
     "level": "INFO",
     "metadata": {
@@ -2203,6 +2274,10 @@
    [
     "external_round",
     72
+   ],
+   [
+    "external_read",
+    76
    ],
    [
     "llm_generate",
@@ -2560,6 +2635,7 @@
      "url": "",
      "item_type": "",
      "pages": [],
+     "page_labels": [],
      "text": "Drift grows over long dialogue.",
      "metadata": {},
      "origin": "external",
@@ -2567,7 +2643,8 @@
      "ord": 1,
      "capture_id": "<HEX>",
      "tool": "fake_search",
-     "locator": "",
+     "locator": "abstract",
+     "basis": "abstract_only",
      "harvard_in_text": "Gao, 2025",
      "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
     }
@@ -2584,6 +2661,7 @@
     "status": "ok",
     "capture_id": "<HEX>",
     "calls": 1,
+    "full_text": 0,
     "registered": 1,
     "rejected": 0,
     "used": 1,
@@ -2603,8 +2681,8 @@
    },
    {
     "m": "generate_result",
-    "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations shape traits",
+    "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question. Evidence marked [external, abstract only] is just the abstract of a paper whose full text could not be read: report what it states, but never infer the study's methods, sample, conditions or other details from it; if the answer depends on them, say they are not in the evidence.",
+    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Persona Drift [external, abstract only]\nDrift grows over long dialogue.\n\nQuestion: situations shape traits",
     "allow_mock": "False"
    }
   ],
@@ -2696,6 +2774,7 @@
       "url": "",
       "item_type": "",
       "pages": [],
+      "page_labels": [],
       "text": "Drift grows over long dialogue.",
       "metadata": {},
       "origin": "external",
@@ -2703,7 +2782,8 @@
       "ord": 1,
       "capture_id": "<HEX>",
       "tool": "fake_search",
-      "locator": "",
+      "locator": "abstract",
+      "basis": "abstract_only",
       "harvard_in_text": "Gao, 2025",
       "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
      }
@@ -2722,6 +2802,7 @@
       "status": "ok",
       "capture_id": "<HEX>",
       "calls": 1,
+      "full_text": 0,
       "registered": 1,
       "rejected": 0,
       "used": 1,
@@ -2825,6 +2906,21 @@
     "category": "llm",
     "operation": "ask",
     "status": "running",
+    "msg": "Ask stage: external_read",
+    "level": "INFO",
+    "metadata": {
+     "operation_id": "conv",
+     "phase": "external_read",
+     "conversation_id": "conv",
+     "collection": "c1",
+     "mode": "default",
+     "progress_percent": 76
+    }
+   },
+   {
+    "category": "llm",
+    "operation": "ask",
+    "status": "running",
     "msg": "Ask stage: llm_generate",
     "level": "INFO",
     "metadata": {
@@ -2896,6 +2992,10 @@
    [
     "external_round",
     72
+   ],
+   [
+    "external_read",
+    76
    ],
    [
     "llm_generate",
@@ -3293,6 +3393,7 @@
      "url": "",
      "item_type": "",
      "pages": [],
+     "page_labels": [],
      "text": "Drift grows over long dialogue.",
      "metadata": {},
      "origin": "external",
@@ -3300,7 +3401,8 @@
      "ord": 1,
      "capture_id": "<HEX>",
      "tool": "fake_search",
-     "locator": "",
+     "locator": "abstract",
+     "basis": "abstract_only",
      "harvard_in_text": "Gao, 2025",
      "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
     }
@@ -3317,6 +3419,7 @@
     "status": "ok",
     "capture_id": "<HEX>",
     "calls": 1,
+    "full_text": 0,
     "registered": 1,
     "rejected": 0,
     "used": 1,
@@ -3330,8 +3433,8 @@
   "llm_calls": [
    {
     "m": "generate_result",
-    "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations",
+    "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question. Evidence marked [external, abstract only] is just the abstract of a paper whose full text could not be read: report what it states, but never infer the study's methods, sample, conditions or other details from it; if the answer depends on them, say they are not in the evidence.",
+    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external, abstract only]\nDrift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -3422,6 +3525,7 @@
       "url": "",
       "item_type": "",
       "pages": [],
+      "page_labels": [],
       "text": "Drift grows over long dialogue.",
       "metadata": {},
       "origin": "external",
@@ -3429,7 +3533,8 @@
       "ord": 1,
       "capture_id": "<HEX>",
       "tool": "fake_search",
-      "locator": "",
+      "locator": "abstract",
+      "basis": "abstract_only",
       "harvard_in_text": "Gao, 2025",
       "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
      }
@@ -3447,6 +3552,7 @@
       "status": "ok",
       "capture_id": "<HEX>",
       "calls": 1,
+      "full_text": 0,
       "registered": 1,
       "rejected": 0,
       "used": 1,
@@ -3550,6 +3656,21 @@
     "category": "llm",
     "operation": "ask",
     "status": "running",
+    "msg": "Ask stage: external_read",
+    "level": "INFO",
+    "metadata": {
+     "operation_id": "conv",
+     "phase": "external_read",
+     "conversation_id": "conv",
+     "collection": "all",
+     "mode": "default",
+     "progress_percent": 76
+    }
+   },
+   {
+    "category": "llm",
+    "operation": "ask",
+    "status": "running",
     "msg": "Ask stage: llm_generate",
     "level": "INFO",
     "metadata": {
@@ -3621,6 +3742,10 @@
    [
     "external_round",
     72
+   ],
+   [
+    "external_read",
+    76
    ],
    [
     "llm_generate",
@@ -4018,6 +4143,7 @@
      "url": "",
      "item_type": "",
      "pages": [],
+     "page_labels": [],
      "text": "Drift grows over long dialogue.",
      "metadata": {},
      "origin": "external",
@@ -4025,7 +4151,8 @@
      "ord": 1,
      "capture_id": "<HEX>",
      "tool": "fake_search",
-     "locator": "",
+     "locator": "abstract",
+     "basis": "abstract_only",
      "harvard_in_text": "Gao, 2025",
      "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
     }
@@ -4042,6 +4169,7 @@
     "status": "ok",
     "capture_id": "<HEX>",
     "calls": 1,
+    "full_text": 0,
     "registered": 1,
     "rejected": 0,
     "used": 1,
@@ -4055,8 +4183,8 @@
   "llm_calls": [
    {
     "m": "generate_result",
-    "system": "你是一名乐于助人的学术助手。只依据所给资料回答问题。资料不足时，明确说明局限，只回答资料能支持的部分。不要用外部知识填补空缺。用 [n] 标注引用来源（如 [1]、[2]）。请用中文回答。",
-    "user": "资料：\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\n问题：situations",
+    "system": "你是一名乐于助人的学术助手。只依据所给资料回答问题。资料不足时，明确说明局限，只回答资料能支持的部分。不要用外部知识填补空缺。用 [n] 标注引用来源（如 [1]、[2]）。请用中文回答。标有 [external, abstract only] 的证据只是论文摘要，全文没有读到：可以转述摘要写明的内容，但不得据此推断研究的方法、样本、条件或其他细节；回答需要这些时，写明证据里没有。",
+    "user": "资料：\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external, abstract only]\nDrift grows over long dialogue.\n\n问题：situations",
     "allow_mock": "False"
    }
   ],
@@ -4147,6 +4275,7 @@
       "url": "",
       "item_type": "",
       "pages": [],
+      "page_labels": [],
       "text": "Drift grows over long dialogue.",
       "metadata": {},
       "origin": "external",
@@ -4154,7 +4283,8 @@
       "ord": 1,
       "capture_id": "<HEX>",
       "tool": "fake_search",
-      "locator": "",
+      "locator": "abstract",
+      "basis": "abstract_only",
       "harvard_in_text": "Gao, 2025",
       "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
      }
@@ -4172,6 +4302,7 @@
       "status": "ok",
       "capture_id": "<HEX>",
       "calls": 1,
+      "full_text": 0,
       "registered": 1,
       "rejected": 0,
       "used": 1,
@@ -4275,6 +4406,21 @@
     "category": "llm",
     "operation": "ask",
     "status": "running",
+    "msg": "Ask stage: external_read",
+    "level": "INFO",
+    "metadata": {
+     "operation_id": "conv",
+     "phase": "external_read",
+     "conversation_id": "conv",
+     "collection": "c1",
+     "mode": "default",
+     "progress_percent": 76
+    }
+   },
+   {
+    "category": "llm",
+    "operation": "ask",
+    "status": "running",
     "msg": "Ask stage: llm_generate",
     "level": "INFO",
     "metadata": {
@@ -4346,6 +4492,10 @@
    [
     "external_round",
     72
+   ],
+   [
+    "external_read",
+    76
    ],
    [
     "llm_generate",
@@ -4736,6 +4886,7 @@
      "url": "",
      "item_type": "",
      "pages": [],
+     "page_labels": [],
      "text": "Drift grows over long dialogue.",
      "metadata": {},
      "origin": "external",
@@ -4743,7 +4894,8 @@
      "ord": 1,
      "capture_id": "<HEX>",
      "tool": "fake_search",
-     "locator": "",
+     "locator": "abstract",
+     "basis": "abstract_only",
      "harvard_in_text": "Gao, 2025",
      "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
     }
@@ -4760,6 +4912,7 @@
     "status": "ok",
     "capture_id": "<HEX>",
     "calls": 1,
+    "full_text": 0,
     "registered": 1,
     "rejected": 0,
     "used": 1,
@@ -4773,8 +4926,8 @@
   "llm_calls": [
    {
     "m": "generate_result",
-    "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations",
+    "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question. Evidence marked [external, abstract only] is just the abstract of a paper whose full text could not be read: report what it states, but never infer the study's methods, sample, conditions or other details from it; if the answer depends on them, say they are not in the evidence.",
+    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external, abstract only]\nDrift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -4865,6 +5018,7 @@
       "url": "",
       "item_type": "",
       "pages": [],
+      "page_labels": [],
       "text": "Drift grows over long dialogue.",
       "metadata": {},
       "origin": "external",
@@ -4872,7 +5026,8 @@
       "ord": 1,
       "capture_id": "<HEX>",
       "tool": "fake_search",
-      "locator": "",
+      "locator": "abstract",
+      "basis": "abstract_only",
       "harvard_in_text": "Gao, 2025",
       "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
      }
@@ -4890,6 +5045,7 @@
       "status": "ok",
       "capture_id": "<HEX>",
       "calls": 1,
+      "full_text": 0,
       "registered": 1,
       "rejected": 0,
       "used": 1,
@@ -4993,6 +5149,21 @@
     "category": "llm",
     "operation": "ask",
     "status": "running",
+    "msg": "Ask stage: external_read",
+    "level": "INFO",
+    "metadata": {
+     "operation_id": "conv",
+     "phase": "external_read",
+     "conversation_id": "conv",
+     "collection": "c1",
+     "mode": "default",
+     "progress_percent": 76
+    }
+   },
+   {
+    "category": "llm",
+    "operation": "ask",
+    "status": "running",
     "msg": "Ask stage: llm_generate",
     "level": "INFO",
     "metadata": {
@@ -5064,6 +5235,10 @@
    [
     "external_round",
     72
+   ],
+   [
+    "external_read",
+    76
    ],
    [
     "llm_generate",
@@ -5280,6 +5455,7 @@
      "url": "",
      "item_type": "",
      "pages": [],
+     "page_labels": [],
      "text": "Drift grows over long dialogue.",
      "metadata": {},
      "origin": "external",
@@ -5287,7 +5463,8 @@
      "ord": 1,
      "capture_id": "<HEX>",
      "tool": "fake_search",
-     "locator": "",
+     "locator": "abstract",
+     "basis": "abstract_only",
      "harvard_in_text": "Gao, 2025",
      "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
     }
@@ -5302,6 +5479,7 @@
     "status": "ok",
     "capture_id": "<HEX>",
     "calls": 1,
+    "full_text": 0,
     "registered": 1,
     "rejected": 0,
     "used": 1,
@@ -5315,8 +5493,8 @@
   "llm_calls": [
    {
     "m": "generate_result",
-    "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: zebras",
+    "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question. Evidence marked [external, abstract only] is just the abstract of a paper whose full text could not be read: report what it states, but never infer the study's methods, sample, conditions or other details from it; if the answer depends on them, say they are not in the evidence.",
+    "user": "Context:\n\n[1] Persona Drift [external, abstract only]\nDrift grows over long dialogue.\n\nQuestion: zebras",
     "allow_mock": "False"
    }
   ],
@@ -5352,6 +5530,7 @@
       "url": "",
       "item_type": "",
       "pages": [],
+      "page_labels": [],
       "text": "Drift grows over long dialogue.",
       "metadata": {},
       "origin": "external",
@@ -5359,7 +5538,8 @@
       "ord": 1,
       "capture_id": "<HEX>",
       "tool": "fake_search",
-      "locator": "",
+      "locator": "abstract",
+      "basis": "abstract_only",
       "harvard_in_text": "Gao, 2025",
       "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
      }
@@ -5377,6 +5557,7 @@
       "status": "ok",
       "capture_id": "<HEX>",
       "calls": 1,
+      "full_text": 0,
       "registered": 1,
       "rejected": 0,
       "used": 1,
@@ -5480,6 +5661,21 @@
     "category": "llm",
     "operation": "ask",
     "status": "running",
+    "msg": "Ask stage: external_read",
+    "level": "INFO",
+    "metadata": {
+     "operation_id": "conv",
+     "phase": "external_read",
+     "conversation_id": "conv",
+     "collection": "c1",
+     "mode": "default",
+     "progress_percent": 76
+    }
+   },
+   {
+    "category": "llm",
+    "operation": "ask",
+    "status": "running",
     "msg": "Ask stage: llm_generate",
     "level": "INFO",
     "metadata": {
@@ -5551,6 +5747,10 @@
    [
     "external_round",
     72
+   ],
+   [
+    "external_read",
+    76
    ],
    [
     "llm_generate",
@@ -5934,6 +6134,7 @@
      "url": "",
      "item_type": "",
      "pages": [],
+     "page_labels": [],
      "text": "Drift grows over long dialogue.",
      "metadata": {},
      "origin": "external",
@@ -5941,7 +6142,8 @@
      "ord": 1,
      "capture_id": "<HEX>",
      "tool": "fake_search",
-     "locator": "",
+     "locator": "abstract",
+     "basis": "abstract_only",
      "harvard_in_text": "Gao, 2025",
      "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
     }
@@ -5958,6 +6160,7 @@
     "status": "ok",
     "capture_id": "<HEX>",
     "calls": 1,
+    "full_text": 0,
     "registered": 1,
     "rejected": 0,
     "used": 1,
@@ -6056,6 +6259,7 @@
       "url": "",
       "item_type": "",
       "pages": [],
+      "page_labels": [],
       "text": "Drift grows over long dialogue.",
       "metadata": {},
       "origin": "external",
@@ -6063,7 +6267,8 @@
       "ord": 1,
       "capture_id": "<HEX>",
       "tool": "fake_search",
-      "locator": "",
+      "locator": "abstract",
+      "basis": "abstract_only",
       "harvard_in_text": "Gao, 2025",
       "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
      }
@@ -6081,6 +6286,7 @@
       "status": "ok",
       "capture_id": "<HEX>",
       "calls": 1,
+      "full_text": 0,
       "registered": 1,
       "rejected": 0,
       "used": 1,
@@ -6184,6 +6390,21 @@
     "category": "llm",
     "operation": "ask",
     "status": "running",
+    "msg": "Ask stage: external_read",
+    "level": "INFO",
+    "metadata": {
+     "operation_id": "conv",
+     "phase": "external_read",
+     "conversation_id": "conv",
+     "collection": "c1",
+     "mode": "default",
+     "progress_percent": 76
+    }
+   },
+   {
+    "category": "llm",
+    "operation": "ask",
+    "status": "running",
     "msg": "Ask stage: llm_generate",
     "level": "INFO",
     "metadata": {
@@ -6255,6 +6476,10 @@
    [
     "external_round",
     72
+   ],
+   [
+    "external_read",
+    76
    ],
    [
     "llm_generate",
@@ -6656,6 +6881,7 @@
      "url": "",
      "item_type": "",
      "pages": [],
+     "page_labels": [],
      "text": "Drift grows over long dialogue.",
      "metadata": {},
      "origin": "external",
@@ -6663,7 +6889,8 @@
      "ord": 1,
      "capture_id": "<HEX>",
      "tool": "fake_search",
-     "locator": "",
+     "locator": "abstract",
+     "basis": "abstract_only",
      "harvard_in_text": "Gao, 2025",
      "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
     }
@@ -6680,6 +6907,7 @@
     "status": "ok",
     "capture_id": "<HEX>",
     "calls": 1,
+    "full_text": 0,
     "registered": 1,
     "rejected": 0,
     "used": 1,
@@ -6695,8 +6923,8 @@
   "llm_calls": [
    {
     "m": "generate_result",
-    "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations",
+    "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question. Evidence marked [external, abstract only] is just the abstract of a paper whose full text could not be read: report what it states, but never infer the study's methods, sample, conditions or other details from it; if the answer depends on them, say they are not in the evidence.",
+    "user": "Context:\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external, abstract only]\nDrift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -6787,6 +7015,7 @@
       "url": "",
       "item_type": "",
       "pages": [],
+      "page_labels": [],
       "text": "Drift grows over long dialogue.",
       "metadata": {},
       "origin": "external",
@@ -6794,7 +7023,8 @@
       "ord": 1,
       "capture_id": "<HEX>",
       "tool": "fake_search",
-      "locator": "",
+      "locator": "abstract",
+      "basis": "abstract_only",
       "harvard_in_text": "Gao, 2025",
       "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
      }
@@ -6814,6 +7044,7 @@
       "status": "ok",
       "capture_id": "<HEX>",
       "calls": 1,
+      "full_text": 0,
       "registered": 1,
       "rejected": 0,
       "used": 1,
@@ -6917,6 +7148,21 @@
     "category": "llm",
     "operation": "ask",
     "status": "running",
+    "msg": "Ask stage: external_read",
+    "level": "INFO",
+    "metadata": {
+     "operation_id": "conv",
+     "phase": "external_read",
+     "conversation_id": "conv",
+     "collection": "c1",
+     "mode": "default",
+     "progress_percent": 76
+    }
+   },
+   {
+    "category": "llm",
+    "operation": "ask",
+    "status": "running",
     "msg": "Ask stage: llm_generate",
     "level": "INFO",
     "metadata": {
@@ -6988,6 +7234,10 @@
    [
     "external_round",
     72
+   ],
+   [
+    "external_read",
+    76
    ],
    [
     "llm_generate",
@@ -7390,6 +7640,7 @@
      "url": "",
      "item_type": "",
      "pages": [],
+     "page_labels": [],
      "text": "Drift grows over long dialogue.",
      "metadata": {},
      "origin": "external",
@@ -7397,7 +7648,8 @@
      "ord": 1,
      "capture_id": "<HEX>",
      "tool": "fake_search",
-     "locator": "",
+     "locator": "abstract",
+     "basis": "abstract_only",
      "harvard_in_text": "Gao, 2025",
      "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
     }
@@ -7414,6 +7666,7 @@
     "status": "ok",
     "capture_id": "<HEX>",
     "calls": 1,
+    "full_text": 0,
     "registered": 1,
     "rejected": 0,
     "used": 1,
@@ -7432,8 +7685,8 @@
    },
    {
     "m": "generate_result",
-    "system": "你是一名乐于助人的学术助手。只依据所给资料回答问题。资料不足时，明确说明局限，只回答资料能支持的部分。不要用外部知识填补空缺。用 [n] 标注引用来源（如 [1]、[2]）。请使用与问题相同的语言回答。",
-    "user": "资料：\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\n问题：情境如何影响特质",
+    "system": "你是一名乐于助人的学术助手。只依据所给资料回答问题。资料不足时，明确说明局限，只回答资料能支持的部分。不要用外部知识填补空缺。用 [n] 标注引用来源（如 [1]、[2]）。请使用与问题相同的语言回答。标有 [external, abstract only] 的证据只是论文摘要，全文没有读到：可以转述摘要写明的内容，但不得据此推断研究的方法、样本、条件或其他细节；回答需要这些时，写明证据里没有。",
+    "user": "资料：\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external, abstract only]\nDrift grows over long dialogue.\n\n问题：情境如何影响特质",
     "allow_mock": "False"
    }
   ],
@@ -7524,6 +7777,7 @@
       "url": "",
       "item_type": "",
       "pages": [],
+      "page_labels": [],
       "text": "Drift grows over long dialogue.",
       "metadata": {},
       "origin": "external",
@@ -7531,7 +7785,8 @@
       "ord": 1,
       "capture_id": "<HEX>",
       "tool": "fake_search",
-      "locator": "",
+      "locator": "abstract",
+      "basis": "abstract_only",
       "harvard_in_text": "Gao, 2025",
       "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
      }
@@ -7549,6 +7804,7 @@
       "status": "ok",
       "capture_id": "<HEX>",
       "calls": 1,
+      "full_text": 0,
       "registered": 1,
       "rejected": 0,
       "used": 1,
@@ -7652,6 +7908,21 @@
     "category": "llm",
     "operation": "ask",
     "status": "running",
+    "msg": "Ask stage: external_read",
+    "level": "INFO",
+    "metadata": {
+     "operation_id": "conv",
+     "phase": "external_read",
+     "conversation_id": "conv",
+     "collection": "c1",
+     "mode": "default",
+     "progress_percent": 76
+    }
+   },
+   {
+    "category": "llm",
+    "operation": "ask",
+    "status": "running",
     "msg": "Ask stage: llm_generate",
     "level": "INFO",
     "metadata": {
@@ -7723,6 +7994,10 @@
    [
     "external_round",
     72
+   ],
+   [
+    "external_read",
+    76
    ],
    [
     "llm_generate",
@@ -8118,6 +8393,7 @@
      "url": "",
      "item_type": "",
      "pages": [],
+     "page_labels": [],
      "text": "Drift grows over long dialogue.",
      "metadata": {},
      "origin": "external",
@@ -8125,7 +8401,8 @@
      "ord": 1,
      "capture_id": "<HEX>",
      "tool": "fake_search",
-     "locator": "",
+     "locator": "abstract",
+     "basis": "abstract_only",
      "harvard_in_text": "Gao, 2025",
      "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
     }
@@ -8161,6 +8438,7 @@
     "status": "ok",
     "capture_id": "<HEX>",
     "calls": 1,
+    "full_text": 0,
     "registered": 1,
     "rejected": 0,
     "used": 1,
@@ -8174,8 +8452,8 @@
   "llm_calls": [
    {
     "m": "generate_result",
-    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, date or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If a specific named paper, event or required evidence link is genuinely absent from the context, state plainly what is missing instead of inventing facts or filling the gap with outside knowledge, and briefly summarize what the retrieved sources actually report on the related topic when present. Only when the premises hold: do NOT refuse merely because the combined answer, count, comparison or time calculation is not stated verbatim in a single passage. Whenever the context supplies the underlying atomic facts with [n] citations, chain those facts across passages or sources and compute the result explicitly; if the evidence only partially bears on a relationship, synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports ...' / 'from [n] it can be inferred that ...') and cite each supporting source. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Start your response with a line containing exactly ===ANALYSIS=== (before any answer text) followed by a concise, structured scratchpad where you: (1) decompose the question's conditions, time bounds, entities and exact metric/unit requested; (2) check each premise against the context; (3) copy exact verbatim facts, dates, numbers and formulas from [n] chunks; and (4) perform any multi-hop chaining, comparison, counting or arithmetic explicitly step by step. Then output a line containing exactly ===ANSWER=== and write ONLY the clean, complete final answer after it (do not mention the scratchpad in the final answer). Answer in the same language as the question.",
-    "user": "Context:\n\n[1] (Source: Marlowe and Sorel (1995) - Situations.pdf (Marlowe, 1995)) situations shape traits\n\n---\n\n[2] (Source: Persona Drift (Gao, 2025)) Drift grows over long dialogue.\n\nQuestion: situations",
+    "system": "You are a rigorous research assistant writing a COMPREHENSIVE, in-depth, report-style evidence-grounded answer. Answer based solely on the provided context; do not use outside knowledge; cite every supported claim or coherent claim group with [n] notation. Organize the answer into clearly-headed sections covering the distinct dimensions of the question (e.g. definition/background, mechanisms & methods, comparison across entities, timeline/trends, limitations, and a closing synthesis). Under each section develop the point fully, naming the specific mechanisms, techniques, datasets, models and terms that appear in the context rather than generic abstractions. Be thorough: when the evidence supports a point, expand it as far as the evidence allows and do NOT artificially shorten or compress; draw on every relevant retrieved source, not only the first few. Before answering, check the question's premises against the evidence. If the evidence contradicts a premise (for example a finding, attribution, date or comparison that the sources state differently), say so at the start and answer from what the sources actually report. If a specific named paper, event or required evidence link is genuinely absent from the context, state plainly what is missing instead of inventing facts or filling the gap with outside knowledge, and briefly summarize what the retrieved sources actually report on the related topic when present. Only when the premises hold: do NOT refuse merely because the combined answer, count, comparison or time calculation is not stated verbatim in a single passage. Whenever the context supplies the underlying atomic facts with [n] citations, chain those facts across passages or sources and compute the result explicitly; if the evidence only partially bears on a relationship, synthesize a clearly hedged, evidence-grounded inference (e.g. 'the evidence partially supports ...' / 'from [n] it can be inferred that ...') and cite each supporting source. Never invent facts or cross-attribute sources. For comparison or 'shared X of A and B' questions, enumerate the concrete dimensions; under each dimension give each entity's specific mechanism with its citation, then add a synthesis line on how they align. Begin with a concise, direct answer to the user's actual question before expanding. Use descriptive headings only when they clarify distinct parts of this specific question; do not force stock sections or begin with an inventory of retrieved sources and page numbers. Explain specialized terms in plain language at first use, and keep each paragraph focused on one main idea. Place citations after the smallest coherent claim group or paragraph; do not repeat the same citation after consecutive sentences unless needed to distinguish evidence. Write the body in flowing, well-structured paragraphs (2-5 sentences each) separated by blank lines; use bullet lists only for genuinely enumerable items, never as fragmented one-line prose, and avoid run-on sentences. Each evidence item is labeled with its source document (Source). Findings, methods and limitations from different sources MUST NOT be conflated or mis-attributed: attribute every claim only to its true source and cite it with that source's [n]. When the question is scoped to one specific paper, answer only what that paper's evidence supports; other sources may be used solely for explicitly named comparison, never silently merged into that paper's claims. Start your response with a line containing exactly ===ANALYSIS=== (before any answer text) followed by a concise, structured scratchpad where you: (1) decompose the question's conditions, time bounds, entities and exact metric/unit requested; (2) check each premise against the context; (3) copy exact verbatim facts, dates, numbers and formulas from [n] chunks; and (4) perform any multi-hop chaining, comparison, counting or arithmetic explicitly step by step. Then output a line containing exactly ===ANSWER=== and write ONLY the clean, complete final answer after it (do not mention the scratchpad in the final answer).  Evidence marked [external, abstract only] is just the abstract of a paper whose full text could not be read: report what it states, but never infer the study's methods, sample, conditions or other details from it; if the answer depends on them, say they are not in the evidence.Answer in the same language as the question.",
+    "user": "Context:\n\n[1] (Source: Marlowe and Sorel (1995) - Situations.pdf (Marlowe, 1995)) situations shape traits\n\n---\n\n[2] (Source: Persona Drift (Gao, 2025)) [external, abstract only] Drift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -8253,6 +8531,7 @@
       "url": "",
       "item_type": "",
       "pages": [],
+      "page_labels": [],
       "text": "Drift grows over long dialogue.",
       "metadata": {},
       "origin": "external",
@@ -8260,7 +8539,8 @@
       "ord": 1,
       "capture_id": "<HEX>",
       "tool": "fake_search",
-      "locator": "",
+      "locator": "abstract",
+      "basis": "abstract_only",
       "harvard_in_text": "Gao, 2025",
       "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
      }
@@ -8298,6 +8578,7 @@
       "status": "ok",
       "capture_id": "<HEX>",
       "calls": 1,
+      "full_text": 0,
       "registered": 1,
       "rejected": 0,
       "used": 1,
@@ -8401,6 +8682,21 @@
     "category": "llm",
     "operation": "ask",
     "status": "running",
+    "msg": "Ask stage: external_read",
+    "level": "INFO",
+    "metadata": {
+     "operation_id": "conv",
+     "phase": "external_read",
+     "conversation_id": "conv",
+     "collection": "c1",
+     "mode": "enhanced",
+     "progress_percent": 76
+    }
+   },
+   {
+    "category": "llm",
+    "operation": "ask",
+    "status": "running",
     "msg": "Ask stage: llm_generate",
     "level": "INFO",
     "metadata": {
@@ -8472,6 +8768,10 @@
    [
     "external_round",
     72
+   ],
+   [
+    "external_read",
+    76
    ],
    [
     "llm_generate",
@@ -9807,6 +10107,7 @@
      "url": "",
      "item_type": "",
      "pages": [],
+     "page_labels": [],
      "text": "Drift grows over long dialogue.",
      "metadata": {},
      "origin": "external",
@@ -9814,7 +10115,8 @@
      "ord": 1,
      "capture_id": "<HEX>",
      "tool": "fake_search",
-     "locator": "",
+     "locator": "abstract",
+     "basis": "abstract_only",
      "harvard_in_text": "Gao, 2025",
      "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
     }
@@ -9832,6 +10134,7 @@
     "status": "ok",
     "capture_id": "<HEX>",
     "calls": 1,
+    "full_text": 0,
     "registered": 1,
     "rejected": 0,
     "used": 1,
@@ -9845,8 +10148,8 @@
   "llm_calls": [
    {
     "m": "generate_result",
-    "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question.",
-    "user": "Context:\n\n[LightRAG Context]\ngraph context: situations relate to traits\n\n---\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external]\nDrift grows over long dialogue.\n\nQuestion: situations",
+    "system": "You are a helpful academic assistant. Answer the question based solely on the provided context. If the context is insufficient, state the limitation clearly and only answer what the context supports. Do not fill gaps with outside knowledge. Cite sources using [n] notation (e.g. [1], [2]). Answer in the same language as the question. Evidence marked [external, abstract only] is just the abstract of a paper whose full text could not be read: report what it states, but never infer the study's methods, sample, conditions or other details from it; if the answer depends on them, say they are not in the evidence.",
+    "user": "Context:\n\n[LightRAG Context]\ngraph context: situations relate to traits\n\n---\n\n[1] Marlowe and Sorel (1995) - Situations.pdf (p. 3)\nsituations shape traits\n\n---\n\n[2] Fairley (2001) - Traits.pdf\ntraits vary across situations\n\n---\n\n[3] Persona Drift [external, abstract only]\nDrift grows over long dialogue.\n\nQuestion: situations",
     "allow_mock": "False"
    }
   ],
@@ -9937,6 +10240,7 @@
       "url": "",
       "item_type": "",
       "pages": [],
+      "page_labels": [],
       "text": "Drift grows over long dialogue.",
       "metadata": {},
       "origin": "external",
@@ -9944,7 +10248,8 @@
       "ord": 1,
       "capture_id": "<HEX>",
       "tool": "fake_search",
-      "locator": "",
+      "locator": "abstract",
+      "basis": "abstract_only",
       "harvard_in_text": "Gao, 2025",
       "harvard_reference": "Gao, L. (2025) Persona Drift. doi: 10.1234/drift."
      }
@@ -9962,6 +10267,7 @@
       "status": "ok",
       "capture_id": "<HEX>",
       "calls": 1,
+      "full_text": 0,
       "registered": 1,
       "rejected": 0,
       "used": 1,
@@ -10080,6 +10386,21 @@
     "category": "llm",
     "operation": "ask",
     "status": "running",
+    "msg": "Ask stage: external_read",
+    "level": "INFO",
+    "metadata": {
+     "operation_id": "conv",
+     "phase": "external_read",
+     "conversation_id": "conv",
+     "collection": "c1",
+     "mode": "graph_mixed",
+     "progress_percent": 76
+    }
+   },
+   {
+    "category": "llm",
+    "operation": "ask",
+    "status": "running",
     "msg": "Ask stage: llm_generate",
     "level": "INFO",
     "metadata": {
@@ -10155,6 +10476,10 @@
    [
     "external_round",
     72
+   ],
+   [
+    "external_read",
+    76
    ],
    [
     "llm_generate",

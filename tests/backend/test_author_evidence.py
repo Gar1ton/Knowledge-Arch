@@ -75,10 +75,11 @@ def test_title_with_a_comma_is_not_read_as_surname_first() -> None:
 
 
 def test_a_lone_word_needs_metadata_or_a_citation() -> None:
-    name = "文献丙 - What Do the Old Trees Remember (1974).pdf"
-    assert _creators(name, "What Do the Old Trees Remember\n文献丙") is None
-    assert _creators(name, "文献丙, T. (1974). What do the old trees remember? 12(3)") == ("文献丙",)
-    assert _creators(name, "", author="Tove Berglund") == ("文献丙",)
+    name = "Berglund - What Do the Old Trees Remember (1974).pdf"
+    assert _creators(name, "What Do the Old Trees Remember\nBerglund") is None
+    entry = "Berglund, T. (1974). What do the old trees remember? 12(3)"
+    assert _creators(name, entry) == ("Berglund",)
+    assert _creators(name, "", author="Tove Berglund") == ("Berglund",)
 
 
 def test_chapter_numbers_are_never_authors() -> None:
@@ -128,7 +129,7 @@ def test_pdf_author_is_used_when_the_paper_prints_it(
 
 
 @pytest.mark.parametrize("author", [
-    "Kiko", "Usuario", "Barnacle",  # 制作者的电脑用户名（真实案例）
+    "Kiko", "Usuario", "Barnacle",  # 制作者的电脑用户名
     "", "Microsoft Office User", "user@example.com",
     "Edited by Ines Falkner and Glen Garrow",
     "Lidia Brandvold (Northgate University, Norway), Taro Kamiya (Tokyo)",

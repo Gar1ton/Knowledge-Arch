@@ -78,7 +78,7 @@ class CapabilitiesApiMixin:
         return dependency_statuses()
 
     def list_components(self) -> dict[str, Any]:
-        """偏好设置 › 组件页：安装器是否可用 + 每个组件的安装状态。"""
+        """偏好设置 › 运行与组件：安装器是否可用 + 每个组件的安装状态。"""
         if self._extras_manager is None:
             return {
                 "installer_available": False,

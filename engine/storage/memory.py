@@ -80,7 +80,6 @@ class InMemorySourceDocumentStore(
         self._zitem_tags: dict[tuple[str, str], list[ZoteroTag]] = {}
         self._zrelations: set[tuple[str, str, str, str]] = set()
         self._source_account_bindings: dict[str, dict[str, str]] = {}
-        self._zotero_account_identities: dict[str, dict[str, str]] = {}
         self._page_chunks: dict[str, list[PageChunk]] = {}
         self._notes: dict[str, ScopedNote] = {}
         self._chat_history: dict[str, list[dict]] = {}

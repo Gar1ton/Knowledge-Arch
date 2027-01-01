@@ -48,14 +48,6 @@ async def handle_vision_test(request: web.Request) -> web.Response:
 
 
 
-async def handle_document_figures(request: web.Request) -> web.Response:
-    doc_id = request.match_info["doc_id"]
-    return web.json_response(
-        {"figures": await _api(request).list_document_figures_public(doc_id)}
-    )
-
-
-
 async def handle_tools_list(request: web.Request) -> web.Response:
     """GET /api/tools — 联网工具的声明、开关、是否就绪与最近状态（工具面板与 AI 助手用）。"""
     try:
@@ -165,7 +157,6 @@ async def handle_external_capture_export(request: web.Request) -> web.Response:
 
 
 def register_vision_tools_routes(app: web.Application) -> None:
-    app.router.add_get("/api/documents/{doc_id}/figures", handle_document_figures)
     app.router.add_get("/api/vision/status", handle_vision_status)
     app.router.add_post("/api/vision/build", handle_vision_build)
     app.router.add_get("/api/vision/build/active", handle_vision_build_active)

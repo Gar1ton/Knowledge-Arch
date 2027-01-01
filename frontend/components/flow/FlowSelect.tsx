@@ -31,7 +31,7 @@ export function FlowSelect({ value, options, disabled, getLabel, onChange }: Flo
   }, [open]);
 
   return (
-    <div ref={ref} className="flow-custom-select" onClick={(e) => e.stopPropagation()}>
+    <div ref={ref} className="flow-custom-select">
       <button
         type="button"
         className={`flow-custom-select-trigger${open ? " is-open" : ""}${disabled ? " is-disabled" : ""}`}

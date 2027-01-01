@@ -245,7 +245,7 @@ export function UploadDocumentDialog({ defaultCollection, localCollections, onCl
             style={{
               background: files.length && !uploading ? "var(--accent)" : "var(--bg-inset)",
               border: "1px solid transparent",
-              color: files.length && !uploading ? "var(--accent-fg, #fff)" : "var(--fg-subtle)",
+              color: files.length && !uploading ? "var(--accent-fg)" : "var(--fg-subtle)",
               borderRadius: "var(--radius-xl)", padding: "7px 16px",
               fontSize: 12.5, fontWeight: 600,
               cursor: files.length && !uploading ? "pointer" : "not-allowed",
@@ -257,7 +257,7 @@ export function UploadDocumentDialog({ defaultCollection, localCollections, onCl
               <>
                 <span style={{
                   width: 10, height: 10, borderRadius: "50%",
-                  border: "2px solid rgba(255,255,255,0.4)", borderTopColor: "#fff",
+                  border: "2px solid color-mix(in srgb, currentColor 40%, transparent)", borderTopColor: "currentColor",
                   animation: "spin .6s linear infinite", display: "inline-block",
                 }} />
                 {t("file_upload_progress", { done, total: files.length })}

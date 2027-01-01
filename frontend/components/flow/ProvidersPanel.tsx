@@ -57,7 +57,7 @@ function ProviderEditor({
     if (p) setDraft((d) => ({ ...d, label: p.label, base_url: p.base_url, kind: p.kind, id: p.id }));
   };
   return (
-    <div className="flow-provider-editor" onClick={(e) => e.stopPropagation()}>
+    <div className="flow-provider-editor">
       {isNew && (
         <label className="flow-quick-field flow-quick-field--wide">
           <span>{t("prov_preset")}</span>
@@ -143,7 +143,7 @@ export function ProvidersPanel({ providers, presets, t, onChanged, onNotify }: P
   });
 
   return (
-    <div className="flow-quick-config flow-providers" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+    <div className="flow-quick-config flow-providers">
       {sorted.length === 0 && editing !== "__new" && (
         <div className="flow-quick-hint">{t("prov_empty")}</div>
       )}

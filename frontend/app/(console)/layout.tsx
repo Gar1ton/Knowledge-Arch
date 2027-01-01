@@ -7,7 +7,7 @@ import { initColorTheme } from "@/lib/theme";
 import { ConsoleProvider, useConsole } from "@/lib/ConsoleContext";
 import { MENU_PREFERENCES_EVENT, onShellEvent, quitApp } from "@/lib/backend";
 import { getSettingsSchema } from "@/lib/settingsApi";
-import { setColorTheme, THEMES, type ThemeName, useTheme } from "@/lib/theme";
+import { resolveTheme, setColorTheme, useTheme } from "@/lib/theme";
 import { applyUiScale, UI_SCALE_KEY, useUiScaleShortcuts } from "@/lib/uiScale";
 import { BackendGate } from "@/components/desktop/BackendGate";
 import { FirstRunTour } from "@/components/desktop/FirstRunTour";
@@ -263,10 +263,9 @@ function usePrefsFromBackend(epoch: number) {
           } else if (item.key === "prefs.appearance.theme_mode" && typeof item.value === "string") {
             setTheme(item.value);
           } else if (
-            item.key === "prefs.appearance.palette" &&
-            (THEMES as readonly string[]).includes(String(item.value))
+            item.key === "prefs.appearance.palette" && resolveTheme(item.value)
           ) {
-            setColorTheme(item.value as ThemeName);
+            setColorTheme(resolveTheme(item.value)!);
           } else if (item.key === UI_SCALE_KEY) {
             void applyUiScale(item.value).catch(() => undefined);
           }

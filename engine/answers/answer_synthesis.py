@@ -20,6 +20,8 @@ from engine.search.evidence_views import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from engine.domain.models import DocumentChunk
     from engine.llm.adapter import LLMAdapter
 
@@ -293,6 +295,37 @@ def context_prompt(lang: PromptLang, context: str, question: str) -> str:
     return f"{_CONTEXT_LABEL[lang]}\n\n{context}\n\n{_QUESTION_LABEL[lang]}{question}"
 
 
+# 外部证据的依据（chunk.metadata["basis"]，由 papers/full_text 给出）→ 写进提示的标记。
+_EXTERNAL_TAGS = {
+    "full_text": " [external, full text]",
+    "abstract": " [external, abstract]",
+    "abstract_only": " [external, abstract only]",
+}
+_ABSTRACT_ONLY_RULE: dict[PromptLang, str] = {
+    "en": (
+        " Evidence marked [external, abstract only] is just the abstract of a paper whose full "
+        "text could not be read: report what it states, but never infer the study's methods, "
+        "sample, conditions or other details from it; if the answer depends on them, say they "
+        "are not in the evidence."
+    ),
+    "zh": (
+        "标有 [external, abstract only] 的证据只是论文摘要，全文没有读到：可以转述摘要写明的内容，"
+        "但不得据此推断研究的方法、样本、条件或其他细节；回答需要这些时，写明证据里没有。"
+    ),
+}
+
+
+def external_tag(chunk: DocumentChunk) -> str:
+    """外部证据的标记；库内证据返回空串。"""
+    return _EXTERNAL_TAGS.get(str(chunk.metadata.get("basis") or ""), "")
+
+
+def external_rule(chunks: Sequence[DocumentChunk], lang: PromptLang) -> str:
+    """有「仅摘要」的外部证据时追加到系统提示的约束；没有时返回空串（提示与以前逐字相同）。"""
+    only = any(c.metadata.get("basis") == "abstract_only" for c in chunks)
+    return _ABSTRACT_ONLY_RULE[lang] if only else ""
+
+
 def with_user_system_prompt(user_system_prompt: str, rag_rules: str) -> str:
     """把用户在「回答」节点写的系统提示（`flow.answer.system_prompt`）放在 RAG 约束之前。
 
@@ -392,9 +425,10 @@ async def synthesize_answer(
         return GenerationResult(text="", status=STATUS_EMPTY)
     lang = prompt_lang(answer_language, question)
     base = _SYNTH_SYSTEM_DEEP if style == "deep" else _SYNTH_SYSTEM_BASE
-    system = base[lang] + lang_instruction(answer_language, lang)
+    system = base[lang] + external_rule(evidence, lang) + lang_instruction(answer_language, lang)
     context = "\n\n---\n\n".join(
-        f"[{i + 1}]{source_context_tag(chunk, source_labels, lang)} {evidence_text(chunk)}"
+        f"[{i + 1}]{source_context_tag(chunk, source_labels, lang)}{external_tag(chunk)} "
+        f"{evidence_text(chunk)}"
         for i, chunk in enumerate(evidence)
     )
     user = context_prompt(lang, context, question)
@@ -444,6 +478,8 @@ __all__ = [
     "ANSWER_MARKER",
     "chunk_section_label",
     "context_prompt",
+    "external_rule",
+    "external_tag",
     "lang_instruction",
     "rag_rules",
     "rerank_passage_text",

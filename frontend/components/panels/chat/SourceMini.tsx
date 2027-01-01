@@ -3,11 +3,14 @@ import React from "react";
 import { Badge } from "@/components/ds/Badge";
 import { Icon } from "@/components/ds/Icon";
 import type { AskSource } from "@/lib/api";
+import { basisKey } from "@/lib/externalApi";
+import { useI18n } from "@/lib/i18n";
 import { pageText } from "@/lib/pageText";
 
 // ─── SourceMini card ──────────────────────────────────────────
 
 export function SourceMini({ s, onClick }: { s: AskSource; onClick: () => void }) {
+  const { t } = useI18n();
   const page = pageText(s.pages, s.page_labels);
   return (
     <div
@@ -29,8 +32,9 @@ export function SourceMini({ s, onClick }: { s: AskSource; onClick: () => void }
           height: 16,
           flexShrink: 0,
           borderRadius: "50%",
-          background: "var(--accent)",
-          color: "#fff",
+          // 与正文里的引用编号同一个样子，一眼对得上。
+          background: "var(--accent-soft)",
+          color: "var(--accent)",
           fontSize: 9.5,
           fontWeight: 700,
           display: "flex",
@@ -63,7 +67,7 @@ export function SourceMini({ s, onClick }: { s: AskSource; onClick: () => void }
               title={s.metadata.figure_label || "Figure"}
               style={{
                 display: "inline-flex", alignItems: "center", gap: 3, flexShrink: 0,
-                fontSize: 9.5, fontWeight: 600, color: "var(--accent)",
+                fontSize: 9.5, fontWeight: 600, color: "var(--fg-muted)",
               }}
             >
               <Icon name="image" size={10} />
@@ -73,12 +77,12 @@ export function SourceMini({ s, onClick }: { s: AskSource; onClick: () => void }
           )}
           {s.origin === "external" && (
             // 3.0.0 外部来源：点它打开来源栏（没有库内原文可跳）；标出给出原文的工具与位置。
-            <Badge tone="info">
-              <Icon name="globe" size={9} /> {s.source_id} · {s.tool}{page && ` · ${page}`}
+            <Badge tone="external">
+              <Icon name="globe" size={9} /> {s.source_id} · {s.basis ? t(basisKey(s.basis)) : s.tool}{page && ` · ${page}`}
             </Badge>
           )}
           {s.rrf_score != null && (
-            <span style={{ fontSize: 9.5, fontFamily: "var(--font-mono)", color: "var(--accent)" }}>
+            <span style={{ fontSize: 9.5, fontFamily: "var(--font-mono)", color: "var(--fg-subtle)" }}>
               RRF {s.rrf_score.toFixed(4)}
             </span>
           )}

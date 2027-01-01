@@ -1,10 +1,9 @@
 "use client";
 /* 主窗口「数据流」页：节点拓扑 + 每个节点的设置面板（SettingSpec 驱动）。 */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlowDiagram, type FlowDiagramHandle } from "@/components/flow/FlowDiagram";
-import { FlowJumpBar } from "@/components/flow/FlowJumpBar";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { FlowDiagram } from "@/components/flow/FlowDiagram";
 import { AlertIcon, CheckIcon, XIcon } from "@/components/flow/Icons";
-import { effectiveStages, SWITCH_MAP, type FlowStageId } from "@/components/flow/model";
+import { SWITCH_MAP, type FlowStageId } from "@/components/flow/model";
 import type { QuickConfigUpdate } from "@/components/flow/QuickConfigPanel";
 import { settingKeyFor } from "@/components/settings/settingValues";
 import { useToast } from "@/components/ui/Toast";
@@ -58,12 +57,7 @@ export function FlowPageContent({ onClose }: { onClose?: () => void } = {}) {
   const [restartPendingIds, setRestartPendingIds] = useState<Set<string>>(new Set());
   const [restarting, setRestarting] = useState(false);
   const [justActivatedId, setJustActivatedId] = useState<string | null>(null);
-  // 页头快捷按钮：状态与画布同一份计算；点按钮经 handle 让画布滑到节点，选中的节点回报给按钮高亮。
-  const diagramRef = useRef<FlowDiagramHandle>(null);
-  const [selectedStageId, setSelectedStageId] = useState<string | null>(null);
-  const jumpStages = useMemo(() => (caps ? effectiveStages(caps.pipeline) : []), [caps]);
-  const handleJump = useCallback((id: FlowStageId) => diagramRef.current?.focusNode(id), []);
-  // 正在编辑（有未保存改动 / 蓝色 dirty）的节点集合；非空时暂停 5s 自动刷新，避免冲掉输入。
+  // 正在编辑（有未保存改动 / 蓝色 dirty）的节点集合；非空时定时刷新只更新状态，不动设置值，避免冲掉输入。
   const [editingIds, setEditingIds] = useState<Set<string>>(new Set());
   const editingRef = useRef(false);
   useEffect(() => {
@@ -159,8 +153,11 @@ export function FlowPageContent({ onClose }: { onClose?: () => void } = {}) {
         if (mountedRef.current) setLoading(false);
       });
     const timer = window.setInterval(() => {
-      // 编辑中（有节点处于未保存 dirty 态）暂停自动刷新，避免 config 更新冲掉正在输入的草稿。
-      if (editingRef.current) return;
+      // 有没保存的改动时只刷新状态：草稿会一直留着，整个停掉的话画面上的状态就过时了。
+      if (editingRef.current) {
+        getCapabilities().then((next) => { if (mountedRef.current) setCaps(next); }).catch(() => undefined);
+        return;
+      }
       refreshFlow().catch(() => undefined);
     }, 5000);
     return () => {
@@ -305,35 +302,18 @@ export function FlowPageContent({ onClose }: { onClose?: () => void } = {}) {
     >
       <header className="flow-topo-header">
         <div className="flow-topo-header-row">
-          <div className="flow-topo-title-wrap">
-            <h1 className="flow-topo-title">{t("flow_title")}</h1>
-            <p className="flow-topo-subtitle">{t("flow_subtitle")}</p>
-          </div>
-          <div className="flow-topo-actions flow-topo-status-panel">
-            <button
-              type="button"
-              className={`flow-restart-btn ${restartPendingIds.size > 0 ? "is-pending" : ""}`}
-              disabled={restarting}
-              onClick={handleRestartService}
-              title={t("flow_restart_service_hint")}
-            >
-              {restarting ? t("flow_restart_running") : t("flow_restart_service")}
-              {restartPendingIds.size > 0 && <span className="flow-restart-badge">{restartPendingIds.size}</span>}
-            </button>
-            <div className="flow-topo-legend">
-              <span className="flow-legend-item"><span className="flow-legend-dot ready" />{t("flow_legend_ready")}</span>
-              <span className="flow-legend-item"><span className="flow-legend-dot degraded" />{t("flow_legend_degraded")}</span>
-              <span className="flow-legend-item"><span className="flow-legend-dot off" />{t("flow_legend_off")}</span>
-              <span className="flow-legend-sep" />
-              <span className="flow-legend-item flow-legend-branch"><span className="flow-legend-line" />{t("flow_parallel_hint")}</span>
-            </div>
-            <span className="flow-legend-hint">{t("flow_auto_refresh_hint")}</span>
-          </div>
+          <h1 className="flow-topo-title">{t("flow_title")}</h1>
+          <button
+            type="button"
+            className={`flow-restart-btn ${restartPendingIds.size > 0 ? "is-pending" : ""}`}
+            disabled={restarting}
+            onClick={handleRestartService}
+            title={t("flow_restart_service_hint")}
+          >
+            {restarting ? t("flow_restart_running") : t("flow_restart_service")}
+            {restartPendingIds.size > 0 && <span className="flow-restart-badge">{restartPendingIds.size}</span>}
+          </button>
         </div>
-
-        {!loading && caps && config && (
-          <FlowJumpBar stages={jumpStages} activeId={selectedStageId} t={t} onJump={handleJump} />
-        )}
 
         {banner && (
           <div className={`flow-banner ${banner.kind === "rebuild" ? "flow-banner--warn" : ""}`}>
@@ -376,8 +356,6 @@ export function FlowPageContent({ onClose }: { onClose?: () => void } = {}) {
           restarting={restarting}
           onClearMilvusLock={handleMilvusLockHelp}
           onClose={onClose}
-          handleRef={diagramRef}
-          onSelectedChange={setSelectedStageId}
         />
       )}
     </div>

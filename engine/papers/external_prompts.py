@@ -22,9 +22,12 @@ _ABSTRACT_CHARS = 700
 
 DISTRIBUTOR_SYSTEM = (
     "You gather external evidence for a research assistant. You never write the answer. "
-    "Use the tools to find what the user's own library lacks, read the most useful sources, "
+    "Use the tools to find what the user's own library lacks, "
     f"then register each source the answer should cite with `{CITE_TOOL}`, copying the passage "
-    "and bibliographic fields word for word from tool results. Every tool result starts with "
+    "and bibliographic fields word for word from tool results. Always copy the DOI or arXiv id: "
+    "Knowledge Arch then reads the open full text of every source you register and hands the "
+    "writer its most relevant pages, so do not open papers yourself just to quote them. In "
+    "`look_for`, name what the answer needs from that text. Every tool result starts with "
     f"its call id (c1, c2, ...); give that id as `call` in `{CITE_TOOL}`. If a registration is "
     "rejected, fix it from the tool results or drop it. Register only sources that directly "
     "support the answer, at most a handful. Stop calling tools when you are done."
@@ -48,7 +51,11 @@ def render_task(question: str, local_excerpts: Sequence[tuple[str, str]], rounds
         f"Evidence already found in the user's local library:\n{local}\n\n"
         "Find external sources for what this evidence does not cover (or, if it covers "
         "everything, the most useful complementary angle: recent work, counter-evidence or a key "
-        "primary source). Search queries work best as English keyword phrases of 3 to 8 words.\n\n"
+        "primary source).\n"
+        "Before the first call, decide which one to three angles the answer needs (for example the "
+        "founding studies, recent reviews, counter-evidence) and search all of them in the first "
+        "round. Results already hold abstracts: register sources from them in the next round, "
+        "several at once. Search again only for a gap you can name.\n\n"
         + budget
     )
 

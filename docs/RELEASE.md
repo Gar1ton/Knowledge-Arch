@@ -75,7 +75,7 @@ tauri 自动提交公证并钉上票据。内置 Python 的每个 Mach-O 由 `de
 配置了公钥时，`configure_release.py` 在 CI 的工作副本里：写入 `plugins.updater`（公钥 + 端点
 `https://github.com/<repo>/releases/latest/download/latest.json`，可用变量 `KA_UPDATER_ENDPOINT` 覆盖）、
 打开 `bundle.createUpdaterArtifacts`，并以 Cargo feature `updater` 构建。应用启动 10 秒后检查更新
-（偏好设置 › 通用 › 自动检查更新），有新版本时在顶部横幅提示「安装并重启」。
+（偏好设置 › 运行与组件 › 软件更新），有新版本时在顶部横幅提示「安装并重启」。
 
 **密钥对必须由维护者自己生成并保管**；私钥一旦丢失，已安装的版本就再也无法验证后续更新。
 没有公钥的构建里，「检查更新」入口显示「此版本未启用自动更新」。

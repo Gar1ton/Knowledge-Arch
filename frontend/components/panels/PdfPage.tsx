@@ -47,6 +47,8 @@ export type TextLayerCtor = new (options: {
 const CANCELLED_ERRORS = new Set(["RenderingCancelledException", "AbortException"]);
 /** 限制高分屏 Canvas 像素倍率上限，避免 Windows 缩放/高 DPI 屏下显存与绘制耗时成倍膨胀。 */
 const MAX_DEVICE_PIXEL_RATIO = 2;
+/** 单页画布的像素上限（约 64 MB）；放得很大时降低倍率，宁可略糊也不占满显存。 */
+const MAX_CANVAS_PIXELS = 2 ** 24;
 
 /** 本页要高亮的区间；current 为当前查找命中（滚动到它并加深颜色）；cite 为引用定位（另一种颜色，不参与查找滚动）。 */
 export type PageHighlight = { ranges: PdfItemRange[]; current: boolean; cite?: boolean };
@@ -105,6 +107,7 @@ export const PdfPageView = React.memo(function PdfPageView({
   pdf,
   pageNumber,
   scale,
+  liveScale,
   textLayerCtor,
   highlights,
   cite,
@@ -115,7 +118,10 @@ export const PdfPageView = React.memo(function PdfPageView({
 }: {
   pdf: PdfDocument;
   pageNumber: number;
+  /** 画布绘制用的倍数。 */
   scale: number;
+  /** 当前显示的倍数：缩放进行中先于 scale 变化，画好的内容整体拉伸到这个大小。 */
+  liveScale: number;
   textLayerCtor: TextLayerCtor | null;
   highlights: PageHighlight[];
   cite?: PageCite | null;
@@ -131,6 +137,10 @@ export const PdfPageView = React.memo(function PdfPageView({
   const [layerVersion, setLayerVersion] = useState(0);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const scrolledTokenRef = useRef<number | null>(null);
+  const scrolledHighlightsRef = useRef<PageHighlight[] | null>(null);
+  const drawnRef = useRef(false);
+  /** 画布上现有画面的倍数与尺寸；内容都按它排，再整体拉伸到 liveScale，画面与文字层始终对齐。 */
+  const [drawn, setDrawn] = useState<{ scale: number; width: number; height: number } | null>(null);
 
   // 离开视口卸载时主动归零 Canvas 位图，立刻回收 GPU / 内存缓冲。
   useEffect(() => {
@@ -152,7 +162,7 @@ export const PdfPageView = React.memo(function PdfPageView({
       () => getPriority(pageNumber),
       async () => {
         if (cancelled) return;
-        setRendering(true);
+        if (!drawnRef.current) setRendering(true);
         try {
           const page = await pdf.getPage(pageNumber);
           if (cancelled) return;
@@ -162,13 +172,19 @@ export const PdfPageView = React.memo(function PdfPageView({
           }
           const viewport = page.getViewport({ scale });
           const canvas = canvasRef.current;
-          const context = canvas?.getContext("2d", { alpha: false });
-          if (!canvas || !context) return;
-          const ratio = Math.min(window.devicePixelRatio || 1, MAX_DEVICE_PIXEL_RATIO);
-          canvas.width = Math.floor(viewport.width * ratio);
-          canvas.height = Math.floor(viewport.height * ratio);
-          canvas.style.width = `${Math.floor(viewport.width)}px`;
-          canvas.style.height = `${Math.floor(viewport.height)}px`;
+          if (!canvas) return;
+          const width = Math.floor(viewport.width);
+          const height = Math.floor(viewport.height);
+          const ratio = Math.min(
+            window.devicePixelRatio || 1, MAX_DEVICE_PIXEL_RATIO, Math.sqrt(MAX_CANVAS_PIXELS / (width * height)),
+          );
+          // 已有画面时画到另一张画布上，画完再换上去：改画布尺寸会清空它，直接重画会闪一下白。
+          const target = drawnRef.current ? document.createElement("canvas") : canvas;
+          const context = target.getContext("2d", { alpha: false });
+          if (!context) return;
+          target.width = Math.floor(viewport.width * ratio);
+          target.height = Math.floor(viewport.height * ratio);
+          if (target === canvas) setDrawn({ scale, width, height });
           // pdfjs v6 会从 canvasContext 反推 canvas 并重新 getContext，预设的 context 变换会被忽略；
           // 设备像素比通过 render 的 transform 参数传入才能在高 DPR 屏正确缩放。
           renderTask = page.render({
@@ -178,6 +194,15 @@ export const PdfPageView = React.memo(function PdfPageView({
           });
           await renderTask.promise;
           if (cancelled) return;
+          if (target !== canvas) {
+            canvas.width = target.width;
+            canvas.height = target.height;
+            canvas.getContext("2d", { alpha: false })?.drawImage(target, 0, 0);
+            target.width = 0;
+            target.height = 0;
+            setDrawn({ scale, width, height });
+          }
+          drawnRef.current = true;
           // 画面先上屏，不等文字层 DOM 建完才摘掉遮罩。
           setRendering(false);
 
@@ -194,7 +219,6 @@ export const PdfPageView = React.memo(function PdfPageView({
             layerRef.current = null;
             return;
           }
-          container.style.setProperty("--total-scale-factor", String(viewport.scale));
           textLayer = new textLayerCtor({ textContentSource: textContent, container, viewport });
           await textLayer.render();
           if (!cancelled) {
@@ -225,6 +249,9 @@ export const PdfPageView = React.memo(function PdfPageView({
     const layer = layerRef.current;
     if (!layer) return;
     const current = applyHighlights(layer, highlights);
+    // 同一组命中只滚一次：缩放后文字层重建，不能把正在看的地方拽走。
+    if (scrolledHighlightsRef.current === highlights) return;
+    scrolledHighlightsRef.current = highlights;
     current?.scrollIntoView({ block: "center", inline: "nearest" });
   }, [highlights, layerVersion]);
 
@@ -239,27 +266,44 @@ export const PdfPageView = React.memo(function PdfPageView({
     target.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
   }, [cite, layerVersion, highlights]);
 
+  const contentScale = drawn?.scale ?? scale;
   return (
     <>
-      <canvas ref={canvasRef} style={{ display: "block" }} />
       <div
-        ref={textRef}
-        className={styles.textLayer}
-        style={{ ["--scale-round-x" as string]: "1px", ["--scale-round-y" as string]: "1px" }}
-      />
-      {cite?.box && cite.box.length === 4 && (
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: drawn?.width,
+          height: drawn?.height,
+          transform: liveScale === contentScale ? undefined : `scale(${liveScale / contentScale})`,
+          transformOrigin: "0 0",
+        }}
+      >
+        <canvas ref={canvasRef} style={{ display: "block", width: "100%", height: "100%" }} />
         <div
-          key={cite.token}
-          ref={boxRef}
-          className={styles.citeBox}
+          ref={textRef}
+          className={styles.textLayer}
           style={{
-            left: cite.box[0] * scale,
-            top: cite.box[1] * scale,
-            width: (cite.box[2] - cite.box[0]) * scale,
-            height: (cite.box[3] - cite.box[1]) * scale,
+            ["--scale-round-x" as string]: "1px",
+            ["--scale-round-y" as string]: "1px",
+            ["--total-scale-factor" as string]: contentScale,
           }}
         />
-      )}
+        {cite?.box && cite.box.length === 4 && (
+          <div
+            key={cite.token}
+            ref={boxRef}
+            className={styles.citeBox}
+            style={{
+              left: cite.box[0] * contentScale,
+              top: cite.box[1] * contentScale,
+              width: (cite.box[2] - cite.box[0]) * contentScale,
+              height: (cite.box[3] - cite.box[1]) * contentScale,
+            }}
+          />
+        )}
+      </div>
       {rendering && (
         <div
           style={{

@@ -181,7 +181,7 @@ def _marginal_line_indices(lines: list[str]) -> set[int]:
 def _detect_repeated_marginal_headers(page_texts: list[str]) -> set[str]:
     """识别跨页重复的边缘文本（典型页眉 / 页脚），仅用于删除 marginal 行。
 
-    逐字相同的行要在 ≥15% 的页上重复；带页码的行（「14 书名」「RIVERS AND CULTURE 142」）
+    逐字相同的行要在 ≥15% 的页上重复；带页码的行（「14 PATIENT SCENES」「RIVERS AND CULTURE 142」）
     去掉页码后比较，页码本身就是页眉的证据，所以 ≥3 页即可——书的章页眉只在本章出现，到不了全书 15%。
     """
     counts: dict[str, set[int]] = {}

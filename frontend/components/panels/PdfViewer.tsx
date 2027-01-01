@@ -1,15 +1,18 @@
 "use client";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconButton } from "@/components/ds/IconButton";
-import { ZoteroAnnotation } from "@/lib/api";
+import type { ZoteroAnnotation } from "@/lib/api";
 import { apiUrl, authHeaders } from "@/lib/backend";
 import { useI18n } from "@/lib/i18n";
 import type { CiteTarget } from "@/lib/ConsoleContext";
+import { fitScale, pageColumn, ROW_GAP, SPINE_GAP, type Size, type SpreadMode } from "@/lib/pdfLayout";
 import { candidatePages, locateChunk } from "@/lib/pdfLocate";
 import { PdfRenderQueue } from "@/lib/pdfRenderQueue";
 import { buildPageText, findMatches, hasSearchableText, type PdfMatch, type PdfPageText } from "@/lib/pdfSearch";
+import { usePdfZoom } from "@/lib/usePdfZoom";
 import { Z } from "@/lib/zLayers";
+import { annotationPage, PdfAnnotationsSidebar } from "./PdfAnnotationsSidebar";
 import {
   PdfPageView,
   type PageCite,
@@ -20,6 +23,7 @@ import {
   type TextLayerCtor,
 } from "./PdfPage";
 import { PdfSearchBar } from "./PdfSearchBar";
+import { PdfToolbar } from "./PdfToolbar";
 import styles from "./PdfPage.module.css";
 
 interface PdfViewerProps {
@@ -42,8 +46,6 @@ type CiteState = {
   box: { page: number; bbox: number[] } | null;
   page: number;
 };
-
-type PageSize = { width: number; height: number };
 
 type PdfDocumentSource = {
   // 桌面壳与后端不同源，传完整 apiUrl + Authorization 请求头，配合服务端 Range 分片按页流式加载。
@@ -70,7 +72,7 @@ type PdfLoadState = {
   pdf: PdfDocument | null;
   textLayer: TextLayerCtor | null;
   pageCount: number;
-  defaultSize: PageSize;
+  defaultSize: Size;
   loading: boolean;
   error: string;
 };
@@ -80,10 +82,7 @@ type PageState = {
   page: number;
 };
 
-const MIN_SCALE = 0.5;
-const MAX_SCALE = 2.4;
-const SCALE_STEP = 0.15;
-const DEFAULT_PAGE_SIZE: PageSize = { width: 595, height: 842 };
+const DEFAULT_PAGE_SIZE: Size = { width: 595, height: 842 };
 /** 视口上下预渲染缓冲区：约 1–2 页，滚动平顺且仅保留极少 Canvas 在显存中。 */
 const IO_ROOT_MARGIN = "900px 0px";
 const SEARCH_DEBOUNCE_MS = 200;
@@ -108,10 +107,24 @@ function loadPdfJs(): Promise<PdfJsModule> {
   return pdfjsPromise;
 }
 
-function computeFitScale(viewportWidth: number, naturalWidth: number): number {
-  const availableWidth = Math.max(320, viewportWidth - 46);
-  const raw = Math.max(MIN_SCALE, Math.min(MAX_SCALE, availableWidth / naturalWidth));
-  return Number(raw.toFixed(2));
+const VIEWPORT_PADDING = { x: 14, y: 10 };
+
+/** 视口内可用来排页的区域：去掉内边距与纵向滚动条的余量。 */
+function spaceOf(viewport: HTMLDivElement): Size {
+  return {
+    width: viewport.clientWidth - VIEWPORT_PADDING.x * 2 - 4,
+    height: viewport.clientHeight - VIEWPORT_PADDING.y * 2,
+  };
+}
+
+const SPREAD_KEY = "ka-pdf-spread";
+function loadSpread(): SpreadMode {
+  try {
+    const saved = localStorage.getItem(SPREAD_KEY);
+    return saved === "double" || saved === "cover" ? saved : "single";
+  } catch {
+    return "single";
+  }
 }
 
 function isInvalidPdfError(err: unknown): boolean {
@@ -145,12 +158,13 @@ function findClosestPage(
 
 export function PdfViewer({ docId, annotations, locate, onLocateHandled, onViewInMd }: PdfViewerProps) {
   const { t } = useI18n();
-  const [scale, setScale] = useState(1);
+  const [spread, setSpread] = useState<SpreadMode>(loadSpread);
   // 全屏 = 阅读器铺满整个应用窗口（不是系统 F11 全屏）；Esc 或再点一次退出。
   const [fullscreen, setFullscreen] = useState(false);
   const pagesRef = useRef<Record<number, HTMLDivElement | null>>({});
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [renderQueue] = useState(() => new PdfRenderQueue(2));
+  const { scale, renderScale, zoomBy, resetScale } = usePdfZoom(viewportRef, fullscreen);
 
   const pdfUrl = useMemo(
     () => `/api/documents/${encodeURIComponent(docId)}/raw?disposition=inline`,
@@ -166,7 +180,7 @@ export function PdfViewer({ docId, annotations, locate, onLocateHandled, onViewI
     error: "",
   }));
   const [pageState, setPageState] = useState<PageState>(() => ({ pdfUrl, page: 1 }));
-  const [pageSizesState, setPageSizesState] = useState<{ pdfUrl: string; sizes: Record<number, PageSize> }>(() => ({
+  const [pageSizesState, setPageSizesState] = useState<{ pdfUrl: string; sizes: Record<number, Size> }>(() => ({
     pdfUrl,
     sizes: {},
   }));
@@ -243,7 +257,7 @@ export function PdfViewer({ docId, annotations, locate, onLocateHandled, onViewI
           nextDefaultSize = { width: natural.width, height: natural.height };
           const viewport = viewportRef.current;
           if (viewport && viewport.clientWidth > 0) {
-            setScale(computeFitScale(viewport.clientWidth, natural.width));
+            resetScale(fitScale(spaceOf(viewport), nextDefaultSize, loadSpread()));
           }
         }
         setLoadState({
@@ -279,7 +293,7 @@ export function PdfViewer({ docId, annotations, locate, onLocateHandled, onViewI
       cancelled = true;
       loadingTask?.destroy?.();
     };
-  }, [pdfUrl, t]);
+  }, [pdfUrl, t, resetScale]);
 
   // ── 视口观察器：只挂载进入缓冲区（±900px）的页面 ────────────
   useEffect(() => {
@@ -317,21 +331,43 @@ export function PdfViewer({ docId, annotations, locate, onLocateHandled, onViewI
     pagesRef.current[clamped]?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [pageCount, setCurrentPage]);
 
-  const fitWidth = useCallback(() => {
+  /** 适合窗口；widthOnly = 工具栏的「适合宽度」。停在当前页，不因尺寸变化滑到别处。 */
+  const landOnRef = useRef<number | null>(null);
+  const fit = useCallback((mode: SpreadMode, widthOnly = false, page = currentPageRef.current) => {
     const viewport = viewportRef.current;
     if (!viewport || !pdf) return;
-    setScale(computeFitScale(viewport.clientWidth, defaultSize.width));
-  }, [pdf, defaultSize.width]);
+    landOnRef.current = page;
+    resetScale(fitScale(spaceOf(viewport), defaultSize, mode, widthOnly));
+  }, [pdf, defaultSize, resetScale]);
 
-  // 仅切换全屏时（视口宽度变了）重新适应宽度；首次打开已在 loadPdf 中算好。
+  // 新版面排好、还没上屏时滚到那一页。全屏换了视口元素，滚动位置会丢，也靠这里恢复。
+  useLayoutEffect(() => {
+    const page = landOnRef.current;
+    landOnRef.current = null;
+    if (page != null) pagesRef.current[page]?.scrollIntoView({ block: "start" });
+  }, [scale, spread]);
+
+  const changeSpread = useCallback((mode: SpreadMode) => {
+    setSpread(mode);
+    try {
+      localStorage.setItem(SPREAD_KEY, mode);
+    } catch {
+      // 本机存储不可用：本次会话内仍然生效。
+    }
+    fit(mode);
+  }, [fit]);
+
+  // 仅切换全屏时（视口大小变了）重新适应；首次打开已在 loadPdf 中算好。
   const prevFullscreenRef = useRef(fullscreen);
   useEffect(() => {
     if (prevFullscreenRef.current === fullscreen) return;
     prevFullscreenRef.current = fullscreen;
     if (!pdf) return;
-    const frame = requestAnimationFrame(fitWidth);
+    const page = currentPageRef.current;
+    pagesRef.current[page]?.scrollIntoView({ block: "start" });
+    const frame = requestAnimationFrame(() => fit(spread, false, page));
     return () => cancelAnimationFrame(frame);
-  }, [pdf, fitWidth, fullscreen]);
+  }, [pdf, fit, spread, fullscreen]);
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -600,60 +636,20 @@ export function PdfViewer({ docId, annotations, locate, onLocateHandled, onViewI
         ...(fullscreen ? { position: "fixed", inset: 0, zIndex: Z.dialog, borderRadius: 0 } : {}),
       }}
     >
-      <div
-        style={{
-          height: 38,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 10px",
-          borderBottom: "1px solid var(--border)",
-          background: "var(--bg-inset)",
-        }}
-      >
-        <span style={{ flex: 1 }} />
-        <IconButton
-          name="chevL"
-          label={t("pdf_prev_page")}
-          onClick={() => scrollToPage(currentPage - 1)}
-          style={{ opacity: currentPage <= 1 ? 0.45 : 1 }}
-        />
-        <span style={{ fontSize: 11, color: "var(--fg-muted)", fontFamily: "var(--font-mono)" }}>
-          {currentPage}/{pageCount || "-"}
-        </span>
-        <IconButton
-          name="chevR"
-          label={t("pdf_next_page")}
-          onClick={() => scrollToPage(currentPage + 1)}
-          style={{ opacity: pageCount && currentPage >= pageCount ? 0.45 : 1 }}
-        />
-        <IconButton
-          name="zoomOut"
-          label={t("pdf_zoom_out")}
-          onClick={() => setScale((value) => Math.max(MIN_SCALE, Number((value - SCALE_STEP).toFixed(2))))}
-        />
-        <span style={{ minWidth: 38, textAlign: "center", fontSize: 11, color: "var(--fg-muted)" }}>
-          {Math.round(scale * 100)}%
-        </span>
-        <IconButton
-          name="zoomIn"
-          label={t("pdf_zoom_in")}
-          onClick={() => setScale((value) => Math.min(MAX_SCALE, Number((value + SCALE_STEP).toFixed(2))))}
-        />
-        <IconButton name="fitWidth" label={t("pdf_fit_width")} onClick={fitWidth} />
-        <IconButton
-          name="search"
-          label={t("pdf_search")}
-          active={searchOpen}
-          onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
-        />
-        <IconButton
-          name={fullscreen ? "minimize" : "maximize"}
-          label={fullscreen ? t("pdf_exit_fullscreen") : t("pdf_fullscreen")}
-          active={fullscreen}
-          onClick={() => setFullscreen((value) => !value)}
-        />
-      </div>
+      <PdfToolbar
+        page={currentPage}
+        pageCount={pageCount}
+        spread={spread}
+        scale={scale}
+        searchOpen={searchOpen}
+        fullscreen={fullscreen}
+        onGoToPage={scrollToPage}
+        onSpread={changeSpread}
+        onZoom={zoomBy}
+        onFitWidth={() => fit(spread, true)}
+        onToggleSearch={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+        onToggleFullscreen={() => setFullscreen((value) => !value)}
+      />
 
       {showCiteNotice && cite && (
         <div
@@ -664,7 +660,7 @@ export function PdfViewer({ docId, annotations, locate, onLocateHandled, onViewI
             gap: 8,
             padding: "6px 10px",
             borderBottom: "1px solid var(--border)",
-            background: "var(--accent-soft)",
+            background: "var(--info-soft)",
             fontSize: 11.5,
             color: "var(--fg)",
           }}
@@ -714,13 +710,23 @@ export function PdfViewer({ docId, annotations, locate, onLocateHandled, onViewI
             minHeight: 0,
             overflow: "auto",
             background: "var(--bg)",
-            padding: "10px 14px",
+            padding: `${VIEWPORT_PADDING.y}px ${VIEWPORT_PADDING.x}px`,
           }}
         >
           {loading && <PdfState label="Loading PDF" />}
           {error && <PdfState label={error} tone="error" />}
           {!loading && !error && pdf && (
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: spread === "single" ? "max-content" : "max-content max-content",
+                gap: `${ROW_GAP}px ${SPINE_GAP}px`,
+                justifyContent: "center",
+                // 放大到比视口宽时从左边缘开始排，左半页才滚得到。
+                width: "max-content",
+                minWidth: "100%",
+              }}
+            >
               {Array.from({ length: pageCount }, (_, index) => {
                 const pageNumber = index + 1;
                 const natural = pageSizes[pageNumber] ?? defaultSize;
@@ -728,9 +734,10 @@ export function PdfViewer({ docId, annotations, locate, onLocateHandled, onViewI
                 const slotHeight = Math.floor(natural.height * scale);
                 const active =
                   visiblePages.has(pageNumber) ||
-                  Math.abs(pageNumber - currentPage) <= 1 ||
+                  Math.abs(pageNumber - currentPage) <= (spread === "single" ? 1 : 2) ||
                   cite?.page === pageNumber ||
                   activeSearchPage === pageNumber;
+                const column = pageColumn(pageNumber, spread);
                 const flash = cite?.status === "page" && cite.page === pageNumber;
                 return (
                   <div
@@ -739,12 +746,14 @@ export function PdfViewer({ docId, annotations, locate, onLocateHandled, onViewI
                     ref={(el) => { pagesRef.current[pageNumber] = el; }}
                     style={{
                       position: "relative",
+                      gridColumn: column,
+                      justifySelf: spread === "single" ? "center" : column === 1 ? "end" : "start",
                       width: slotWidth,
                       height: slotHeight,
                       flexShrink: 0,
                       contain: "layout style paint",
                       border: annotatedPages.has(pageNumber)
-                        ? "2px solid var(--accent)"
+                        ? "2px solid var(--ann-yellow)"
                         : "1px solid var(--border)",
                       boxShadow: "var(--shadow-card)",
                       background: "white",
@@ -754,7 +763,8 @@ export function PdfViewer({ docId, annotations, locate, onLocateHandled, onViewI
                       <PdfPageView
                         pdf={pdf}
                         pageNumber={pageNumber}
-                        scale={scale}
+                        scale={renderScale}
+                        liveScale={scale}
                         textLayerCtor={textLayerCtor}
                         highlights={highlightsByPage.get(pageNumber) ?? NO_HIGHLIGHTS}
                         cite={pageCite && cite?.page === pageNumber ? pageCite : null}
@@ -781,61 +791,6 @@ export function PdfViewer({ docId, annotations, locate, onLocateHandled, onViewI
   return fullscreen && typeof document !== "undefined" ? createPortal(viewer, document.body) : viewer;
 }
 
-const PdfAnnotationsSidebar = React.memo(function PdfAnnotationsSidebar({
-  annotations,
-  onJump,
-}: {
-  annotations: ZoteroAnnotation[];
-  onJump: (page: number) => void;
-}) {
-  return (
-    <aside
-      style={{
-        width: 260,
-        flexShrink: 0,
-        borderLeft: "1px solid var(--border)",
-        background: "var(--surface)",
-        overflow: "auto",
-        padding: 12,
-      }}
-    >
-      <div style={{ fontSize: 11, fontWeight: 700, color: "var(--fg-muted)", marginBottom: 9 }}>
-        Annotations · {annotations.length}
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {annotations.map((ann) => {
-          const page = annotationPage(ann);
-          return (
-            <button
-              key={ann.id}
-              type="button"
-              onClick={() => page != null && onJump(page)}
-              style={{
-                width: "100%",
-                textAlign: "left",
-                border: "1px solid var(--border)",
-                borderLeft: `3px solid ${ann.color || "var(--accent)"}`,
-                borderRadius: "var(--radius-sm)",
-                background: "var(--bg-inset)",
-                padding: "8px 9px",
-                cursor: page != null ? "pointer" : "default",
-                fontFamily: "var(--font-sans)",
-              }}
-            >
-              <div style={{ fontSize: 10.5, color: "var(--fg-subtle)", marginBottom: 4 }}>
-                {page != null ? `p.${page}` : "PDF"} · {ann.type || "annotation"}
-              </div>
-              <div style={{ fontSize: 11.5, lineHeight: 1.45, color: "var(--fg)" }}>
-                {ann.text || ann.comment || "Annotation"}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-    </aside>
-  );
-});
-
 function PdfState({ label, tone = "neutral" }: { label: string; tone?: "neutral" | "error" }) {
   return (
     <div
@@ -850,10 +805,4 @@ function PdfState({ label, tone = "neutral" }: { label: string; tone?: "neutral"
       {label}
     </div>
   );
-}
-
-function annotationPage(annotation: ZoteroAnnotation): number | null {
-  if (typeof annotation.page === "number") return annotation.page;
-  if (typeof annotation.position?.pageIndex === "number") return annotation.position.pageIndex + 1;
-  return null;
 }

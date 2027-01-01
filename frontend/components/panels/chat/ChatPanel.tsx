@@ -592,7 +592,6 @@ export function ChatPanel({ width }: { width?: number }) {
         : needsDoc(retrievalMode) && selectedDocId
           ? { collection: chatCollection ?? "", doc_id: selectedDocId, doc_title: docTitle }
           : { collection: chatCollection ?? "" };
-  const contextTone = shownScope.doc_id ? "info" : isGraphMode ? "violet" : "accent";
   const contextIcon = shownScope.doc_id ? "file" : isGraphMode ? "graph" : "folder";
   const contextLabel = scopeLabel(shownScope, t);
   const graphHint = pinnedDoc
@@ -649,7 +648,7 @@ export function ChatPanel({ width }: { width?: number }) {
           borderBottom: "1px solid var(--border)",
         }}
       >
-        <Icon name="sparkle" size={15} style={{ color: "var(--accent)" }} />
+        <Icon name="sparkle" size={15} style={{ color: "var(--fg-muted)" }} />
         <span style={{ flex: 1, fontSize: 12.5, fontWeight: 650, color: "var(--heading)" }}>
           {t("panel_chat")}
         </span>
@@ -673,7 +672,7 @@ export function ChatPanel({ width }: { width?: number }) {
               padding: "40px 20px",
             }}
           >
-            <Icon name="sparkle" size={28} style={{ color: "var(--accent)", opacity: 0.6 }} />
+            <Icon name="sparkle" size={28} style={{ color: "var(--fg-subtle)" }} />
             <span>{t("ask_empty_title")}</span>
           </div>
         ) : (
@@ -750,7 +749,7 @@ export function ChatPanel({ width }: { width?: number }) {
               minWidth: 0,
             }}
           >
-            <Badge tone={contextTone}>
+            <Badge>
               <Icon name={loading ? "clock" : contextIcon} size={10} />{" "}
               <span
                 title={contextLabel}
@@ -860,7 +859,6 @@ export function ChatPanel({ width }: { width?: number }) {
             data-tour="ask"
             className={[
               "ask-card",
-              chatCollection ? "ask-card--collection" : "",
               loading ? "ask-card--loading" : "",
             ].filter(Boolean).join(" ")}
             style={{ padding: 8 }}

@@ -142,6 +142,15 @@ class SQLiteChatNotesMixin:
             raise
 
 
+    @_locked_write
+    async def move_document_notes(self, from_doc_id: str, to_doc_id: str) -> None:
+        await self._db.execute(
+            "UPDATE scoped_notes SET doc_id = ?, scope_key = ? "
+            "WHERE scope_type = 'document' AND scope_key = ?",
+            (to_doc_id, to_doc_id, from_doc_id))
+        await self._db.commit()
+
+
     async def get_scoped_note(self, note_id: str) -> ScopedNote | None:
         async with self._db.execute(
             f"SELECT {_NOTE_COLUMNS} FROM scoped_notes WHERE id = ?",

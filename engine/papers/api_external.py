@@ -10,6 +10,7 @@ skill 路径（用户 11-22 选「助手自己挑」）：助手列出工具、�
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import logging
@@ -17,9 +18,19 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
+from engine.domain.collection_tree import collection_paths
 from engine.domain.models import DocumentChunk
 from engine.domain.paper_import import doi_key
-from engine.domain.tool_calls import ACTOR_AGENT, ACTOR_TEST, CITE_TOOL, Citation, ToolCall
+from engine.domain.tool_calls import (
+    ACTOR_AGENT,
+    ACTOR_TEST,
+    CITE_TOOL,
+    Citation,
+    ToolCall,
+    call_label,
+    source_id,
+)
+from engine.papers.full_text import Evidence, evidence_of, reading_for
 
 if TYPE_CHECKING:
     from engine.papers.tool_distributor import ToolDistributor, ToolSession
@@ -39,26 +50,43 @@ SCRAPER_COLUMNS = (
 KA_COLUMNS = ("tool", "call_id", "block", "locator", "passage", "cited")
 
 
-def source_id_of(citation: Citation) -> str:
-    """来源栏编号 E1、E2…（回答里外部来源的 source_id，前端据此定位）。"""
-    return f"E{citation.ord}"
+def text_digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
 
-def external_chunk(citation: Citation) -> DocumentChunk:
-    """外部引用 → 合成用的 DocumentChunk（doc_id 带 ext: 前缀，不与库内文档冲突）。"""
+def external_chunk(evidence: Evidence) -> DocumentChunk:
+    """外部证据 → 合成用的 DocumentChunk（doc_id 带 ext: 前缀，不与库内文档冲突）。同一篇的几份
+    证据 doc_id 相同，chunk_id 各不相同。"""
+    citation = evidence.citation
     doc_id = f"{EXTERNAL_DOC_PREFIX}{citation.capture_id}:{citation.ord}"
-    meta: dict[str, Any] = {"external": True}
-    if citation.page is not None:
-        meta["page_number"] = citation.page
-    return DocumentChunk(chunk_id=doc_id, doc_id=doc_id, ordinal=citation.ord,
-                         text=citation.passage, content_hash="", metadata=meta)
+    meta: dict[str, Any] = {"external": True, "basis": evidence.basis}
+    if evidence.page is not None:
+        meta["page_number"] = evidence.page
+    return DocumentChunk(chunk_id=f"{doc_id}:{text_digest(evidence.text)}", doc_id=doc_id,
+                         ordinal=citation.ord, text=evidence.text, content_hash="", metadata=meta)
+
+
+def evidence_source_entry(session: ToolSession, evidence: Evidence, n: int) -> dict[str, Any]:
+    """一份外部证据 → source dict：书目同引用，正文与页码是这一份的。"""
+    page = evidence.page
+    return {
+        **external_source_entry(session, evidence.citation, n),
+        "text": evidence.text,
+        "basis": evidence.basis,
+        "pages": [page] if page is not None else [],
+        "page_labels": [evidence.label] if page is not None else [],
+        "metadata": {"page_number": page} if page is not None else {},
+        "locator": f"page {page}" if page is not None else "abstract",
+    }
 
 
 def external_source_entry(session: ToolSession, citation: Citation, n: int) -> dict[str, Any]:
     """外部引用 → 与库内来源同形的 source dict（引用改写只读这些书目字段）。"""
     fields = citation.fields
-    title = str(fields.get("title") or source_id_of(citation))
+    title = str(fields.get("title") or source_id(citation.ord))
     call = next((c for c in session.calls.values() if c.call_id == citation.call_id), None)
+    label = call.blocks[citation.block].label \
+        if call is not None and citation.block < len(call.blocks) else ""
     identifier = str(fields.get("identifier") or "")
     return {
         "n": n,
@@ -72,10 +100,11 @@ def external_source_entry(session: ToolSession, citation: Citation, n: int) -> d
         "url": str(fields.get("url") or ""),
         "item_type": "",
         "pages": [citation.page] if citation.page is not None else [],
+        "page_labels": [label] if citation.page is not None else [],
         "text": citation.passage,
         "metadata": {"page_number": citation.page} if citation.page is not None else {},
         "origin": "external",
-        "source_id": source_id_of(citation),
+        "source_id": source_id(citation.ord),
         "ord": citation.ord,
         "capture_id": citation.capture_id,
         "tool": call.tool if call else "",
@@ -110,12 +139,19 @@ class ExternalApiMixin:
         sources = []
         for citation in await store.list_citations(capture_id):
             call = by_id.get(citation.call_id)
+            reading = reading_for(calls, citation.ord)
             sources.append({
-                "source_id": source_id_of(citation), "ord": citation.ord,
+                # 只有应用为它读过全文的才列：更早的回答只给了模型登记的那一两句，
+                # 助手（skill）登记的由助手自己作答，都不能说「给了模型这些」。
+                "evidence": [{"text": e.text, "basis": e.basis, "page": e.page, "label": e.label}
+                             for e in evidence_of(calls, citation)] if reading else [],
+                "reading_call_id": reading.call_id if reading else "",
+                "source_id": source_id(citation.ord), "ord": citation.ord,
                 "fields": citation.fields, "passage": citation.passage,
                 "locator": citation.locator, "page": citation.page, "cited": citation.cited,
                 "placement": citation.placement, "call_id": citation.call_id,
-                "call_label": f"c{call.ord}" if call else "", "tool": call.tool if call else "",
+                "call_label": call_label(call.ord) if call else "",
+                "tool": call.tool if call else "",
                 "block": citation.block, "import": imports.get(citation.ord),
             })
         return {
@@ -123,7 +159,7 @@ class ExternalApiMixin:
                         "msg_idx": capture.msg_idx, "question": capture.question,
                         "actor": capture.actor, "captured_at": capture.captured_at},
             "sources": sources,
-            "calls": [_call_json(c, f"c{c.ord}") for c in calls],
+            "calls": [_call_json(c, call_label(c.ord)) for c in calls],
         }
 
     async def place_external_capture(self, capture_id: str) -> dict[str, Any]:
@@ -150,23 +186,14 @@ class ExternalApiMixin:
     async def _collection_outline(self) -> list[tuple[str, list[str]]]:
         """(集合路径, 前若干篇论文标题)；路径用「 › 」连接父子集合名。"""
         collections = await self._source_store.list_collections()
-        by_key = {c.coll_key: c for c in collections}
-
-        def path_of(key: str) -> str:
-            names, seen = [], set()
-            while key and key in by_key and key not in seen:
-                seen.add(key)
-                names.append(by_key[key].name)
-                key = by_key[key].parent_key
-            return " › ".join(reversed(names))
-
+        paths = collection_paths(collections)
         titles: dict[str, list[str]] = {}
         for doc in await self._source_store.list_documents():
             for key in doc.collection_keys:
                 bucket = titles.setdefault(key, [])
                 if len(bucket) < PLACEMENT_TITLES_PER_COLLECTION:
                     bucket.append(doc.title)
-        return [(path_of(c.coll_key), titles.get(c.coll_key, [])) for c in collections]
+        return [(paths.get(c.coll_key, ""), titles.get(c.coll_key, [])) for c in collections]
 
     async def export_external_capture(self, capture_id: str, folder: str) -> dict[str, Any]:
         """写 `ka-sources_<capture>.csv` 与 `.json` 到用户选的文件夹；返回写出的路径。"""
@@ -199,7 +226,7 @@ class ExternalApiMixin:
     async def recent_tool_calls(self, limit: int = RECENT_CALLS) -> list[dict[str, Any]]:
         out = []
         for call, capture in await self._source_store.list_recent_tool_calls(limit):
-            out.append({**_call_json(call, f"c{call.ord}"), "capture_id": capture.capture_id,
+            out.append({**_call_json(call, call_label(call.ord)), "capture_id": capture.capture_id,
                         "actor": capture.actor, "question": capture.question,
                         "conversation_id": capture.conv_id})
         return out
@@ -214,7 +241,8 @@ class ExternalApiMixin:
         if name == CITE_TOOL:
             raise ValueError("use the cite endpoint to register a source")
         call, text = await session.call(name, arguments)
-        return {"capture_id": session.capture.capture_id, "call": _call_json(call, f"c{call.ord}"),
+        return {"capture_id": session.capture.capture_id,
+                "call": _call_json(call, call_label(call.ord)),
                 "text": text}
 
     async def cite_tool(self, capture_id: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -277,8 +305,8 @@ __all__ = [
     "SCRAPER_COLUMNS",
     "ExternalApiMixin",
     "doi_key",
+    "evidence_source_entry",
     "external_chunk",
     "external_source_entry",
     "scraper_rows",
-    "source_id_of",
 ]

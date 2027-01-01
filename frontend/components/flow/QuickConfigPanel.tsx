@@ -1,5 +1,4 @@
 import React, { forwardRef, useCallback, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import type { EffectiveConfig, PipelineStage } from "@/lib/api";
 import type { I18nKey, Lang, TFunc } from "@/lib/i18n";
 import type { Provider, ProviderPreset, SettingItem } from "@/lib/settingsApi";
@@ -320,25 +319,22 @@ export function useQuickConfigDraft(fields: QuickConfigField[]) {
   return { draft, setDraft, updates, hasInvalidNumber };
 }
 
-// 高级折叠：折叠按钮 + 展开浮层。slot 非空时整体 Portal 到节点底部槽位（按钮在节点最底部，
-// 浮层紧贴节点底）；展开浮层绝对定位、不计入节点测量高度，故展开/收起不影响边对齐。
+/** 「高级」折叠：按钮 + 就地展开的内容。 */
 export function AdvancedSection({
   open,
   onToggle,
   label,
-  slot,
   children,
-}: React.PropsWithChildren<{ open: boolean; onToggle: () => void; label: string; slot?: HTMLElement | null }>) {
-  const content = (
-    <div className="flow-quick-advanced" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-      <button type="button" className="flow-quick-advanced-toggle" onClick={onToggle}>
+}: React.PropsWithChildren<{ open: boolean; onToggle: () => void; label: string }>) {
+  return (
+    <div className="flow-quick-advanced">
+      <button type="button" className="flow-quick-advanced-toggle" aria-expanded={open} onClick={onToggle}>
         <span className={`flow-quick-advanced-caret ${open ? "is-open" : ""}`}>▸</span>
         {label}
       </button>
       {open && <div className="flow-quick-advanced-panel">{children}</div>}
     </div>
   );
-  return slot ? createPortal(content, slot) : content;
 }
 
 // ─── Panel ────────────────────────────────────────────────────
@@ -357,12 +353,10 @@ export type QuickConfigPanelProps = {
   onSave: (stageId: FlowStageId, updates: QuickConfigUpdate[]) => void;
   onRefresh?: () => Promise<void>;
   onNotify: (message: string, kind: "ok" | "error" | "info") => void;
-  // 头部徽章充当唯一保存入口：panel 上报草稿态，FlowNode 通过 ref 触发提交。
+  // 详细栏底部的按钮是唯一保存入口：这里上报草稿态，由 FlowInspector 经 ref 触发提交。
   onDirtyChange?: (state: QuickConfigDirty) => void;
   advancedOpen: boolean;
   onToggleAdvanced: () => void;
-  // 高级折叠 Portal 到的节点底部槽位（FlowNode 提供）。
-  advancedSlot?: HTMLElement | null;
 };
 
 // Zotero 走标签式专用面板；模型供应商是连接列表；其余节点按 SettingSpec 渲染（NodePanel）。
@@ -402,7 +396,6 @@ export const QuickConfigPanel = forwardRef<QuickConfigHandle, QuickConfigPanelPr
       onDirtyChange={props.onDirtyChange}
       advancedOpen={props.advancedOpen}
       onToggleAdvanced={props.onToggleAdvanced}
-      advancedSlot={props.advancedSlot}
       extra={extra}
     />
   );

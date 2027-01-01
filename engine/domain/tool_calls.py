@@ -42,13 +42,18 @@ class ToolSetting:
 @dataclass(frozen=True)
 class ToolSpec:
     """name 只含小写字母、数字与下划线（供应商对工具名的共同限制）；description 与 input_schema
-    原样交给模型，所以写给模型看（英文）。"""
+    原样交给模型，所以写给模型看（英文）。
+
+    offered=False：不列进交给模型的工具目录（由别的工具代为调用），仍可按名字单独调用（工具面板
+    试调用、旧版 skill）。max_chars：这个工具一次结果的字数上限，不填则用全局设置。"""
 
     name: str
     description: str
     input_schema: dict[str, Any]
     settings: tuple[ToolSetting, ...] = ()
     default_enabled: bool = True
+    offered: bool = True
+    max_chars: int | None = None
 
 
 # ── 调用结果（照 MCP 的 text content）──────────────────────
@@ -56,12 +61,14 @@ class ToolSpec:
 
 @dataclass(frozen=True)
 class Block:
-    """一块文本。locator 是块在原文里的位置说明（如 "page 5"），page 是原文页码（从 1 起，
-    没有页的为 None），都由工具给出；引用的位置与页码取自这里，不由模型填。"""
+    """一块文本。locator 是块在原文里的位置说明（如 "page 5"），page 是 PDF 里的第几页（从 1 起，
+    没有页的为 None），label 是那一页上印着的页码（不确定时为空）。都由工具给出；引用的位置与
+    页码取自这里，不由模型填。"""
 
     text: str
     locator: str = ""
     page: int | None = None
+    label: str = ""
 
 
 @dataclass
@@ -93,7 +100,7 @@ def clip_blocks(blocks: Sequence[Block], max_chars: int) -> list[Block]:
         if room <= 0:
             break
         text = block.text if len(block.text) <= room else block.text[:room]
-        out.append(Block(text, block.locator, block.page))
+        out.append(Block(text, block.locator, block.page, block.label))
         room -= len(text)
     return out
 
@@ -187,6 +194,9 @@ CITE_SPEC = ToolSpec(
             "call": {"type": "string", "description": "Tool call id that holds the passage."},
             "passage": {"type": "string",
                         "description": "The supporting text, copied verbatim (1-3 sentences)."},
+            "look_for": {"type": "string",
+                         "description": "What the answer needs from this work's full text, in "
+                                        "the words its authors would print (not checked)."},
             "title": {"type": "string"},
             "creators": {"type": "array", "items": {"type": "string"},
                          "description": "Author names as written in the result."},
@@ -274,6 +284,16 @@ def trace_check(cite: CiteRequest, calls: Mapping[str, ToolCall]) -> TraceCheck:
     return TraceCheck(True, source.call_id, block)
 
 
+def call_label(ord_: int) -> str:
+    """一次运行内的调用编号：c1、c2…（交给模型，模型在 cite 里用它指明出处）。"""
+    return f"c{ord_}"
+
+
+def source_id(ord_: int) -> str:
+    """外部来源的编号：E1、E2…（来源栏、回答与入库记录都用它定位）。"""
+    return f"E{ord_}"
+
+
 # ── 账本记录 ────────────────────────────────────────────────
 
 
@@ -330,8 +350,10 @@ __all__ = [
     "TraceCheck",
     "Turn",
     "UserTurn",
+    "call_label",
     "clip_blocks",
     "normalize_text",
     "render_blocks",
+    "source_id",
     "trace_check",
 ]

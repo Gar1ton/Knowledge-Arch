@@ -90,7 +90,7 @@ export function NotionActions({
 
   if (!enabled) return null;
   return (
-    <div className="flow-node-actions" onClick={(e) => e.stopPropagation()}>
+    <div className="flow-node-actions">
       {stage.detail.token_present !== true && <div className="flow-quick-hint">{t("notion_token_missing")}</div>}
       <div className="flow-provider-actions">
         <button type="button" className="flow-dep-button" disabled={busy !== null} onClick={() => void init()}>
@@ -168,7 +168,7 @@ export function R2Actions({
   if (!enabled) return null;
   const running = job?.status === "running";
   return (
-    <div className="flow-node-actions" onClick={(e) => e.stopPropagation()}>
+    <div className="flow-node-actions">
       <div className="flow-meta-strip">
         <span className="flow-meta-chip">
           {formatBytes(status?.plugin_used_bytes ?? 0)} · {status?.plugin_object_count ?? 0} objects

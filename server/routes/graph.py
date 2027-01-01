@@ -165,16 +165,6 @@ async def handle_graph_build_cancel(request: web.Request) -> web.Response:
 
 
 
-async def handle_graph_stats(request: web.Request) -> web.Response:
-    """GET /api/graph/stats — 图谱摘要统计（实体数、关系数、涉及集合数）。"""
-    try:
-        result = await _api(request).get_graph_stats()
-        return web.json_response(result)
-    except Exception as exc:
-        return web.json_response({"status": "error", "message": str(exc)}, status=500)
-
-
-
 async def handle_lightrag_readiness(request: web.Request) -> web.Response:
     """GET /api/lightrag/readiness?collection= — 该集合的图谱能否用于检索（决定聊天图谱档位）。"""
     collection = request.query.get("collection", "")
@@ -195,5 +185,4 @@ def register_graph_routes(app: web.Application) -> None:
     app.router.add_post("/api/graph/build/{job_id}/pause", handle_graph_build_pause)
     app.router.add_post("/api/graph/build/{job_id}/resume", handle_graph_build_resume)
     app.router.add_post("/api/graph/build/{job_id}/cancel", handle_graph_build_cancel)
-    app.router.add_get("/api/graph/stats", handle_graph_stats)
     app.router.add_get("/api/lightrag/readiness", handle_lightrag_readiness)

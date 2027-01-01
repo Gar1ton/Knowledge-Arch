@@ -100,7 +100,7 @@ async def test_page_insert_failure_rolls_back_and_recovers_after_reopen(tmp_path
         assert await (await db.execute("PRAGMA foreign_key_check")).fetchall() == []
         api = KnowledgeRepositoryApi(source_store=store, ingest_manager=manager)
         with pytest.raises(RuntimeError, match="recovery required"):
-            await api.get_document_footnotes("legacy")
+            await api.get_document_markdown_content("legacy")
         with pytest.raises(RuntimeError, match="recovery required"):
             await api.index._clear_document_needs_reindex("legacy")
 

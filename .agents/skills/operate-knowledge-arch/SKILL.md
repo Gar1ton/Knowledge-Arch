@@ -26,7 +26,7 @@ Throughout this skill and its references, `KA` stands for that full command. In 
 Run `KA connection-status` first:
 
 - `connected`: run `KA doctor` once before the first research request in the current task.
-- `not_running`: Knowledge Arch is closed, or **Preferences › General › Allow AI assistants to connect** is off. Ask the user to open the app and turn it on (copying the setup prompt on the welcome page turns it on). Do not guess ports or tokens.
+- `not_running`: Knowledge Arch is closed, or **Preferences › AI assistants › Allow AI assistants to connect** is off. Ask the user to open the app and turn it on (copying the setup prompt on the welcome page turns it on). Do not guess ports or tokens.
 - `environment_override`: a development connection from `KNOWLEDGE_ARCH_URL` and `KNOWLEDGE_ARCH_TOKEN`. Never save it.
 
 The app publishes its address and a per-launch token in a connection file that only the current user can read; the client reads it on every call. An authentication error means the app restarted or access was turned off: run `connection-status` again rather than retrying blindly. The token is never shown to you and must never appear in chat, files or logs.
@@ -78,8 +78,8 @@ On success, report the number pushed. A `partial` result means the local outbox 
 
 ## Internet and evidence boundary
 
-- Do not browse the public web yourself, open external webpages, download files or install packages. External sources come only through Knowledge Arch's tools (`KA tools`, `KA tool-call`, `KA tool-cite`), and only after the user agrees for the current question. Setup may probe only the local services listed in setup.md.
-- If local evidence is insufficient, report the searched local scope and name the gap, then ask: "The library lacks X. May I look for external literature?" Run `tool-call --user-approved` only after the user says yes. Do not answer from model memory. See [references/research.md](references/research.md#external-literature).
+- Do not browse the public web yourself, open external webpages, download files or install packages. External sources come only through Knowledge Arch's tools (`KA search-literature`, `KA tool-call`, `KA tool-cite`), and only after the user agrees for the current question. Setup may probe only the local services listed in setup.md.
+- If local evidence is insufficient, report the searched local scope and name the gap, then ask: "The library lacks X. May I look for external literature?" Run `search-literature --user-approved` or `tool-call --user-approved` only after the user says yes. Do not answer from model memory. See [references/research.md](references/research.md#external-literature).
 - Cite an external source only after `tool-cite` accepted it, with the `harvard_in_text` / `harvard_reference` strings it returns, and say it is external. Never cite a source marked retracted in the tool result.
 - Use only `ask-evidence` for Ask retrieval; never call the answer-producing `/api/ask` route. You, not Knowledge Arch, perform planning, adequacy judgments, corrective queries and final synthesis.
 - Choose `default`, `enhanced`, or `deep_thinking` flexibly by sub-task purpose, and mix modes freely across steps. For long literature reviews or multi-chapter syntheses that need distinct bodies of evidence, decompose the task into independent facets and run separate `ask-evidence` calls (each starting at `--round 1` with its own focused `--question`, `--mode`, and `--collection` / `--doc-id` / `--all`).

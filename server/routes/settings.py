@@ -153,15 +153,6 @@ async def handle_service_restart(request: web.Request) -> web.Response:
 
 
 
-async def handle_test_embedding(request: web.Request) -> web.Response:
-    body = await request.json() if request.can_read_body else {}
-    base_url = body.get("base_url", "https://api.openai.com/v1")
-    model_name = body.get("model_name", "")
-    result = await _api(request).test_embedding_connection(base_url, model_name)
-    return web.json_response(result)
-
-
-
 def register_settings_routes(app: web.Application) -> None:
     app.router.add_get("/api/config/effective", handle_effective_config)
     app.router.add_post("/api/config/update", handle_update_config)
@@ -174,4 +165,3 @@ def register_settings_routes(app: web.Application) -> None:
     app.router.add_post("/api/providers/{provider_id}/test", handle_providers_test)
     app.router.add_post("/api/providers/{provider_id}/models", handle_providers_models)
     app.router.add_post("/api/service/restart", handle_service_restart)
-    app.router.add_post("/api/config/test-embedding", handle_test_embedding)

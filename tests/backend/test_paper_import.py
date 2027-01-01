@@ -201,6 +201,7 @@ async def test_import_downloads_the_pdf_and_writes_biblio_and_provenance(tmp_pat
     assert doc.local_meta["chunk_schema"] == 3
     assert record.source["call_label"] == "c2" and record.source["page"] == 5
     assert not (tmp_path / "staging" / record.import_id).exists()
+    assert not box.pdf.exists()                                    # 下载的临时文件入库后不留
     again = await importer.import_citation("c_1", 1, coll_key="L1")
     assert again.import_id == record.import_id and len(register.seen) == 1
 

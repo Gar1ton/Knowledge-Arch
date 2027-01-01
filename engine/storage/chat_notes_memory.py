@@ -16,6 +16,10 @@ class InMemoryChatNotesMixin:
     _chat_id_seq: int
     _console_scope_states: dict[tuple[str, str], ConsoleScopeState]
 
+    async def move_document_notes(self, from_doc_id: str, to_doc_id: str) -> None:
+        for note in await self.list_scoped_notes("document", from_doc_id):
+            self._notes[note.id].doc_id = self._notes[note.id].scope_key = to_doc_id
+
     async def list_scoped_notes(self, scope_type: str, scope_key: str) -> list[ScopedNote]:
         notes = [
             n

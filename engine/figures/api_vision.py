@@ -333,18 +333,6 @@ class VisionApiMixin:
         logger.info("Vision model test ok model=%s answer=%r %dms", model, answer[:40], elapsed)
         return {"status": "ok", "model": model, "answer": answer[:200], "elapsed_ms": elapsed}
 
-    async def list_document_figures_public(self, doc_id: str) -> list[dict[str, Any]]:
-        """文档的图空位（界面「图表」列表用）；不含截图。"""
-        return [
-            {
-                "figure_id": f.figure_id, "page": f.page, "label": f.label,
-                "caption": f.caption, "status": f.status, "description": f.description,
-                "model": f.model, "error": f.error, "bbox": list(f.bbox),
-                "has_inner_text": bool(f.inner_text.strip()),
-            }
-            for f in await self._source_store.list_document_figures(doc_id)
-        ]
-
 
 def _probe_png() -> bytes:
     """测试图：白底上一根红色柱子 + 坐标轴（PyMuPDF 现画，不依赖任何图片文件）。"""

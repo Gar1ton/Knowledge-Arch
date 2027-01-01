@@ -24,6 +24,18 @@ export interface ToolCallRecord {
   blocks: ToolBlock[];
 }
 
+export interface SourceEvidence {
+  text: string;
+  basis: "full_text" | "abstract" | "abstract_only";
+  page: number | null;
+  label: string;
+}
+
+export function basisKey(basis: string): "src_basis_full_text" | "src_basis_abstract" | "src_basis_abstract_only" {
+  if (basis === "full_text") return "src_basis_full_text";
+  return basis === "abstract" ? "src_basis_abstract" : "src_basis_abstract_only";
+}
+
 /** 一条通过可追溯核验的外部引用；source_id 是来源栏编号 E1、E2…。 */
 export interface ExternalSourceDetail {
   source_id: string;
@@ -37,6 +49,11 @@ export interface ExternalSourceDetail {
     url?: string;
   };
   passage: string;
+  /** 交给回答模型的证据：整段摘要，与读到的正文段落（basis：full_text / abstract / abstract_only）。
+   *  没为它读过全文的（更早的回答、助手登记的）为空。 */
+  evidence?: SourceEvidence[];
+  /** 为这一篇读全文的那次调用；没读过为空。 */
+  reading_call_id?: string;
   locator: string;
   page: number | null;
   cited: boolean;
@@ -64,6 +81,8 @@ export interface ExternalCapture {
 
 export interface ToolInfo {
   name: string;
+  /** false = 单个文献库，不直接交给模型，由合并检索工具一次查完。 */
+  offered: boolean;
   description: string;
   input_schema: { properties?: Record<string, { type?: string }>; required?: string[] };
   enabled: boolean;
@@ -93,10 +112,19 @@ export function authorsLabel(s: ExternalSourceDetail): string {
   return `${names[0]} et al.`;
 }
 
+/** 一个参数值的可读写法：几组同义写法写成「a | b + c | d」，普通列表用逗号。 */
+export function argumentText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (!Array.isArray(value)) return JSON.stringify(value ?? "");
+  return value.some(Array.isArray)
+    ? value.map((g) => (Array.isArray(g) ? g.join(" | ") : String(g))).join(" + ")
+    : value.join(", ");
+}
+
 /** 调用参数的一行摘要（工具面板与来源栏用）。 */
 export function argumentsLabel(args: Record<string, unknown>): string {
   return Object.entries(args)
-    .map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`)
+    .map(([k, v]) => `${k}=${argumentText(v)}`)
     .join(" · ");
 }
 

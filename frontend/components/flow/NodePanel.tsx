@@ -37,7 +37,6 @@ export type NodePanelProps = {
   onDirtyChange?: (state: QuickConfigDirty) => void;
   advancedOpen: boolean;
   onToggleAdvanced: () => void;
-  advancedSlot?: HTMLElement | null;
   /** 节点专属操作（Notion 初始化 / R2 立即备份 …），渲染在字段之后。 */
   extra?: React.ReactNode;
 };
@@ -60,7 +59,7 @@ function ConsequenceTag({ item, t }: { item: SettingItem; t: TFunc }) {
 export const NodePanel = forwardRef<QuickConfigHandle, NodePanelProps>(function NodePanel(
   {
     stage, items, providers, hiddenKeys = [], lang, t, saving, onSave, onDirtyChange,
-    advancedOpen, onToggleAdvanced, advancedSlot, extra,
+    advancedOpen, onToggleAdvanced, extra,
   },
   ref,
 ) {
@@ -167,12 +166,12 @@ export const NodePanel = forwardRef<QuickConfigHandle, NodePanelProps>(function 
 
   return (
     <>
-      <div className="flow-quick-config" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="flow-quick-config">
         {basic.length > 0 && grid(basic)}
         {invalid && <div className="flow-quick-error">{t("set_invalid_draft")}</div>}
         {extra}
         {advanced.length > 0 && (
-          <AdvancedSection open={advancedOpen} onToggle={onToggleAdvanced} label={t("flow_quick_advanced")} slot={advancedSlot}>
+          <AdvancedSection open={advancedOpen} onToggle={onToggleAdvanced} label={t("flow_quick_advanced")}>
             {grid(advanced)}
           </AdvancedSection>
         )}

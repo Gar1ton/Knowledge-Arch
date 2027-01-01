@@ -74,9 +74,9 @@ function ChunkHeading({ part }: { part: Extract<ChunkTextPart, { type: "heading"
           minHeight: 20,
           padding: isThesis ? "2px 8px" : "1px 7px",
           borderRadius: "var(--radius-sm)",
-          border: "1px solid var(--accent-border)",
-          background: "var(--accent-soft)",
-          color: "var(--accent)",
+          border: "1px solid var(--border)",
+          background: "var(--bg-inset)",
+          color: "var(--fg-muted)",
           fontFamily: "var(--font-mono)",
           fontSize: isThesis ? 12 : 10.5,
           fontWeight: 800,
@@ -259,9 +259,9 @@ function ReadingView({
         {meta?.venue && <Badge tone="neutral">{meta.venue}</Badge>}
         {meta?.year && <Badge tone="neutral">{meta.year}</Badge>}
         {meta?.item_type && <Badge tone="neutral">{meta.item_type}</Badge>}
-        {meta?.doi && <Badge tone="accent">DOI {meta.doi}</Badge>}
+        {meta?.doi && <Badge tone="neutral">DOI {meta.doi}</Badge>}
         {doc.lightrag_index_status?.status === "built" && (
-          <Badge tone="violet">
+          <Badge tone="ok">
             <Icon name="graph" size={10} /> {t("documents_graph_built")}
           </Badge>
         )}
@@ -345,7 +345,7 @@ function ReadingView({
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 5 }}>
               <span
-                style={{ fontSize: 10, fontFamily: "var(--font-mono)", fontWeight: 600, color: "var(--accent)" }}
+                style={{ fontSize: 10, fontFamily: "var(--font-mono)", fontWeight: 600, color: "var(--fg-subtle)" }}
               >
                 #{c.ordinal}
               </span>

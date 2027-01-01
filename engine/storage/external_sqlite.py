@@ -25,7 +25,8 @@ def _capture(row: Any) -> Capture:
 
 
 def _call(row: Any) -> ToolCall:
-    blocks = [Block(str(b.get("text") or ""), str(b.get("locator") or ""), b.get("page"))
+    blocks = [Block(str(b.get("text") or ""), str(b.get("locator") or ""), b.get("page"),
+                    str(b.get("label") or ""))
               for b in json.loads(row[5] or "[]")]
     return ToolCall(row[0], row[1], int(row[2]), row[3], json.loads(row[4] or "{}"), blocks,
                     bool(row[6]), row[7], int(row[8]))
@@ -66,8 +67,8 @@ class SQLiteToolLedgerMixin:
         await self._write(
             f"INSERT INTO web_tool_calls ({_CALL_COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (call.call_id, call.capture_id, call.ord, call.tool, _dumps(call.arguments),
-             _dumps([{"text": b.text, "locator": b.locator, "page": b.page}
-                     for b in call.blocks]),
+             _dumps([{"text": b.text, "locator": b.locator, "page": b.page,
+                      **({"label": b.label} if b.label else {})} for b in call.blocks]),
              int(call.is_error), call.started_at, call.elapsed_ms),
         )
 

@@ -157,7 +157,9 @@ def _cited_with_title(name: str, title: Sequence[str], text: str) -> bool:
 
 
 def _reads_as_name(name: str, paper: _Paper) -> bool:
-    """名字里没有正文当普通词用的词；有的话（Ellen Green），论文别处得有「Green, E.」「E. Green」。"""
+    """名字里没有正文当普通词用的词；有的话（Ellen Green），论文别处得有
+    「Green, E.」「E. Green」。
+    """
     parts = name.split()
     if len(parts) < 2 or not name.isascii() and not any(ch.isupper() for ch in name):
         return True  # 中文名不分大小写，没有这种线索
