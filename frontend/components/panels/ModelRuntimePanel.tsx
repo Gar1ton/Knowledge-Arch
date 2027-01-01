@@ -21,7 +21,7 @@ const STATE_TONE: Record<string, "ok" | "warn" | "danger" | "neutral"> = {
  * 显存与模型驻留状态的拉取与卸载动作。
  *
  * 单列成 hook 是因为「全部卸载」按钮按 DS 惯例属于 Modal 的 footer，而正文在 body——
- * 两处需要同一份 runtime/busy 状态，状态因此由「偏好设置 › 本地模型」分组持有。
+ * 两处需要同一份 runtime/busy 状态，状态因此由「偏好设置 › 运行与组件 › 本地模型」分组持有。
  */
 export function useModelRuntime() {
   const { t } = useI18n();
@@ -108,18 +108,21 @@ export function ModelRuntimePanel({
   busy,
   error,
   onUnload,
+  footer,
 }: {
   runtime: ModelRuntime | null;
   busy: boolean;
   error: string;
   onUnload: (kinds?: string[]) => void;
+  /** 放在模型列表卡片末尾（全部卸载）。 */
+  footer?: React.ReactNode;
 }) {
   const { t } = useI18n();
   const accelerator = runtime?.accelerator ?? null;
   const models = runtime?.models ?? [];
 
   return (
-    <div style={{ padding: "18px 22px" }}>
+    <div>
       {error && (
         <div
           style={{
@@ -202,6 +205,7 @@ export function ModelRuntimePanel({
             {runtime ? t("models_none") : t("models_loading")}
           </div>
         )}
+        {footer}
       </Card>
     </div>
   );

@@ -109,27 +109,12 @@
   transform: rotate(90deg);
 }
 
-/* 展开的高级内容：分离式浮层卡片（带间隙、四角全圆的独立卡片），绝对定位、不计入节点
-   测量高度 → 展开/收起不影响边对齐。 */
 .flow-quick-advanced-panel {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  right: 0;
-  z-index: 8;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 11px;
-  background: var(--flow-node);
-  border: 1px solid var(--flow-node-bd-strong);
-  border-radius: 12px;
-  box-shadow: var(--flow-shadow-pop);
-  animation: fadeUp 0.14s ease;
 }
 
-/* 节点底部高级折叠槽位：无高级字段的节点不渲染内容 → 隐藏以免 flex gap 留白。
-   注意不要 position:relative，否则浮层会锚到槽位而非节点（需锚到 .flow-node 才能紧贴节点底）。 */
 .flow-node-advanced-slot:empty { display: none; }
 
 /* ── Zotero: 同步动作条 ── */
@@ -799,15 +784,6 @@
   opacity: 0.9;
 }
 
-@keyframes connFlow {
-  to { stroke-dashoffset: -614; }
-}
-
-@keyframes stPulse {
-  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--flow-st-warn) 36%, transparent); }
-  60% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--flow-st-warn) 0%, transparent); }
-}
-
 @keyframes segFlash {
   0% { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--flow-ink) 45%, transparent); }
   100% { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--flow-seg-accent) 55%, transparent); }
@@ -815,8 +791,5 @@
 
 @media (max-width: 760px) {
   .flow-topo-header { padding: 12px 14px; }
-  .flow-topo-actions { justify-content: flex-start; }
-  .flow-legend-hint { margin-left: 0; flex-basis: 100%; }
   .flow-zoom-control { right: 10px; bottom: 10px; }
 }
-

@@ -187,15 +187,13 @@ export function FirstRunTour() {
     return () => { clearInterval(timer); window.removeEventListener("resize", measure); };
   }, [active, step]);
 
-  // 目标是数据流节点而且不完全在屏幕内时，请画布把它移到中央（每步一次）。
+  // 目标是数据流节点时，请画布打开它的详细栏（每步一次）：节点可能正被上一步的详细栏盖着。
   const focusedStep = React.useRef<string | null>(null);
   useEffect(() => {
     if (!step || !hole || hole.anchor !== step.anchors[0] || !hole.anchor.startsWith("node-")) return;
     if (focusedStep.current === step.id) return;
-    const r = hole.rect;
-    const inView = r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth;
     focusedStep.current = step.id;
-    if (!inView) focusFlowNode(hole.anchor.slice("node-".length));
+    focusFlowNode(hole.anchor.slice("node-".length));
   }, [step, hole]);
 
   // 提示卡高度随文案变化，用来决定放在目标上方还是下方。

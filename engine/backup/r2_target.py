@@ -47,7 +47,7 @@ class R2SyncTarget(SyncTarget):
             except ImportError as exc:
                 raise RuntimeError(
                     "R2 sync requires the optional R2 component (boto3). Install it from "
-                    "Preferences > Components and restart the service."
+                    "Preferences > Runtime & components and restart the service."
                 ) from exc
 
             self._s3_client = boto3.client(

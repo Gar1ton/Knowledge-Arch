@@ -298,7 +298,7 @@ class ConnectionNotConfigured(ClientError):
 
 
 _NOT_CONNECTED = (
-    "Knowledge Arch is not reachable: start the app and turn on Preferences > General > "
+    "Knowledge Arch is not reachable: start the app and turn on Preferences > AI assistants > "
     "Allow AI assistants to connect (the welcome page does this when you copy the setup prompt)."
 )
 

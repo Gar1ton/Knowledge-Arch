@@ -43,7 +43,6 @@ import {
 } from "@/lib/settingsApi";
 import { AgentPrefsField, TourReplayField } from "./AgentPrefsField";
 import { PrefsSchemaFields, useSettingsHome } from "./PrefsSchemaFields";
-import { WipeDataField } from "./WipeDataField";
 
 // ─── 通用 ──────────────────────────────────────────────────────
 
@@ -100,6 +99,14 @@ function UpdateField() {
   );
 }
 
+/** 版本与更新（运行与组件）。 */
+export function UpdateGroup() {
+  const { t } = useI18n();
+  return <Card title={t("update_title")} icon="sync"><UpdateField /></Card>;
+}
+
+const AGENT_ACCESS = "prefs.general.agent_access";
+
 export function GeneralGroup() {
   const { t, setLang } = useI18n();
   const { items, reload } = useSettingsHome("prefs.general");
@@ -107,17 +114,30 @@ export function GeneralGroup() {
     <Card title={t("prefs_group_general")} icon="settings">
       <PrefsSchemaFields
         items={items}
+        exclude={[AGENT_ACCESS]}
         onSaved={() => void reload()}
         onApplied={(key, value) => {
           if (key === "prefs.general.language" && (value === "zh" || value === "en")) setLang(value as Lang);
         }}
       />
-      <AgentPrefsField />
       <TourReplayField />
-      <UpdateField />
       {!inDesktopShell() && (
         <div style={{ fontSize: 11, color: "var(--fg-subtle)", paddingTop: 8 }}>{t("prefs_shell_only_hint")}</div>
       )}
+    </Card>
+  );
+}
+
+// ─── AI 助手 ───────────────────────────────────────────────────
+
+/** 接入开关的键仍是 `prefs.general.agent_access`（已装用户的设置与 skill 都认它），只是换到这一组显示。 */
+export function AssistantGroup() {
+  const { t } = useI18n();
+  const { items, reload } = useSettingsHome("prefs.general");
+  return (
+    <Card title={t("prefs_group_assistant")} icon="sparkle">
+      <PrefsSchemaFields items={items.filter((item) => item.key === AGENT_ACCESS)} onSaved={() => void reload()} />
+      <AgentPrefsField />
     </Card>
   );
 }
@@ -224,7 +244,6 @@ export function StorageGroup() {
         </div>
       </Field>
       <PrefsSchemaFields items={items} exclude={["prefs.storage.data_dir"]} onSaved={() => void reload()} />
-      {inDesktopShell() && <WipeDataField />}
     </Card>
   );
 }
@@ -248,15 +267,20 @@ export function LocalModelsGroup() {
       <Card title={t("prefs_group_local_models")} icon="chip">
         <PrefsSchemaFields items={items} onSaved={() => void reload()} />
       </Card>
-      <Card title={t("models_modal_title")} icon="chip">
-        <ModelRuntimePanel runtime={runtime} busy={busy} error={error} onUnload={(kinds) => void doUnload(kinds)} />
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, paddingTop: 8 }}>
-          <span style={{ fontSize: 11, color: "var(--fg-subtle)", lineHeight: 1.5 }}>{t("models_unload_hint")}</span>
-          <Button size="sm" variant="outline" disabled={busy || (runtime?.resident_count ?? 0) === 0} onClick={() => void doUnload()}>
-            {t("models_unload_all")}
-          </Button>
-        </div>
-      </Card>
+      <ModelRuntimePanel
+        runtime={runtime}
+        busy={busy}
+        error={error}
+        onUnload={(kinds) => void doUnload(kinds)}
+        footer={(
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, paddingTop: 8 }}>
+            <span style={{ fontSize: 11, color: "var(--fg-subtle)", lineHeight: 1.5 }}>{t("models_unload_hint")}</span>
+            <Button size="sm" variant="outline" disabled={busy || (runtime?.resident_count ?? 0) === 0} onClick={() => void doUnload()}>
+              {t("models_unload_all")}
+            </Button>
+          </div>
+        )}
+      />
       <Card title={t("prefs_local_models_cache")} icon="folder">
         {models.length === 0 && <div style={{ fontSize: 12, color: "var(--fg-subtle)", padding: "8px 0" }}>{t("prefs_local_models_empty")}</div>}
         {models.map((m) => (
@@ -386,7 +410,7 @@ export function DiagnosticsGroup({ onRestart }: { onRestart: () => void }) {
   const [info, setInfo] = useState<SystemInfo | null>(null);
   useEffect(() => { getSystemInfo().then(setInfo).catch(() => undefined); }, []);
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 0, height: "100%" }}>
+    <div>
       <Card title={t("prefs_group_diagnostics")} icon="terminal">
         <PrefsSchemaFields items={items} onSaved={() => void reload()} />
         <Field label={t("prefs_diag_runtime")}>

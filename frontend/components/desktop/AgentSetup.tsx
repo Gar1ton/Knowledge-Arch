@@ -1,6 +1,6 @@
 "use client";
 /**
- * AI 助手配置：欢迎页的「用 AI 助手完成配置」一步，与偏好设置 › 通用里的精简入口。
+ * AI 助手配置：欢迎页的「用 AI 助手完成配置」一步，与偏好设置 › AI 助手里的精简入口。
  *
  * 复制 prompt 时打开 `prefs.general.agent_access`（后端写出连接文件），用户把 prompt 粘贴到 Codex /
  * Claude Code 后，助手用应用自带的 Python 运行 skill 客户端完成配置。本页轮询接入状态与数据流节点，

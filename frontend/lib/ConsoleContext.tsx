@@ -5,8 +5,9 @@ import { getConsoleScopeState, upsertConsoleScopeState } from "@/lib/api";
 /** 主窗口的页面：工作台（三栏）或数据流。 */
 export type ConsoleView = "workspace" | "flow";
 /** 偏好设置窗口的分组。 */
-export type PrefsGroup =
-  | "general" | "appearance" | "storage" | "backup" | "local_models" | "components" | "diagnostics";
+export type PrefsGroup = "general" | "appearance" | "assistant" | "data" | "runtime";
+/** 长分组里的小节：打开时滚到那里（如顶栏「显存」直达本地模型）。 */
+export type PrefsSection = "storage" | "backup" | "components" | "local_models" | "update" | "diagnostics";
 
 /** 中间栏的阅读模式：PDF 原件或分块（MD）。全局一个，记在本机；非 PDF 文档总是分块。 */
 export type ReadingMode = "md" | "pdf";
@@ -71,7 +72,8 @@ interface ConsoleContextValue {
 
   /** 打开中的偏好设置分组；null = 窗口关闭。 */
   prefsGroup: PrefsGroup | null;
-  openPrefs: (group?: PrefsGroup) => void;
+  prefsSection: PrefsSection | null;
+  openPrefs: (group?: PrefsGroup, section?: PrefsSection) => void;
   closePrefs: () => void;
 }
 
@@ -92,6 +94,7 @@ const ConsoleContext = createContext<ConsoleContextValue>({
   sourcePanel: null,
   setSourcePanel: () => {},
   prefsGroup: null,
+  prefsSection: null,
   openPrefs: () => {},
   closePrefs: () => {},
 });
@@ -119,7 +122,11 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
   const [view, setView] = useState<ConsoleView>("workspace");
   const [sourcePanel, setSourcePanel] = useState<SourcePanelTarget | null>(null);
   const [prefsGroup, setPrefsGroup] = useState<PrefsGroup | null>(null);
-  const openPrefs = useCallback((group: PrefsGroup = "general") => setPrefsGroup(group), []);
+  const [prefsSection, setPrefsSection] = useState<PrefsSection | null>(null);
+  const openPrefs = useCallback((group: PrefsGroup = "general", section?: PrefsSection) => {
+    setPrefsGroup(group);
+    setPrefsSection(section ?? null);
+  }, []);
   const closePrefs = useCallback(() => setPrefsGroup(null), []);
   const hydratedRef = useRef(false);
 
@@ -224,7 +231,7 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
       noteDocId, setNoteDocId,
       view, setView,
       sourcePanel, setSourcePanel,
-      prefsGroup, openPrefs, closePrefs,
+      prefsGroup, prefsSection, openPrefs, closePrefs,
     }),
     [
       selectedCollection,
@@ -237,6 +244,7 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
       view,
       sourcePanel,
       prefsGroup,
+      prefsSection,
       openPrefs,
       closePrefs,
     ],

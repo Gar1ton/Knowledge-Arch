@@ -38,13 +38,13 @@ The installer bundles a standalone Python 3.12 runtime and all core dependencies
 2. **Choose the interface language**: 中文 or English; change it later in **Preferences › General**.
 3. **Set up with an AI assistant (recommended)**: the next welcome step shows a prompt to paste into Codex or Claude Code.
    The assistant asks which model services you use and whether to connect Zotero / Notion / R2, then configures the whole data flow; the page shows the connection and each node's progress live.
-   - Copying the prompt turns on **Preferences › General › Allow AI assistants to connect**: the app writes its local address and a per-launch token to a connection file only your user can read, and deletes it when access is turned off or the app quits.
+   - Copying the prompt turns on **Preferences › AI assistants › Allow AI assistants to connect**: the app writes its local address and a per-launch token to a connection file only your user can read, and deletes it when access is turned off or the app quits.
    - The assistant can only use configuration, retrieval and Q&A endpoints and **cannot write any API key or token**: when a key is needed, the app shows a field and you type it into the app yourself; the assistant never sees it.
    - You can also install the skill for Codex / Claude Code with one click in Preferences, then simply ask it to "set up Knowledge Arch".
 4. **Or configure models manually & start asking** (on the **Data Flow** page; choosing *Skip, I'll set it up myself* on the welcome page starts a step-by-step tutorial, which you can replay from Preferences › General):
    - Open the **Model providers** node and add at least one **OpenAI-compatible** connection (or Anthropic for chat/research/graph).
    - Open **Model assignment** to select your **Chat model** (and optionally separate **Research** and **Graph** models).
-   - Open **Embedding** (and optionally **Retrieval orchestration** for Rerank) to select an OpenAI-compatible connection and model—or install the local component in **Preferences › Components**.
+   - Open **Embedding** (and optionally **Retrieval orchestration** for Rerank) to select an OpenAI-compatible connection and model—or install the local component in **Preferences › Runtime & components**.
    - Switch to **Workspace**, upload PDFs or sync Zotero, and ask questions in the **Ask** panel.
 
 If the backend fails to start or exits unexpectedly, the window switches to the **Service stopped** screen showing the last log lines, with buttons to **Restart service** or **Open log folder**.
@@ -90,7 +90,7 @@ The top bar switches between **Workspace** and **Data Flow**. The Data Flow page
 - **External literature (3.0)**: Switch on **External sources** in the chat bar (per conversation, off by default) and, after searching your library, the **Research** model calls the external tools for what the library lacks. The model only names a few concepts and their synonyms; KA writes the query each index understands, asks them all at once, merges duplicates and adds the works those papers cite in common. A source is used only if its passage and bibliographic fields appear word for word in what a tool returned, so nothing is invented; external sources continue the citation numbers and are marked as external. Click **View ›** on the sources bar under the answer: each source shows which tool call and which block it came from, you can open that call's raw result, sort sources into your own collection tree (**Collections**), or **Export these sources** (CSV + JSON). If the Research model cannot call tools, the answer uses your library only and says why. With the switch off, answering is exactly as in 2.2. AI assistants can use the same tools through the skill (`search-literature`, `tool-call`, `tool-cite`) after you agree.
 - **Adding external papers (3.0)**: In the sources panel, pick an external source and click **Add to library…** to put it in a local collection (or a Zotero collection, see below). The PDF is looked for only among the links recorded in that web search, with no extra model calls; the file is named from the template (one author: surname; two: "A and B"; three or more: "A et al."; colons become commas), the reference fields go into the document, and its provenance (question, source number, tool call, page) shows in the document info panel with a link back to the sources panel. When no downloadable PDF is found, the paper waits under **PDF needed** at the top of the documents panel with browser links (the DOI link, landing pages); download it yourself, then pick the file or drop it on the row.
 - **Push to Zotero (3.0)**: In the document info panel, click **Push to Zotero…** and pick a Zotero collection. KA moves the PDF into the ZotMoov folder (the folder the collection's attachments already use, or the ZotMoov folder plus the collection path) and creates a standalone linked attachment through the Web API (no parent item, so Zotero does not rename the file). Pushing hands the file over: Zotero owns it and no copy is kept; KA keeps the chunks, vectors and notes, and after the next pull the document becomes a Zotero mirror without duplicates. If the write fails, the file is moved back. Choosing a Zotero collection in the add-to-library dialog pushes right after adding. Pushing is set up in the **Zotero library** node.
-- **Backup & migration (3.0)**: In **Preferences › Backup & migration**, export settings, keys (encrypted with a passphrase you choose) and collections with their builds to one `.kaarch` file, and import it on another computer. Before importing you see what the file holds and how it differs from this computer; if the local library is not empty, choose **Merge** (adds only the local collections and documents this computer lacks, re-chunked here; Zotero documents come with the next pull; settings and keys only fill gaps) or **Replace everything** (applied on restart, rolled back automatically if that fails).
+- **Backup & migration (3.0)**: In **Preferences › Data & backup**, export settings, keys (encrypted with a passphrase you choose) and collections with their builds to one `.kaarch` file, and import it on another computer. Before importing you see what the file holds and how it differs from this computer; if the local library is not empty, choose **Merge** (adds only the local collections and documents this computer lacks, re-chunked here; Zotero documents come with the next pull; settings and keys only fill gaps) or **Replace everything** (applied on restart, rolled back automatically if that fails).
 
 ### Six Retrieval Modes
 
@@ -201,7 +201,7 @@ Open **Preferences** via the application menu (**Preferences…**, macOS `⌘,`,
 
 ### Optional Components
 
-To keep the installer compact, large optional dependencies are installed on demand in **Preferences › Components** into `<data_dir>/extras/` using the bundled `uv` (isolated from system Python; requires restarting the service after installation):
+To keep the installer compact, large optional dependencies are installed on demand in **Preferences › Runtime & components** into `<data_dir>/extras/` using the bundled `uv` (isolated from system Python; requires restarting the service after installation):
 
 | Component | Package(s) | Purpose |
 |-----------|------------|---------|
@@ -219,14 +219,14 @@ If an installation fails, Knowledge Arch classifies the error by cause (**insuff
 | Windows | `%LOCALAPPDATA%\Knowledge Arch` | `%LOCALAPPDATA%\Knowledge Arch\Logs` |
 | Linux | `~/.local/share/Knowledge Arch` | `~/.local/state/Knowledge Arch/log` |
 
-If you change the data directory in **Preferences › Storage**, logs are written to `<data_dir>/logs`. The data directory contains the SQLite database, original PDFs, Milvus Lite and LightRAG indexes, `settings.json`, encrypted secrets (master key stored in the OS keyring when available, with file fallback), and installed `extras/` components—copying the directory backs up or migrates your library. Desktop shell preferences (data directory override, tray, autostart, update check) are stored in `<OS config dir>/Knowledge Arch/shell.json`.
+If you change the data directory in **Preferences › Data & backup**, logs are written to `<data_dir>/logs`. The data directory contains the SQLite database, original PDFs, Milvus Lite and LightRAG indexes, `settings.json`, encrypted secrets (master key stored in the OS keyring when available, with file fallback), and installed `extras/` components—copying the directory backs up or migrates your library. Desktop shell preferences (data directory override, tray, autostart, update check) are stored in `<OS config dir>/Knowledge Arch/shell.json`.
 
 ## Uninstalling & Your Data
 
 Uninstalling never deletes your data unless you ask for it:
 
 - **Windows**: the uninstaller has a **Delete the application data** checkbox (off by default). When ticked, it removes `%LOCALAPPDATA%\Knowledge Arch`, `%APPDATA%\Knowledge Arch` and your own data folder if you chose one (same rule as below). Updates never delete data.
-- **macOS / Linux**: removing the app (dragging it to the Trash, `apt remove`, deleting the AppImage) keeps your data. To remove it, use **Preferences › Storage › Delete all data…** before uninstalling.
+- **macOS / Linux**: removing the app (dragging it to the Trash, `apt remove`, deleting the AppImage) keeps your data. To remove it, use **Preferences › Data & backup › Delete all data…** before uninstalling.
 
 **Delete all data…** removes the data, log and cache folders, the shell preferences and the master key in the OS keyring, then quits. If you chose your own data folder, only Knowledge Arch's files are removed from it; anything else stays (a folder that was empty when you picked it is removed entirely). Neither path touches the HuggingFace model cache (`~/.cache/huggingface`), skills installed into Codex / Claude Code, or backups on R2.
 

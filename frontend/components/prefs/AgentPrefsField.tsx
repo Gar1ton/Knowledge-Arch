@@ -1,6 +1,6 @@
 "use client";
 /**
- * 偏好设置 › 通用 › AI 助手：重新复制首次配置 prompt、一键安装 skill 到 Codex / Claude Code。
+ * 偏好设置 › AI 助手：重新复制首次配置 prompt、一键安装 skill 到 Codex / Claude Code。
  * 接入开关本身是 schema 字段 `prefs.general.agent_access`，由 PrefsSchemaFields 渲染。
  */
 import React, { useState } from "react";
@@ -51,18 +51,20 @@ export function AgentPrefsField() {
     ? SKILL_TARGETS.map((target) => `${t(`agent_tab_${target}` as I18nKey)}: ${skillStateText(t, skill[target].state)}`).join(" · ")
     : "";
   return (
-    <Field label={t("prefs_agent_title")} hint={[t("prefs_agent_hint"), skillHint].filter(Boolean).join(" ")}>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+    <>
+      <Field label={t("prefs_agent_prompt")} hint={t("prefs_agent_prompt_hint")}>
         <Button size="sm" variant="outline" disabled={busy || !prompt}
           onClick={() => void run(() => copySetupPrompt(prompt, status), t("agent_copied"))}>
           {t("agent_copy")}
         </Button>
+      </Field>
+      <Field label={t("prefs_agent_skill")} hint={skillHint || undefined}>
         <Button size="sm" variant="outline" loading={busy}
           onClick={() => void run(() => installAgentSkill(SKILL_TARGETS), t("agent_skill_done"))}>
           {skill && SKILL_TARGETS.some((target) => skill[target].state === "outdated")
             ? t("agent_skill_update") : t("agent_skill_install")}
         </Button>
-      </div>
-    </Field>
+      </Field>
+    </>
   );
 }

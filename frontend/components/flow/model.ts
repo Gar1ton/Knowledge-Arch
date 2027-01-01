@@ -20,18 +20,14 @@ export type FlowStageId =
 export type FlowEdge = {
   from: FlowStageId;
   to: FlowStageId;
-  labelKey?: I18nKey;
   dashed?: boolean;
-  vertical?: boolean;
 };
 
 export type FlowStageMeta = {
   idx: number;
   titleKey: I18nKey;
   descKey: I18nKey;
-  roleKey: I18nKey;
   icon: "doc" | "spark" | "db" | "layers" | "graph" | "chat" | "cloud" | "book" | "chip" | "plug" | "notion" | "globe";
-  kind: "pipe" | "dest" | "source";
   link?: { labelKey: I18nKey; href: string; primary?: boolean };
 };
 
@@ -40,103 +36,80 @@ export const STAGE_META: Record<FlowStageId, FlowStageMeta> = {
     idx: 0,
     titleKey: "flow_stage_zotero",
     descKey: "flow_stage_zotero_desc",
-    roleKey: "flow_role_optional_source",
     icon: "book",
-    kind: "source",
   },
   ingest: {
     idx: 1,
     titleKey: "flow_stage_ingest",
     descKey: "flow_stage_ingest_desc",
-    roleKey: "flow_role_readonly",
     icon: "doc",
-    kind: "pipe",
   },
   embedding: {
     idx: 2,
     titleKey: "flow_stage_embedding",
     descKey: "flow_stage_embedding_desc",
-    roleKey: "flow_role_switchable",
     icon: "spark",
-    kind: "pipe",
   },
   vector_store: {
     idx: 3,
     titleKey: "flow_stage_vector_store",
     descKey: "flow_stage_vector_store_desc",
-    roleKey: "flow_role_builtin",
     icon: "db",
-    kind: "pipe",
   },
   retrieval: {
     idx: 4,
     titleKey: "flow_stage_retrieval",
     descKey: "flow_stage_retrieval_desc",
-    roleKey: "flow_role_default",
     icon: "layers",
-    kind: "pipe",
   },
   graph: {
     idx: 5,
     titleKey: "flow_stage_graph",
     descKey: "flow_stage_graph_desc",
-    roleKey: "flow_role_parallel",
     icon: "graph",
-    kind: "pipe",
   },
   ask: {
     idx: 8,
     titleKey: "flow_stage_ask",
     descKey: "flow_stage_ask_desc",
-    roleKey: "flow_role_interface_switchable",
     icon: "chat",
-    kind: "dest",
     link: { labelKey: "flow_open_ask", href: "/ask", primary: true },
   },
   models: {
     idx: 7,
     titleKey: "flow_stage_models",
     descKey: "flow_stage_models_desc",
-    roleKey: "flow_role_models",
     icon: "chip",
-    kind: "pipe",
   },
   providers: {
     idx: 6,
     titleKey: "flow_stage_providers",
     descKey: "flow_stage_providers_desc",
-    roleKey: "flow_role_providers",
     icon: "plug",
-    kind: "source",
   },
   notion: {
     idx: 9,
     titleKey: "flow_stage_notion",
     descKey: "flow_stage_notion_desc",
-    roleKey: "flow_role_interface_bypass",
     icon: "notion",
-    kind: "dest",
   },
   r2: {
     idx: 10,
     titleKey: "flow_stage_r2",
     descKey: "flow_stage_r2_desc",
-    roleKey: "flow_role_interface_bypass",
     icon: "cloud",
-    kind: "dest",
   },
   // 3.0.0 联网补充：回答时引用外部文献；只在对话栏打开开关时运行。
   external: {
     idx: 11,
     titleKey: "flow_stage_external",
     descKey: "flow_stage_external_desc",
-    roleKey: "flow_role_optional_source",
     icon: "globe",
-    kind: "source",
   },
 };
 
 export const FIELD_LABEL_KEYS: Partial<Record<FlowStageId, I18nKey>> = {
+  zotero: "flow_field_enabled",
   ingest: "flow_field_store",
   embedding: "flow_field_provider",
   vector_store: "flow_field_backend",
@@ -180,37 +153,20 @@ export const STAGE_HOME: Partial<Record<FlowStageId, string>> = {
   external: "flow.external",
 };
 
-// 主干一行（row 2）：Zotero → 导入 → 向量化 → 向量库 → 检索/图谱 → 问答。
-// 旁路：R2 备份在导入上方，Notion 在问答上方；模型分配与模型供应商自下而上接入问答；
-// 联网补充在图谱下方，只在对话栏开关打开时接入问答（虚线）。
-export const GRID: Record<FlowStageId, { col: number; row: number }> = {
-  zotero: { col: 1, row: 2 },
-  r2: { col: 2, row: 1 },
-  ingest: { col: 2, row: 2 },
-  embedding: { col: 3, row: 2 },
-  vector_store: { col: 4, row: 2 },
-  retrieval: { col: 5, row: 1 },
-  graph: { col: 5, row: 3 },
-  notion: { col: 6, row: 1 },
-  ask: { col: 6, row: 2 },
-  models: { col: 6, row: 3 },
-  providers: { col: 6, row: 4 },
-  external: { col: 5, row: 4 },
-};
-
+/** 状态级联的依赖：上游没就绪，下游也不算就绪；dashed 是可选来源与旁路，不传播。画面上的连线见 flowLayout.RIVERS。 */
 export const EDGES: FlowEdge[] = [
-  { from: "zotero", to: "ingest", labelKey: "flow_edge_zotero", dashed: true },
+  { from: "zotero", to: "ingest", dashed: true },
   { from: "ingest", to: "embedding" },
   { from: "embedding", to: "vector_store" },
-  { from: "vector_store", to: "retrieval", labelKey: "flow_edge_default" },
-  { from: "vector_store", to: "graph", labelKey: "flow_edge_graph_mixed" },
+  { from: "vector_store", to: "retrieval" },
+  { from: "vector_store", to: "graph" },
   { from: "retrieval", to: "ask" },
   { from: "graph", to: "ask" },
-  { from: "ingest", to: "r2", labelKey: "flow_edge_backup", dashed: true, vertical: true },
-  { from: "ask", to: "notion", labelKey: "flow_edge_backup", dashed: true, vertical: true },
-  { from: "models", to: "ask", labelKey: "flow_edge_llm", vertical: true },
-  { from: "providers", to: "models", vertical: true },
-  { from: "external", to: "ask", labelKey: "flow_edge_external", dashed: true },
+  { from: "ingest", to: "r2", dashed: true },
+  { from: "ask", to: "notion", dashed: true },
+  { from: "models", to: "ask" },
+  { from: "providers", to: "models" },
+  { from: "external", to: "ask", dashed: true },
 ];
 
 const BACKEND_LABEL_ZH: Record<string, string> = {
@@ -276,7 +232,7 @@ export function isFlowStageId(id: string): id is FlowStageId {
 }
 
 /**
- * 画布与页头快捷按钮共用的节点状态：只留已知节点并按 idx 排序，再沿实线（非 dashed）边把上游的
+ * 画布上的节点状态：只留已知节点并按 idx 排序，再沿实线（非 dashed）边把上游的
  * degraded 向下游传播——一个错误配置的环节会让其后的环节也变黄而非保持绿色。按 idx 左→右即拓扑序。
  * 结果再算一遍不变（幂等）。
  */
@@ -305,32 +261,20 @@ export function effectiveStages(stages: PipelineStage[]): PipelineStage[] {
   });
 }
 
-/** 页头快捷按钮的分组；chain 组按数据流向用 › 连接。需要处理的节点另放最左一组，不在这里。 */
-export const JUMP_GROUPS: Array<{ labelKey: I18nKey; ids: FlowStageId[]; chain?: boolean }> = [
-  { labelKey: "flow_jump_group_sources", ids: ["zotero", "external"] },
-  {
-    labelKey: "flow_jump_group_pipeline",
-    ids: ["ingest", "embedding", "vector_store", "retrieval", "graph", "ask"],
-    chain: true,
-  },
-  { labelKey: "flow_jump_group_models", ids: ["providers", "models"] },
-  { labelKey: "flow_jump_group_sync", ids: ["notion", "r2"] },
-];
-
-/** 快捷按钮上的短名（节点标题较长，按钮放不下）；完整标题放在按钮提示里。 */
-export const JUMP_LABEL_KEYS: Record<FlowStageId, I18nKey> = {
-  zotero: "flow_jump_zotero",
-  ingest: "flow_jump_ingest",
-  embedding: "flow_jump_embedding",
-  vector_store: "flow_jump_vector_store",
-  retrieval: "flow_jump_retrieval",
-  graph: "flow_jump_graph",
-  ask: "flow_jump_ask",
-  models: "flow_jump_models",
-  providers: "flow_jump_providers",
-  notion: "flow_jump_notion",
-  r2: "flow_jump_r2",
-  external: "flow_jump_external",
+/** 画布节点上的短名；完整标题在详细栏与提示里。 */
+export const NODE_LABEL_KEYS: Record<FlowStageId, I18nKey> = {
+  zotero: "flow_node_zotero",
+  ingest: "flow_node_ingest",
+  embedding: "flow_node_embedding",
+  vector_store: "flow_node_vector_store",
+  retrieval: "flow_node_retrieval",
+  graph: "flow_node_graph",
+  ask: "flow_node_ask",
+  models: "flow_node_models",
+  providers: "flow_node_providers",
+  notion: "flow_node_notion",
+  r2: "flow_node_r2",
+  external: "flow_node_external",
 };
 
 export function backendLabel(value: string, lang: Lang): string {

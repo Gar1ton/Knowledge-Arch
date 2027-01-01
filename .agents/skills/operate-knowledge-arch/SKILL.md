@@ -26,7 +26,7 @@ Throughout this skill and its references, `KA` stands for that full command. In 
 Run `KA connection-status` first:
 
 - `connected`: run `KA doctor` once before the first research request in the current task.
-- `not_running`: Knowledge Arch is closed, or **Preferences › General › Allow AI assistants to connect** is off. Ask the user to open the app and turn it on (copying the setup prompt on the welcome page turns it on). Do not guess ports or tokens.
+- `not_running`: Knowledge Arch is closed, or **Preferences › AI assistants › Allow AI assistants to connect** is off. Ask the user to open the app and turn it on (copying the setup prompt on the welcome page turns it on). Do not guess ports or tokens.
 - `environment_override`: a development connection from `KNOWLEDGE_ARCH_URL` and `KNOWLEDGE_ARCH_TOKEN`. Never save it.
 
 The app publishes its address and a per-launch token in a connection file that only the current user can read; the client reads it on every call. An authentication error means the app restarted or access was turned off: run `connection-status` again rather than retrying blindly. The token is never shown to you and must never appear in chat, files or logs.

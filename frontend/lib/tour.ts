@@ -8,7 +8,7 @@
 const PENDING_KEY = "ka-tour-pending";
 const SKIPPED_KEY = "ka-tour-skipped";
 export const TOUR_START_EVENT = "ka:tour-start";
-/** 引导请求数据流画布把某个节点移到中央（FlowDiagram 监听）。 */
+/** 引导请求数据流页打开某个节点的详细栏（FlowDiagram 监听）。 */
 export const FLOW_FOCUS_EVENT = "ka:flow-focus";
 /** ChatPanel 发出提问时派发；引导据此完成最后一步。 */
 export const ASK_SENT_EVENT = "ka:ask-sent";
